@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { body, parse, setField, tokenOwner, handoffLine, sourceOf, requests } from '../.harness/tools/inbox.mjs';
+import { body, parse, setField, tokenOwner, handoffLine, sourceOf, requests, stepLines, withSteps } from '../.harness/tools/inbox.mjs';
 import { parseYaml } from '../.harness/tools/lib.mjs';
 import * as kitLib from '../.harness/tools/lib.mjs';
 import * as inboxLib from '../.harness/tools/inbox.mjs';
@@ -343,6 +343,70 @@ ok(JSON.parse((await run(['pending', '--repo', 'o/r'])).out).length === 0 && /al
   const u = await run(['state', '--repo', 'o/r', '--issue', String(issues.length), '--to', 'done', '--note', 'closed by a stranger\'s card']);
   ok(u.code === 1 && /is not an inbox request/.test(u.out) && issues.at(-1).body === CARD && issues.at(-1).state === 'open' && !issues.at(-1).comments.length,
     'an inbox-labelled issue filed by hand by an author without write access is refused: nothing is written, nothing is closed');
+}
+// K083: `state` writes Last step, Next step and Progress beside State, from the body alone a status page reads
+{
+  const ISO = '\\(\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ\\)';
+  const TAIL = '\nNotes after the lines stay as written.\n';
+  issues.push({ number: issues.length + 1, state: 'open', author_association: 'OWNER', user: { login: 'owner', type: 'User' }, html_url: 'https://gh.test/o/r/issues/s', body: body({ ...req, id: 'kit/steps' }) + TAIL, labels: [{ name: 'inbox' }], comments: [] });
+  const s = issues.at(-1), sn = String(s.number), orig = s.body;
+  const strip = (t) => t.replace(/^- \*\*(Last step|Next step|Progress):\*\*.*\n/gm, '');
+  const a = await run(['state', '--repo', 'o/r', '--issue', sn, '--to', 'working', '--last-step', 'read the card', '--next-step', 'write the parser', '--progress', '1/4']);
+  ok(a.code === 0 && new RegExp(`^- \\*\\*State:\\*\\* working\\n- \\*\\*Last step:\\*\\* read the card ${ISO}\\n- \\*\\*Next step:\\*\\* write the parser\\n- \\*\\*Progress:\\*\\* 1 of 4 done\\n- \\*\\*Evidence:\\*\\* none yet\\n`, 'm').test(s.body),
+    `the three lines stand right after State, in order, the last step with its ISO time (${a.out.trim()})`);
+  ok(strip(s.body) === setField(orig, 'State', 'working') && s.body.endsWith(TAIL), 'nothing else in the body changes: without the three lines it is the old body with only State moved');
+  const f = parse(s.body);
+  ok(f['Next step'] === 'write the parser' && f.Progress === '1 of 4 done' && /^read the card \(/.test(f['Last step']) && s.comments.at(-1).includes('- Progress: 1 of 4 done'), 'parse reads the three lines, and the move\'s comment carries them');
+  const b2 = await run(['state', '--repo', 'o/r', '--issue', sn, '--to', 'working', '--progress', '3/4', '--next-step', "price it at $100, $' and $&\nthen test"]);
+  ok(b2.code === 0 && (s.body.match(/Progress:/g) || []).length === 1 && (s.body.match(/Next step:/g) || []).length === 1 && (s.body.match(/Last step:/g) || []).length === 1
+    && parse(s.body).Progress === '3 of 4 done' && parse(s.body)['Next step'] === "price it at $100, $' and $& then test" && /^read the card /.test(parse(s.body)['Last step']),
+    'a later move replaces the lines it names in place, keeps the others, never adds a second, and keeps a "$" as written in one line');
+  const before = s.body, nc = s.comments.length;
+  const bads = [['--progress', '5/4'], ['--progress', '0/0'], ['--progress', 'half'], ['--progress', '1.5/2'], ['--last-step', '  '], ['--next-step']];
+  const res = [];
+  for (const x of bads) res.push(await run(['state', '--repo', 'o/r', '--issue', sn, '--to', 'working', ...x]));
+  const gap = await run(['state', '--repo', 'o/r', '--issue', sn, '--last-step', '--to', 'working']);
+  ok(res.every((r) => r.code === 1) && gap.code === 1 && /--last-step needs a value/.test(gap.out) && /--progress must be/.test(res[0].out) && s.body === before && s.comments.length === nc,
+    'a bad progress (over its total, total 0, not numbers), an empty step or an option whose value is left out is refused: nothing is written');
+  const long = 'x'.repeat(200);
+  const l = await run(['state', '--repo', 'o/r', '--issue', sn, '--to', 'blocked', '--note', 'waits on review', '--next-step', long]);
+  ok(l.code === 0 && parse(s.body)['Next step'] === 'x'.repeat(160) && parse(s.body).State === 'blocked: waits on review', 'a step is cut to 160 characters, and the lines go with any move');
+  const dn = await run(['state', '--repo', 'o/r', '--issue', sn, '--to', 'done', '--note', 'merged as def456', '--progress', '4/4', '--last-step', 'merged']);
+  ok(dn.code === 0 && s.state === 'closed' && parse(s.body).Progress === '4 of 4 done' && parse(s.body).Evidence === 'merged as def456' && s.body.endsWith(TAIL), 'done writes the lines and the evidence, and closes');
+  // a hand-filed card: State is added at the end, the lines after it
+  const CARD = '**From a status page.** Show the next step.';
+  issues.push({ number: issues.length + 1, state: 'open', author_association: 'OWNER', user: { login: 'owner', type: 'User' }, html_url: 'https://gh.test/o/r/issues/hs', body: CARD, labels: [{ name: 'inbox' }], comments: [] });
+  const h = issues.at(-1);
+  const hw = await run(['state', '--repo', 'o/r', '--issue', String(h.number), '--to', 'working', '--next-step', 'build it', '--progress', '0/3']);
+  ok(hw.code === 0 && h.body === `${CARD}\n\n- **State:** working\n- **Next step:** build it\n- **Progress:** 0 of 3 done\n`, 'a hand-filed request gets State and then its lines at the end');
+  const hl = await run(['state', '--repo', 'o/r', '--issue', String(h.number), '--to', 'working', '--last-step', 'started']);
+  ok(hl.code === 0 && new RegExp(`- \\*\\*State:\\*\\* working\\n- \\*\\*Last step:\\*\\* started ${ISO}\\n- \\*\\*Next step:\\*\\* build it\\n`).test(h.body), 'a line added later takes its place in the order (Last step before Next step)');
+  const plain = await run(['state', '--repo', 'o/r', '--issue', String(h.number), '--to', 'working']);
+  ok(plain.code === 0 && parse(h.body) === null && /Next step:\*\* build it/.test(h.body) && /Progress:\*\* 0 of 3 done/.test(h.body), 'a move without the options leaves the lines as they were');
+}
+// K083 review: a line of the same name elsewhere in a card (its prose, a quoted example) is the card's own, never a step line
+{
+  const PROSE = 'Please show these on the page:\n\n- **Next step:** what the holder does next\n- **Progress:** a bar\n\n```\n- **Last step:** <text>\n```\nThanks.';
+  issues.push({ number: issues.length + 1, state: 'open', author_association: 'OWNER', user: { login: 'owner', type: 'User' }, html_url: 'https://gh.test/o/r/issues/pr', body: PROSE, labels: [{ name: 'inbox' }], comments: [] });
+  const c = issues.at(-1);
+  const r1 = await run(['state', '--repo', 'o/r', '--issue', String(c.number), '--to', 'working', '--next-step', 'build it', '--progress', '1/3', '--last-step', 'read']);
+  ok(r1.code === 0 && c.body.startsWith(`${PROSE}\n\n- **State:** working\n- **Last step:** read (`) && c.body.endsWith('\n- **Next step:** build it\n- **Progress:** 1 of 3 done\n'),
+    'a card whose prose or quoted example has Next step, Progress or Last step lines keeps them as written; the step lines go after its State line');
+  const r2 = await run(['state', '--repo', 'o/r', '--issue', String(c.number), '--to', 'working', '--progress', '2/3']);
+  ok(r2.code === 0 && c.body.startsWith(`${PROSE}\n\n- **State:** working\n`) && /\n- \*\*Progress:\*\* 2 of 3 done\n$/.test(c.body) && (c.body.match(/Progress:/g) || []).length === 2, 'a later move replaces only the line beside State');
+}
+// K083, the functions: progress forms, and a body with no State line
+{
+  const now = new Date('2026-12-02T23:05:07.123Z');
+  ok(JSON.stringify(stepLines({ lastStep: 'a\n b', progress: ' 2 / 5 ' }, now)) === JSON.stringify({ 'Last step': 'a b (2026-12-02T23:05:07Z)', Progress: '2 of 5 done' })
+    && JSON.stringify(stepLines({}, now)) === '{}', 'stepLines: one line, the ISO time to the second, progress spaced or not; no option, no line');
+  let t = 0;
+  try { withSteps('no state here', { Progress: '1 of 2 done' }); } catch { t++; }
+  ok(t === 1 && withSteps('- **State:** working', {}) === '- **State:** working', 'withSteps refuses a body with no State line, and changes nothing with no lines');
+  const crlf = 'a\r\n- **State:** working\r\n- **Progress:** 1 of 2 done\r\n- **Evidence:** none yet\r\n';
+  ok(withSteps(crlf, { 'Next step': 'b\r\nc', Progress: '2 of 2 done' }) === 'a\r\n- **State:** working\r\n- **Next step:** b c\r\n- **Progress:** 2 of 2 done\r\n- **Evidence:** none yet\r\n',
+    'a body with CRLF lines keeps CRLF on the lines added, and a carriage return in a value is folded into one line');
+  ok(stepLines({ nextStep: 'x'.repeat(159) + '\u{1F600}y' })['Next step'] === 'x'.repeat(159) + '\u{1F600}', 'a step is cut by character, so an emoji at the edge is kept whole');
 }
 const locked = await run(['pending', '--repo', 'o/locked']);
 ok(locked.code === 1 && /answered 401/.test(locked.out) && /attach it first \(add_repo o\/locked with access "push"\)/.test(locked.out), 'a refused token names the fix: attach the repository to the session (cloud) or give GH_TOKEN access');

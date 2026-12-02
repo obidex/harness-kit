@@ -3,6 +3,25 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.72.0 · 2026-12-02 · an inbox request's body carries its last step, next step and progress (K083)
+
+An inbox request from a project's status page: its request rows show each request's next step and progress, read
+from the body alone (reading comments would break its cap on calls per run). No always-loaded text changed
+(`core.md`, `owner-defaults.md` and the adapters unchanged), so there is no replay result.
+
+- **`inbox.mjs state`** takes optional `--last-step <text>`, `--next-step <text>` and `--progress <done>/<total>`
+  and writes `- **Last step:** <text> (<ISO time>)`, `- **Next step:** <text>` and `- **Progress:** <done> of
+  <total> done` in a run right after State: each replaced there, or added to it in that order; nothing else in
+  the body changes, even a line of the same name in a card's own prose, and a move without them leaves them as
+  they were. One line of text, at most 160 characters; progress
+  is whole numbers with done no more than total and total at least 1; an empty value or a value left out is
+  refused before anything is written. The move's comment carries the lines; `parse` reads them.
+- **`inbox` skill** (template): every `state` move adds the three options; `inbox.md` "The issue" describes them.
+- Checks: `test-inbox` 65-80; they fail when `state` does not write the lines, and 75-76 (from the independent
+  review: a card's own `- **Next step:**` prose was overwritten) when it rewrites any line of that name.
+
+Trial: 4 of 4 projects green at 5f492124ad71
+
 ## 0.71.1 · 2026-12-02 · the control workflows' token action moves to v3.4.0
 
 The kit's Dependabot signal for `.harness/templates/hands` (its grouped pull request, closed for this one). A pin
