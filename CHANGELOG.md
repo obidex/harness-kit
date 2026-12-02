@@ -3,6 +3,21 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.71.1 · 2026-12-02 · the control workflows' token action moves to v3.4.0
+
+The kit's Dependabot signal for `.harness/templates/hands` (its grouped pull request, closed for this one). A pin
+only; no always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so there is no
+replay result.
+
+- **`actions/create-github-app-token`** v3.3.0 to v3.4.0 (`f418cff3`, the tag's commit), nine uses in seven
+  templates. Read at its source: `action.yml`, `lib/`, `main.js` and `post.js` are unchanged; the bundled
+  `dist/` is rebuilt for an `undici` patch release (8.12.4), and the rest is the action's own CI. No input, output
+  or token handling changed. Released 18 Nov, past the 3-day cooldown.
+- Control repositories take it with their `hands-update` pull request; their own Dependabot pull request for the
+  same pin is closed, as its copies must equal the templates.
+
+Trial: 3 of 4 projects green; 1 red with the fix prepared at 3d4ed9ad9457
+
 ## 0.71.0 · 2026-11-27 · a coordinator's state note carries each owner ask as a separate item (K082)
 
 From the strategist's note on the owner's board (27 Nov 2026), on the owner's words: what sits in "Needs you" is only
