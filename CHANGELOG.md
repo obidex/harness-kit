@@ -20,7 +20,7 @@ from the body alone (reading comments would break its cap on calls per run). No 
 - Checks: `test-inbox` 65-80; they fail when `state` does not write the lines, and 75-76 (from the independent
   review: a card's own `- **Next step:**` prose was overwritten) when it rewrites any line of that name.
 
-Trial: 4 of 4 projects green at 5c6dc23f1375
+Trial: 4 of 4 projects green at 5f492124ad71
 
 ## 0.71.1 · 2026-12-02 · the control workflows' token action moves to v3.4.0
 
