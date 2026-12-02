@@ -374,7 +374,7 @@ ok(JSON.parse((await run(['pending', '--repo', 'o/r'])).out).length === 0 && /al
   const dn = await run(['state', '--repo', 'o/r', '--issue', sn, '--to', 'done', '--note', 'merged as def456', '--progress', '4/4', '--last-step', 'merged']);
   ok(dn.code === 0 && s.state === 'closed' && parse(s.body).Progress === '4 of 4 done' && parse(s.body).Evidence === 'merged as def456' && s.body.endsWith(TAIL), 'done writes the lines and the evidence, and closes');
   // a hand-filed card: State is added at the end, the lines after it
-  const CARD = '**From the Control Center.** Show the next step.';
+  const CARD = '**From a status page.** Show the next step.';
   issues.push({ number: issues.length + 1, state: 'open', author_association: 'OWNER', user: { login: 'owner', type: 'User' }, html_url: 'https://gh.test/o/r/issues/hs', body: CARD, labels: [{ name: 'inbox' }], comments: [] });
   const h = issues.at(-1);
   const hw = await run(['state', '--repo', 'o/r', '--issue', String(h.number), '--to', 'working', '--next-step', 'build it', '--progress', '0/3']);
@@ -384,6 +384,17 @@ ok(JSON.parse((await run(['pending', '--repo', 'o/r'])).out).length === 0 && /al
   const plain = await run(['state', '--repo', 'o/r', '--issue', String(h.number), '--to', 'working']);
   ok(plain.code === 0 && parse(h.body) === null && /Next step:\*\* build it/.test(h.body) && /Progress:\*\* 0 of 3 done/.test(h.body), 'a move without the options leaves the lines as they were');
 }
+// K083 review: a line of the same name elsewhere in a card (its prose, a quoted example) is the card's own, never a step line
+{
+  const PROSE = 'Please show these on the page:\n\n- **Next step:** what the holder does next\n- **Progress:** a bar\n\n```\n- **Last step:** <text>\n```\nThanks.';
+  issues.push({ number: issues.length + 1, state: 'open', author_association: 'OWNER', user: { login: 'owner', type: 'User' }, html_url: 'https://gh.test/o/r/issues/pr', body: PROSE, labels: [{ name: 'inbox' }], comments: [] });
+  const c = issues.at(-1);
+  const r1 = await run(['state', '--repo', 'o/r', '--issue', String(c.number), '--to', 'working', '--next-step', 'build it', '--progress', '1/3', '--last-step', 'read']);
+  ok(r1.code === 0 && c.body.startsWith(`${PROSE}\n\n- **State:** working\n- **Last step:** read (`) && c.body.endsWith('\n- **Next step:** build it\n- **Progress:** 1 of 3 done\n'),
+    'a card whose prose or quoted example has Next step, Progress or Last step lines keeps them as written; the step lines go after its State line');
+  const r2 = await run(['state', '--repo', 'o/r', '--issue', String(c.number), '--to', 'working', '--progress', '2/3']);
+  ok(r2.code === 0 && c.body.startsWith(`${PROSE}\n\n- **State:** working\n`) && /\n- \*\*Progress:\*\* 2 of 3 done\n$/.test(c.body) && (c.body.match(/Progress:/g) || []).length === 2, 'a later move replaces only the line beside State');
+}
 // K083, the functions: progress forms, and a body with no State line
 {
   const now = new Date('2026-12-02T23:05:07.123Z');
@@ -392,6 +403,10 @@ ok(JSON.parse((await run(['pending', '--repo', 'o/r'])).out).length === 0 && /al
   let t = 0;
   try { withSteps('no state here', { Progress: '1 of 2 done' }); } catch { t++; }
   ok(t === 1 && withSteps('- **State:** working', {}) === '- **State:** working', 'withSteps refuses a body with no State line, and changes nothing with no lines');
+  const crlf = 'a\r\n- **State:** working\r\n- **Progress:** 1 of 2 done\r\n- **Evidence:** none yet\r\n';
+  ok(withSteps(crlf, { 'Next step': 'b\r\nc', Progress: '2 of 2 done' }) === 'a\r\n- **State:** working\r\n- **Next step:** b c\r\n- **Progress:** 2 of 2 done\r\n- **Evidence:** none yet\r\n',
+    'a body with CRLF lines keeps CRLF on the lines added, and a carriage return in a value is folded into one line');
+  ok(stepLines({ nextStep: 'x'.repeat(159) + '\u{1F600}y' })['Next step'] === 'x'.repeat(159) + '\u{1F600}', 'a step is cut by character, so an emoji at the edge is kept whole');
 }
 const locked = await run(['pending', '--repo', 'o/locked']);
 ok(locked.code === 1 && /answered 401/.test(locked.out) && /attach it first \(add_repo o\/locked with access "push"\)/.test(locked.out), 'a refused token names the fix: attach the repository to the session (cloud) or give GH_TOKEN access');

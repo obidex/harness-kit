@@ -18,8 +18,9 @@
 //        [--last-step <text>] [--next-step <text>] [--progress <done>/<total>]
 //                                         also write `- **Last step:** <text> (<ISO time>)`,
 //                                         `- **Next step:** <text>` and `- **Progress:** <done> of <total>
-//                                         done` beside the State line: each replaced in place, or added
-//                                         after it in that order; the rest of the body is untouched (K083)
+//                                         done` in the run of lines right after State: each replaced
+//                                         there, or added in that order; the rest of the body, even a
+//                                         line of the same name elsewhere, is untouched (K083)
 //   node .harness/tools/inbox.mjs wake --repo owner/name --issue <n>
 //                                         in Actions only (harness-inbox.yml, or hands-inbox.yml in the
 //                                         control repository): if that issue is a queued request not
@@ -97,14 +98,14 @@ export function withState(text, value) {
 export const stateText = (to, note) => (to === 'blocked' && note ? `blocked: ${String(note).replace(/\s*\n\s*/g, ' ').trim().slice(0, 160)}` : to);
 
 /** The step lines a `state` move writes (K083), from its options: { 'Last step', 'Next step', 'Progress' }, each only
- *  when given. Text is cut to one line of at most 160 characters; the last step carries the time it was written;
+ *  when given. Text is cut to one line of at most 160 characters (the last step's time comes after); the last step carries the time it was written;
  *  progress is "<done>/<total>", whole numbers with 0 <= done <= total and total >= 1. A given option that is
  *  empty, or that is the next flag (its value left out), is refused. */
 export function stepLines({ lastStep, nextStep, progress } = {}, now = new Date()) {
   const line = (flag, v) => {
-    const t = String(v ?? '').replace(/\s*\n\s*/g, ' ').trim();
+    const t = String(v ?? '').replace(/\s*[\r\n]+\s*/g, ' ').trim();
     if (!t || /^--[a-z]/.test(t)) throw new Error(`${flag} needs a value (one line)`);
-    return t.slice(0, 160);
+    return Array.from(t).slice(0, 160).join('');   // by character, so an emoji is never split
   };
   const out = {};
   if (lastStep !== undefined) out['Last step'] = `${line('--last-step', lastStep)} (${now.toISOString().replace(/\.\d{3}Z$/, 'Z')})`;
@@ -116,22 +117,30 @@ export function stepLines({ lastStep, nextStep, progress } = {}, now = new Date(
   }
   return out;
 }
-/** The body with its step lines set (K083): a line already there is replaced in place; a missing one is added
- *  right after the State line, or after the step line before it in STEP_FIELDS order. Nothing else changes. */
+/** The body with its step lines set (K083). Only the run of step lines standing directly after the State line is
+ *  theirs: a line there is replaced in place, a missing one is added to that run in STEP_FIELDS order. A line of the
+ *  same name anywhere else in the body (a card's own prose, a quoted example) is never touched. */
 export function withSteps(text, steps) {
-  let b = String(text || '');
-  if (!/^- \*\*State:\*\*.*$/m.test(b)) throw new Error('the request has no "State" line');
+  const b = String(text || '');
+  const st = /^- \*\*State:\*\*.*$/m.exec(b);
+  if (!st) throw new Error('the request has no "State" line');
+  const start = st.index + st[0].length, rest = b.slice(start);
+  const run = /^(?:\r?\n- \*\*(?:Last step|Next step|Progress):\*\*[^\r\n]*)*/.exec(rest)[0];
+  const lines = [...run.matchAll(/(\r?\n)- \*\*(Last step|Next step|Progress):\*\*[^\r\n]*/g)].map((m) => ({ eol: m[1], f: m[2], text: m[0] }));
+  const eol = rest.startsWith('\r\n') ? '\r\n' : '\n';
   for (const f of STEP_FIELDS) {
     if (!(f in steps)) continue;
-    const v = String(steps[f]).replace(/\s*\n\s*/g, ' ').trim();
-    if (new RegExp(`^- \\*\\*${f}:\\*\\*.*$`, 'm').test(b)) { b = setField(b, f, v); continue; }
-    const after = ['State', ...STEP_FIELDS.slice(0, STEP_FIELDS.indexOf(f))].reverse()
-      .map((g) => new RegExp(`^- \\*\\*${g}:\\*\\*.*$`, 'm').exec(b)).find(Boolean);
-    const at = after.index + after[0].length;
-    // a function-free splice, so a "$" in the value is kept as written
-    b = `${b.slice(0, at)}\n- **${f}:** ${v}${b.slice(at)}`;
+    const v = String(steps[f]).replace(/\s*[\r\n]+\s*/g, ' ').trim();
+    const i = lines.findIndex((l) => l.f === f);
+    // string concatenation, never a replacement pattern, so a "$" in the value is kept as written
+    const line = { eol: i >= 0 ? lines[i].eol : eol, f };
+    line.text = `${line.eol}- **${f}:** ${v}`;
+    if (i >= 0) { lines[i] = line; continue; }
+    let at = 0;
+    lines.forEach((l, k) => { if (STEP_FIELDS.indexOf(l.f) < STEP_FIELDS.indexOf(f)) at = k + 1; });
+    lines.splice(at, 0, line);
   }
-  return b;
+  return b.slice(0, start) + lines.map((l) => l.text).join('') + rest.slice(run.length);
 }
 
 /** The body with one field replaced. */

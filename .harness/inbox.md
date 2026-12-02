@@ -25,8 +25,9 @@ Evidence line on `done`.
 where a request stands from three optional lines under State, which `state` writes when given
 `--last-step <text>`, `--next-step <text>` or `--progress <done>/<total>`:
 `- **Last step:** <text> (<ISO time>)`, `- **Next step:** <text>` and `- **Progress:** <done> of <total> done`.
-Each is one line of at most 160 characters, replaced in place on a later move or added after State in that
-order; the rest of the body is never touched, and a move without them leaves them as they were. Its holder
+Each text is one line of at most 160 characters (the last step's time follows it). They stand in a run right
+after State: a later move replaces a line there, or adds it to the run in that order; the rest of the body, even
+a line of the same name elsewhere in it, is never touched, and a move without them leaves them as they were. Its holder
 fills them on every state change.
 
 A request proceeds only if an existing, verified owner decision or standing delegation covers its
