@@ -41,7 +41,7 @@ put('.harness/profile.json', JSON.stringify({ commands: { test: 'true' }, verify
   { id: 'page', paths: ['site/**'], run: 'bash tools/drive.sh', shows: 'the page says Hello' },
   { id: 'coin', paths: ['coin/**'], run: 'bash tools/flaky.sh' }] } }));
 put('.gitignore', '.flake\n');
-git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-qm', 'base');
+git('init', '-q', '-b', 'main'); git('config', 'user.name', 'T'); git('config', 'user.email', 't@e.com'); git('add', '-A'); git('commit', '-qm', 'base');
 const base = git('rev-parse', 'HEAD').stdout.trim();
 let r = verify('select', '--base', base);
 ok(r.status === 0 && /no check matches/.test(r.stdout), 'select: an untouched tree needs no check');

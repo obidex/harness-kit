@@ -156,7 +156,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const names = cmds.map(([n]) => n);
     if (profile?.verify?.checks?.length) {
       let out = '';
-      try { out = execFileSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'verify.mjs'), 'run', '--root', root, ...(opt('--base') ? ['--base', opt('--base')] : [])], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }); } catch (e) {
+      try { out = execFileSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'verify.mjs'), 'run', '--root', root, ...(opt('--base') ? ['--base', opt('--base')] : [])], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 26 }); } catch (e) {
         process.stdout.write(String(e.stdout || ''));
         plainFail('precheck K085', 'verify failed: the change is not verified (node .harness/tools/verify.mjs run shows which check)');
         process.exit(1);
