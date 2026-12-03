@@ -110,6 +110,13 @@ put('.harness/checklist.json', '[{"id":"X"}]');
 r = cl('check');
 ok(r.status === 1 && /names no paths/.test(r.stdout + r.stderr), 'check fails a list with an item that has no trigger');
 
+// --- a file named like an Object.prototype member is a file (round 2 block)
+ch = parseDiff(diff('__proto__', ['x']) + diff('constructor', ['y']) + diff('toString', ['z']));
+ok(Object.keys(ch).sort().join() === '__proto__,constructor,toString' && ch.constructor.added[0] === 'y' && ({}).unseen === undefined, 'files named __proto__, constructor and toString parse as files and touch no prototype');
+ok(fire(itemsOf(JSON.stringify([{ id: 'ANY', paths: ['**'], check: 'c', why: 'w', added: 'z' }])).items, ch).length === 1, 'an item fires on a file named toString');
+ch = parseDiff(diff('.github/workflows/ci.yml', ['x'.repeat(5000) + ' runs-on: ubuntu-latest']));
+ok(ch['.github/workflows/ci.yml'].unseen === true && fire(items, ch).map((i) => i.id).includes('RUN1'), 'a line too long to test leaves its file unseen, so its items fire (the safe side)');
+
 // --- precheck --run names the fired items before its Ran line
 put('.harness/checklist.json', JSON.stringify(list));
 put('.harness/profile.json', JSON.stringify({ commands: { test: 'true' } }));

@@ -71,8 +71,9 @@ export function unquote(p) {
  * still counts (`unseen`: its content is not in the diff). `---`/`+++` are headers only before a file's first
  * `@@`; inside a hunk every line is content, so a line that reads like a header cannot move what follows.
  */
+const MAX_LINE = 4000;
 export function parseDiff(text) {
-  const out = {};
+  const out = Object.create(null); // a file named toString or __proto__ is a file, not a prototype member
   const file = (p) => (p && p !== '/dev/null' ? (out[p] ??= { added: [], removed: [], unseen: true }) : null);
   let cur = [], inHunk = false;
   const headerPaths = (l) => {
@@ -93,18 +94,20 @@ export function parseDiff(text) {
       continue;
     }
     if (l.startsWith('@@')) continue;
-    if (l.startsWith('+')) for (const f of cur.slice(-1)) f.added.push(l.slice(1));
-    else if (l.startsWith('-')) for (const f of cur.slice(-1)) f.removed.push(l.slice(1));
+    // a line longer than an expression is tested on is content the diff does not show: the safe side
+    const long = l.length > MAX_LINE + 1;
+    if (l.startsWith('+')) for (const f of cur.slice(-1)) { f.added.push(l.slice(1)); if (long) f.unseen = true; }
+    else if (l.startsWith('-')) for (const f of cur.slice(-1)) { f.removed.push(l.slice(1)); if (long) f.unseen = true; }
   }
   return out;
 }
 
-const MAX_LINE = 4000, BUDGET_MS = 500;
+const BUDGET_MS = 500;
 /** Whether an item's expression matches any line, under a time limit: true, false, or 'slow' (it ran out). */
 function anyLine(re, lines) {
   if (!re || !lines.length) return false;
   try {
-    return vm.runInNewContext('lines.some((l) => re.test(l))', { re: new RegExp(re.source, re.flags.replace('g', '')), lines: lines.map((l) => l.slice(0, MAX_LINE)) }, { timeout: BUDGET_MS });
+    return vm.runInNewContext('lines.some((l) => re.test(l))', { re: new RegExp(re.source, re.flags.replace('g', '')), lines }, { timeout: BUDGET_MS });
   } catch (e) { return e?.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT' ? 'slow' : false; }
 }
 
@@ -125,8 +128,9 @@ export function fire(items, change) {
       for (const [re, lines] of [[it.re.added, change[p].added], [it.re.removed, change[p].removed]]) {
         const m = anyLine(re, lines);
         if (m === 'slow') slow = true; else if (m) fired = true;
+        if (fired || slow) break;
       }
-      if (fired) break;
+      if (fired || slow) break; // a slow item fires anyway: one timeout, not one per file
     }
     if (fired || slow) out.push(slow && !fired ? { ...it, slow: true } : it);
   }

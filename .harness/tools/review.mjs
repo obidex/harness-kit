@@ -490,7 +490,7 @@ export async function review({ gh, ask, repo, run, env = {}, now = () => Date.no
   const listText = await file(gh, repo, CHECKLIST, base);
   // every changed file counts, also one the diff shows no content for (a rename, a binary): it fires on its path
   const touched = parseDiff(diff);
-  for (const f of files) if (typeof f === 'string' && f && !touched[f]) touched[f] = { added: [], removed: [], unseen: true };
+  for (const f of files) if (typeof f === 'string' && f && !Object.hasOwn(touched, f)) touched[f] = { added: [], removed: [], unseen: true };
   const fired = listText ? firedText(itemsOf(listText).items, touched) : '';
 
   const model = pick(files, profile, provider);
