@@ -155,11 +155,15 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     // then the real thing for the kind of change (verify.mjs, K085), when the profile names its checks
     const names = cmds.map(([n]) => n);
     if (profile?.verify?.checks?.length) {
-      try { execFileSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'verify.mjs'), 'run', '--root', root, ...(opt('--base') ? ['--base', opt('--base')] : [])], { stdio: 'inherit' }); } catch {
+      let out = '';
+      try { out = execFileSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'verify.mjs'), 'run', '--root', root, ...(opt('--base') ? ['--base', opt('--base')] : [])], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }); } catch (e) {
+        process.stdout.write(String(e.stdout || ''));
         plainFail('precheck K085', 'verify failed: the change is not verified (node .harness/tools/verify.mjs run shows which check)');
         process.exit(1);
       }
-      names.push('verify');
+      process.stdout.write(out);
+      // the Ran line says verify only when a check actually ran
+      if (/^Verified: /m.test(out)) names.push('verify');
     }
     console.log(ranLine((git(['rev-parse', 'HEAD']) || '').trim(), names));
     process.exit(0);

@@ -64,11 +64,13 @@ export const verdictOf = (results) => (results.every(Boolean) ? 'PASS' : results
 /** The feature map's rows: `| path | expected | check id |` lines of its tables, header and rule rows left out. */
 export function mapRows(text) {
   const rows = [];
-  for (const l of String(text || '').split(/\r?\n/)) {
-    const m = l.match(/^\s*\|(.+)\|\s*$/);
-    if (!m) continue;
-    const cells = m[1].split('|').map((s) => s.trim());
-    if (cells.length < 3 || cells.every((c) => /^:?-{2,}:?$/.test(c)) || /^path$/i.test(cells[0])) continue;
+  const lines = String(text || '').split(/\r?\n/);
+  const cellsOf = (l) => { const m = l.match(/^\s*\|(.+)\|\s*$/); return m ? m[1].split(/(?<!\\)\|/).map((x) => x.trim().replace(/\\\|/g, '|')) : null; };
+  const isRule = (cells) => !!cells && cells.every((c) => /^:?-{2,}:?$/.test(c));
+  for (let i = 0; i < lines.length; i++) {
+    const cells = cellsOf(lines[i]);
+    // a table's header is the row right above its rule row, whatever it says
+    if (!cells || cells.length < 3 || isRule(cells) || isRule(cellsOf(lines[i + 1] || ''))) continue;
     rows.push({ path: cells[0], expected: cells[1], check: cells[2].replace(/`/g, '') });
   }
   return rows;
@@ -88,9 +90,16 @@ export function mapProblems(rows, checks) {
 }
 
 /** What this change touched: commits since the base, the index, the working tree, untracked files. */
+// a base git cannot read is never "nothing changed" (null, the caller fails); renames count both sides and
+// paths come unquoted, so a moved or non-ASCII file still selects its check
 function changedFiles(git, base) {
+  if (!(git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`]) || '').trim()) return null;
   const out = new Set();
-  for (const args of [['diff', '--name-only', base], ['ls-files', '--others', '--exclude-standard']]) for (const f of (git(args) || '').split('\n')) if (f) out.add(f);
+  for (const args of [['-c', 'core.quotepath=off', 'diff', '--no-renames', '--name-only', '-z', base], ['-c', 'core.quotepath=off', 'ls-files', '--others', '--exclude-standard', '-z']]) {
+    const text = git(args);
+    if (text === null) return null;
+    for (const f of text.split('\0')) if (f) out.add(f);
+  }
   return [...out];
 }
 function startOf(git, given) {
@@ -99,13 +108,13 @@ function startOf(git, given) {
     const mb = (git(['merge-base', 'HEAD', r]) || '').trim();
     if (mb) return mb;
   }
-  return 'HEAD';
+  return null;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
   const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
-  const all = (n) => argv.flatMap((a, i) => (a === n && argv[i + 1] ? [argv[i + 1]] : []));
+  const all = (n) => argv.flatMap((a, i) => (a === n && argv[i + 1] && !argv[i + 1].startsWith('--') ? [argv[i + 1]] : []));
   const root = resolve(opt('--root') || '.');
   const git = (args) => { try { return execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; } };
   const fail = (line) => { plainFail('verify', line); process.exit(1); };
@@ -126,8 +135,17 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const ids = all('--id');
   const unknown = ids.filter((id) => !checks.some((c) => c.id === id));
   if (unknown.length) fail(`no verify check named ${unknown.join(', ')}`);
-  const base = startOf(git, opt('--base'));
-  const chosen = argv.includes('--all') ? checks : ids.length ? checks.filter((c) => ids.includes(c.id)) : select(checks, changedFiles(git, base));
+  if (argv.includes('--id') && !ids.length) fail('--id needs a check id');
+  let chosen;
+  if (argv.includes('--all')) chosen = checks;
+  else if (ids.length) chosen = checks.filter((c) => ids.includes(c.id));
+  else {
+    const base = startOf(git, opt('--base'));
+    const files = base ? changedFiles(git, base) : null;
+    // never "nothing changed" on a base this clone cannot read (a shallow clone, a wrong --base): that is a failure
+    if (!files) fail(`the starting point ${base || '(no merge-base with the default branch)'} cannot be read in this clone, so what this change touched is unknown: fetch it (a shallow clone needs more history) or name one with --base, or run --all`);
+    chosen = select(checks, files);
+  }
   if (cmd === 'select') { for (const c of chosen) console.log(`${c.id}\t${c.run}${c.shows ? `\t${c.shows}` : ''}`); if (!chosen.length) console.log('verify: no check matches what this change touched'); process.exit(0); }
   const repeat = Number(opt('--repeat') ?? 1);
   if (!Number.isInteger(repeat) || repeat < 1 || repeat > 100) fail('--repeat must be a whole number from 1 to 100');
@@ -135,7 +153,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const c of chosen) {
     const results = [];
     const t = Date.now();
-    for (let i = 0; i < repeat; i++) results.push(spawnSync('bash', ['-c', c.run], { cwd: root, stdio: repeat > 1 ? 'ignore' : 'inherit' }).status === 0);
+    for (let i = 0; i < repeat; i++) {
+      const r = spawnSync('bash', ['-c', c.run], { cwd: root, encoding: 'utf8', stdio: repeat > 1 ? ['ignore', 'pipe', 'pipe'] : 'inherit', maxBuffer: 1 << 26 });
+      results.push(r.status === 0);
+      // in a repeat, the first failing run's output is shown, so a FLAKY or FAIL verdict says what failed
+      if (repeat > 1 && r.status !== 0 && results.filter((x) => !x).length === 1) console.log(`verify: ${c.id} run ${i + 1} failed:\n${`${r.stdout || ''}${r.stderr || ''}`.trim().split('\n').slice(-20).join('\n')}`);
+    }
     const v = verdictOf(results);
     console.log(`verify: ${c.id} ${v}${repeat > 1 ? ` (${results.filter(Boolean).length} of ${repeat} passed)` : ''} in ${((Date.now() - t) / 1000).toFixed(0)} s${c.shows ? ` — ${c.shows}` : ''}`);
     if (v !== 'PASS') bad++;

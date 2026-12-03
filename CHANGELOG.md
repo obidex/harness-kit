@@ -15,7 +15,9 @@ there is no replay result. Nothing new blocks: verify runs where a project names
 - **`precheck.mjs --run`** runs verify after the profile's commands when checks are named; the `Ran:` line says `verify`.
 - **Profile schema**: optional `verify`. The kit ships no verify skill: each project's own skill stays beside its code.
 - **Kit CI**: `test-verify`, and the K084 judge gates on the kit's own pull requests as a log only.
-- Checks: `test-verify` 1-18.
+- Checks: `test-verify` 1-26 (review round 1 added: an unreadable base or no merge-base fails, never "nothing changed";
+  renames and non-ASCII paths select; a repeat shows the failing run; the Ran line claims verify only when a check ran).
+- Adopt `verify` in a profile only after this kit update lands: the profile schema of an older pinned kit refuses it.
 
 Trial: 2 of 3 projects green; 1 red with the fix prepared at daf8718ca6b1
 
