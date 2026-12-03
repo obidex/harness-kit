@@ -3,6 +3,21 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.75.0 · 2026-12-03 · three fix rounds, then stop and hand over: rounds.mjs and audit C08 on retried tests (K086)
+
+roadmap#244 stage 3. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
+there is no replay result. The new gate ships in observe: nothing new blocks or writes until a profile sets it.
+
+- **`rounds.mjs`** (job harness-rounds in `harness-rerun.yml`, on every failed attempt of a pull request's run):
+  counts, per failed check, the pushes in a row on which it failed; at three it hands over (core C24). Gate `rounds`
+  in the base profile's `gates`: observe (default) warns that it would; enforce writes one hand-over comment (the
+  builder stops; the coordinator takes it, then Platform by an inbox card) and sets `wake`. It re-runs nothing.
+- **Audit C08** fails a test runner told to retry failed tests (`retries`/`retry` other than 0 in a Playwright,
+  Vitest, Jest or Cypress config; `--retries`/`--retry` above 0 in a package script): root cause it, or delete the
+  test with the reason written. A project with such a config sees C08 FAIL after this update.
+- **The kit's own CI** runs `test-rounds`, and the kit runs `harness-rerun.yml` on itself (rounds counted, observe).
+- Checks: `test-rounds` 1-20.
+
 ## 0.74.0 · 2026-12-03 · verify runs the real thing: verify.mjs and the feature map (K085)
 
 roadmap#244 stage 2. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
