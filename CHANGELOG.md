@@ -19,7 +19,7 @@ there is no replay result. Every new gate starts in observe: nothing that runs t
 - **Profile schema**: optional `gates`.
 - Checks: `test-guard` (the judge cases, the command in each mode, the template step), `test-precheck` 36-41.
 
-Trial: 2 of 3 projects green; 1 red with the fix prepared at e057ec78aa3b
+Trial: 2 of 3 projects green; 1 red with the fix prepared at d240b5ba687f
 
 ## 0.72.0 · 2026-12-02 · an inbox request's body carries its last step, next step and progress (K083)
 
