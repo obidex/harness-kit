@@ -56,7 +56,7 @@ import { footerLines } from './scrub.mjs';
 import { ghClient, ghPages, plainFail } from './lib.mjs';
 
 /** Author-written text made safe for a log line: no control characters, no workflow command. */
-const plain = (t) => String(t ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').replace(/::/g, ': :').slice(0, 300);
+const plain = (t) => String(t ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').replace(/::/g, ': :').replace(/##\[/g, '## [').slice(0, 300);
 
 /** Paths whose content agents load or execute. */
 // .github/ too: a PR that edits its own workflows could replace this very check (it runs from the PR's
@@ -149,7 +149,7 @@ export function records(body) {
     let v = l.match(/^\s*(?:[-*]\s+)?\**Verified:?\**\s+`?([0-9a-f]{7,40})`?\s+(verify|rehearsal|review|none)\b\s*(.*)$/i);
     if (v) verified.push({ sha: v[1].toLowerCase(), kind: v[2].toLowerCase(), what: v[3].trim().slice(0, 200) });
     v = l.match(/^\s*(?:[-*]\s+)?\**Gate-reason:?\**\s+([a-z-]+):?\s+(\S.*)$/i);
-    if (v) reasons.push({ gate: v[1].toLowerCase(), why: v[2].trim().slice(0, 300) });
+    if (v) reasons.push({ gate: v[1].toLowerCase(), why: plain(v[2].trim()) });
     let m = l.match(/^\s*(?:[-*]\s+)?\**Review:?\**\s+`?([0-9a-f]{7,40})`?\s+(PASS|BLOCK)(?![-\w])/i);
     if (m) reviews.push({ sha: m[1].toLowerCase(), verdict: m[2].toUpperCase() });
     m = l.match(/^\s*(?:[-*]\s+)?\**Ran:?\**\s+`?([0-9a-f]{7,40})`?\s.*\bOK\b/i);
@@ -268,7 +268,8 @@ async function judgeCmd() {
     if (!f[gate].length) { console.log(`guard: ${gate} (${mode}) passes`); summary(`- ${gate} (${mode}): passes.`); continue; }
     const reason = reasons.filter((r) => r.gate === gate).map((r) => r.why).pop() || '';
     const escape = mode === 'enforce' && escapes(gate, mode, await priorBlocks());
-    for (const why of f[gate]) {
+    for (const raw of f[gate]) {
+      const why = plain(raw); // file names and author names reach here: no workflow command in a log line
       // one parseable line per finding: the observe log stage 5 reads before a gate is enforced
       console.log(`guard-gate: ${JSON.stringify({ gate, mode, repo, pr: Number(n), sha: String(pr.head?.sha || '').slice(0, 12), why, ...(reason ? { reason } : {}), ...(escape ? { escaped: true } : {}) })}`);
       const said = reason ? ` (its written reason: ${plain(reason)})` : '';
@@ -295,7 +296,8 @@ export function gateLines(text) {
 async function logCmd() {
   const repo = opt('--repo'), since = opt('--since') || new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10), only = opt('--gate');
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo || '') || !/^\d{4}-\d{2}-\d{2}$/.test(since)) throw new Error('usage: guard.mjs log --repo owner/name [--since YYYY-MM-DD] [--gate name] [--json]');
-  const { items: runs } = await ghPages(github, `/repos/${repo}/actions/workflows/harness-guard.yml/runs?event=pull_request&created=%3E%3D${since}`, { max: 5, key: 'workflow_runs' });
+  const { items: runs, cut } = await ghPages(github, `/repos/${repo}/actions/workflows/harness-guard.yml/runs?event=pull_request&created=%3E%3D${since}`, { max: 5, key: 'workflow_runs' });
+  if (cut) console.log(`guard log: more than ${runs.length} runs since ${since}; only the newest ${runs.length} are read: name a later --since`);
   const found = [];
   let read = 0;
   for (const run of runs) {
