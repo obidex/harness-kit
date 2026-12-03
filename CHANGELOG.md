@@ -16,6 +16,8 @@ there is no replay result. Nothing new blocks: a project with no `.harness/check
 - **The list is the project's** (`harness.mjs` never ships or writes it) and part of the judge (K084).
 - Checks: `test-checklist`.
 
+Trial: 2 of 3 projects green; 1 red with the fix prepared at c2c7bf6442fd
+
 ## 0.75.0 · 2026-12-03 · three fix rounds, then stop and hand over: rounds.mjs and audit C08 on retried tests (K086)
 
 roadmap#244 stage 3. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
