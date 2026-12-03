@@ -3,6 +3,24 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.74.0 · 2026-12-03 · verify runs the real thing: verify.mjs and the feature map (K085)
+
+roadmap#244 stage 2. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
+there is no replay result. Nothing new blocks: verify runs where a project names checks and when a thread runs it.
+
+- **`verify.mjs select | run | map`**: the profile's `verify.checks` (id, paths, the command that starts and drives
+  the real thing, what it shows); `select` names the checks a change touched, `run` runs them (`--all`, `--id`,
+  `--repeat N`; a check that both passes and fails is FLAKY and fails), ending `Verified: <sha> <ids> OK`; `map`
+  checks the feature map (`| path | what the user sees | check id |`) against the checks, both ways.
+- **`precheck.mjs --run`** runs verify after the profile's commands when checks are named; the `Ran:` line says `verify`.
+- **Profile schema**: optional `verify`. The kit ships no verify skill: each project's own skill stays beside its code.
+- **Kit CI**: `test-verify`, and the K084 judge gates on the kit's own pull requests as a log only.
+- Checks: `test-verify` 1-26 (review round 1 added: an unreadable base or no merge-base fails, never "nothing changed";
+  renames and non-ASCII paths select; a repeat shows the failing run; the Ran line claims verify only when a check ran).
+- Adopt `verify` in a profile only after this kit update lands: the profile schema of an older pinned kit refuses it.
+
+Trial: 2 of 3 projects green; 1 red with the fix prepared at c3b4e4878533
+
 ## 0.73.0 · 2026-12-03 · a change cannot touch its own judge: harness-guard's judge, identity and pre-pr gates, observe first (K084)
 
 roadmap#244 stage 1. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
