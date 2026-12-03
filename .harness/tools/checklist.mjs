@@ -171,8 +171,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     diff = git(['-c', 'core.quotepath=off', 'diff', '--no-renames', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '-U0', base]) || '';
     // untracked files count as added in full
     for (const f of (git(['-c', 'core.quotepath=off', 'ls-files', '--others', '--exclude-standard', '-z']) || '').split('\0').filter(Boolean)) {
-      let t = ''; try { t = readFileSync(join(root, f), 'utf8'); } catch { /* unreadable: the path alone counts */ }
-      diff += `\ndiff --git a/${f} b/${f}\n--- /dev/null\n+++ b/${f}\n@@ -0,0 +1 @@\n${t.split('\n').map((l) => `+${l}`).join('\n')}\n`;
+      let t = null; try { t = readFileSync(join(root, f), 'utf8'); } catch { /* unreadable: no hunk, so the file is unseen and every item on its path fires */ }
+      diff += `\ndiff --git a/${f} b/${f}\n--- /dev/null\n+++ b/${f}\n${t === null ? '' : `@@ -0,0 +1 @@\n${t.split('\n').map((l) => `+${l}`).join('\n')}\n`}`;
     }
   }
   const fired = fire(items, parseDiff(diff));

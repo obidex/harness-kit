@@ -3,7 +3,7 @@
 //
 //   node tools/test-checklist.mjs        exit 0 = every case held
 
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, unlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -99,6 +99,10 @@ put('.github/workflows/ci.yml', 'jobs:\n  a:\n    runs-on: ubuntu-latest\n');
 put('db/migrations/1.sql', 'create table t();\n');
 r = cl('fire', '--base', base);
 ok(r.status === 0 && /- RUN1:/.test(r.stdout) && /- MIG1:/.test(r.stdout) && !/ALR1|DEL1/.test(r.stdout), 'fire: the working tree and an untracked file fire exactly their items');
+symlinkSync(join(p, 'gone'), join(p, 'x.sh'));
+r = cl('fire', '--base', base);
+ok(r.status === 0 && /- ALR1:/.test(r.stdout), 'an untracked file that cannot be read is unseen, so its line items fire (the safe side)');
+unlinkSync(join(p, 'x.sh'));
 r = cl('fire', '--base', base, '--json');
 ok(JSON.parse(r.stdout).map((i) => i.id).join() === 'RUN1,MIG1', 'fire --json lists the fired items');
 writeFileSync(join(p, 'past.diff'), diff('src/a.test.js', [], ['expect(1)']));
