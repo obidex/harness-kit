@@ -15,6 +15,7 @@
 // the commits since the default branch, the index, the working tree and untracked files, as verify.mjs reads it.
 
 import { readFileSync, existsSync } from 'node:fs';
+import vm from 'node:vm';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +42,7 @@ export function itemsOf(text) {
     const re = {};
     for (const k of ['added', 'removed']) {
       if (it[k] === undefined) continue;
+      if (typeof it[k] !== 'string' || !it[k]) { problems.push(`item ${id}: ${k} must be a regular expression written as text`); continue; }
       try { re[k] = new RegExp(String(it[k])); } catch (e) { problems.push(`item ${id}: ${k} is not a regular expression (${e.message})`); }
     }
     items.push({ ...it, res: it.paths.map(globRe), re });
@@ -48,40 +50,91 @@ export function itemsOf(text) {
   return { items, problems };
 }
 
-/** A unified diff as { path: { added: [lines], removed: [lines] } }; a deleted file keeps its old path. */
+/** A path as git prints it: a "quoted" path unquoted (octal bytes as UTF-8), a/ or b/ prefix removed. */
+export function unquote(p) {
+  let t = String(p || '').replace(/\r$/, '');
+  if (t.startsWith('"') && t.endsWith('"')) {
+    const bytes = [];
+    for (let i = 1; i < t.length - 1; i++) {
+      if (t[i] !== '\\') { bytes.push(...Buffer.from(t[i], 'utf8')); continue; }
+      const c = t[++i];
+      if (/[0-7]/.test(c)) { bytes.push(parseInt(t.slice(i, i + 3), 8)); i += 2; } else bytes.push(({ n: 10, t: 9, '"': 34, '\\': 92 })[c] ?? c.charCodeAt(0));
+    }
+    t = Buffer.from(bytes).toString('utf8');
+  }
+  return t.replace(/^[ab]\//, '');
+}
+
+/**
+ * A unified diff (git's or GitHub's `.diff`) as { path: { added: [lines], removed: [lines], unseen } }. A file
+ * comes in from its `diff --git` line and its rename lines, so a pure rename, a binary or a mode-only change
+ * still counts (`unseen`: its content is not in the diff). `---`/`+++` are headers only before a file's first
+ * `@@`; inside a hunk every line is content, so a line that reads like a header cannot move what follows.
+ */
 export function parseDiff(text) {
   const out = {};
-  let cur = null, oldPath = null;
-  for (const l of String(text || '').split('\n')) {
-    if (l.startsWith('diff --git ')) { cur = null; oldPath = null; continue; }
-    if (l.startsWith('--- ')) { oldPath = l.slice(4).replace(/^a\//, '').replace(/\t.*$/, ''); continue; }
-    if (l.startsWith('+++ ')) {
-      const p = l.slice(4).replace(/^b\//, '').replace(/\t.*$/, '');
-      const path = p === '/dev/null' ? oldPath : p;
-      cur = out[path] ??= { added: [], removed: [] };
-      if (oldPath && oldPath !== '/dev/null' && oldPath !== path) out[oldPath] ??= { added: [], removed: [] };
+  const file = (p) => (p && p !== '/dev/null' ? (out[p] ??= { added: [], removed: [], unseen: true }) : null);
+  let cur = [], inHunk = false;
+  const headerPaths = (l) => {
+    // diff --git a/X b/Y: split at " b/" when unquoted, else read the two quoted names
+    const rest = l.slice('diff --git '.length);
+    const q = rest.match(/^("(?:[^"\\]|\\.)*"|\S+) ("(?:[^"\\]|\\.)*"|\S+)$/);
+    if (q && (q[1].startsWith('"') || q[2].startsWith('"'))) return [unquote(q[1]), unquote(q[2])];
+    const m = rest.match(/^a\/(.*) b\/(.*)$/);
+    return m ? [m[1], m[2]] : [];
+  };
+  for (const raw of String(text || '').split('\n')) {
+    const l = raw.replace(/\r$/, '');
+    if (l.startsWith('diff --git ')) { cur = [...new Set(headerPaths(l))].map(file).filter(Boolean); inHunk = false; continue; }
+    if (!inHunk) {
+      if (l.startsWith('@@')) { inHunk = true; for (const f of cur) f.unseen = false; continue; }
+      const h = l.match(/^(?:rename|copy) (?:from|to) (.*)$/) || l.match(/^(?:---|\+\+\+) (.*)$/);
+      if (h) { const f = file(unquote(h[1].replace(/\t.*$/, ''))); if (f && !cur.includes(f)) cur.push(f); }
       continue;
     }
-    if (!cur) continue;
-    if (l.startsWith('+')) cur.added.push(l.slice(1));
-    else if (l.startsWith('-')) cur.removed.push(l.slice(1));
+    if (l.startsWith('@@')) continue;
+    if (l.startsWith('+')) for (const f of cur.slice(-1)) f.added.push(l.slice(1));
+    else if (l.startsWith('-')) for (const f of cur.slice(-1)) f.removed.push(l.slice(1));
   }
   return out;
 }
 
-/** The items a change fires, in file order: `change` is parseDiff's shape. */
+const MAX_LINE = 4000, BUDGET_MS = 500;
+/** Whether an item's expression matches any line, under a time limit: true, false, or 'slow' (it ran out). */
+function anyLine(re, lines) {
+  if (!re || !lines.length) return false;
+  try {
+    return vm.runInNewContext('lines.some((l) => re.test(l))', { re: new RegExp(re.source, re.flags.replace('g', '')), lines: lines.map((l) => l.slice(0, MAX_LINE)) }, { timeout: BUDGET_MS });
+  } catch (e) { return e?.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT' ? 'slow' : false; }
+}
+
+/**
+ * The items a change fires, in file order: `change` is parseDiff's shape. A file whose content the diff does not
+ * show (a rename, a binary) fires every item on its path, line trigger or not: the safe side. An expression that
+ * runs out of time also fires its item, marked `slow`, and is named so the project fixes it.
+ */
 export function fire(items, change) {
   const paths = Object.keys(change || {});
-  return items.filter((it) => {
+  const out = [];
+  for (const it of items) {
     const hit = paths.filter((p) => it.res.some((r) => r.test(p)));
-    if (!hit.length) return false;
-    if (!it.re.added && !it.re.removed) return true;
-    return hit.some((p) => (it.re.added && change[p].added.some((l) => it.re.added.test(l))) || (it.re.removed && change[p].removed.some((l) => it.re.removed.test(l))));
-  });
+    if (!hit.length) continue;
+    if ((!it.re.added && !it.re.removed) || hit.some((p) => change[p].unseen)) { out.push(it); continue; }
+    let slow = false, fired = false;
+    for (const p of hit) {
+      for (const [re, lines] of [[it.re.added, change[p].added], [it.re.removed, change[p].removed]]) {
+        const m = anyLine(re, lines);
+        if (m === 'slow') slow = true; else if (m) fired = true;
+      }
+      if (fired) break;
+    }
+    if (fired || slow) out.push(slow && !fired ? { ...it, slow: true } : it);
+  }
+  return out;
 }
 
 /** One plain line per fired item. */
-export const lineOf = (it) => `- ${it.id}: ${it.check}${it.second_look ? ` (second look: ${it.second_look})` : ''} (why: ${it.why})`;
+export const lineOf = (it) => `- ${it.id}: ${it.check}${it.slow ? ' (its expression ran out of time, so it fires on the path alone: make it simpler)' : ''}${it.second_look ? ` (second look: ${it.second_look})` : ''} (why: ${it.why})`;
 
 /** The checklist items a change fires, as the text a reviewer or builder reads ('' when none fire). */
 export function firedText(items, change) {
@@ -111,11 +164,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     let base = opt('--base');
     if (!base) for (const r of [(git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']) || '').trim(), 'origin/main', 'origin/master'].filter(Boolean)) { const mb = (git(['merge-base', 'HEAD', r]) || '').trim(); if (mb) { base = mb; break; } }
     if (!base || !(git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`]) || '').trim()) fail(`the starting point ${base || '(no merge-base with the default branch)'} cannot be read in this clone: fetch it, or name one with --base, or pass --diff`);
-    diff = git(['-c', 'core.quotepath=off', 'diff', '--no-renames', '--no-color', '-U0', base]) || '';
+    diff = git(['-c', 'core.quotepath=off', 'diff', '--no-renames', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '-U0', base]) || '';
     // untracked files count as added in full
     for (const f of (git(['-c', 'core.quotepath=off', 'ls-files', '--others', '--exclude-standard', '-z']) || '').split('\0').filter(Boolean)) {
       let t = ''; try { t = readFileSync(join(root, f), 'utf8'); } catch { /* unreadable: the path alone counts */ }
-      diff += `\ndiff --git a/${f} b/${f}\n--- /dev/null\n+++ b/${f}\n${t.split('\n').map((l) => `+${l}`).join('\n')}\n`;
+      diff += `\ndiff --git a/${f} b/${f}\n--- /dev/null\n+++ b/${f}\n@@ -0,0 +1 @@\n${t.split('\n').map((l) => `+${l}`).join('\n')}\n`;
     }
   }
   const fired = fire(items, parseDiff(diff));

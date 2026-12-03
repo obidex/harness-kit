@@ -167,8 +167,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     }
     // the checklist items this change fires (K087): what to look at before the pull request opens; it never fails
     if (existsSync(join(root, '.harness/checklist.json'))) {
-      try { process.stdout.write(execFileSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'checklist.mjs'), 'fire', '--root', root, ...(opt('--base') ? ['--base', opt('--base')] : [])], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 })); }
-      catch (e) { console.log(`precheck: the checklist could not be read (${String(e.stderr || e.message).trim().split('\n')[0]}); fix .harness/checklist.json`); }
+      try { process.stdout.write(execFileSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'checklist.mjs'), 'fire', '--root', root, ...(opt('--base') ? ['--base', opt('--base')] : [])], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26, timeout: 60000 })); }
+      catch (e) { console.log(`precheck: the checklist items were not named (${String(e.stderr || e.message).trim().split('\n')[0].slice(0, 300)}); run node .harness/tools/checklist.mjs fire to see why`); }
     }
     console.log(ranLine((git(['rev-parse', 'HEAD']) || '').trim(), names));
     process.exit(0);

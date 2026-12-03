@@ -488,7 +488,10 @@ export async function review({ gh, ask, repo, run, env = {}, now = () => Date.no
   if (cutRules) rules = rules.slice(0, MAX_RULES);
   // the checklist items this diff fires (K087), from the default branch's list; a list that does not parse fires none
   const listText = await file(gh, repo, CHECKLIST, base);
-  const fired = listText ? firedText(itemsOf(listText).items, parseDiff(diff)) : '';
+  // every changed file counts, also one the diff shows no content for (a rename, a binary): it fires on its path
+  const touched = parseDiff(diff);
+  for (const f of files) if (typeof f === 'string' && f && !touched[f]) touched[f] = { added: [], removed: [], unseen: true };
+  const fired = listText ? firedText(itemsOf(listText).items, touched) : '';
 
   const model = pick(files, profile, provider);
   const tag = randomBytes(6).toString('hex');

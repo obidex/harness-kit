@@ -45,6 +45,33 @@ ok(fire(items, ch).map((i) => i.id).join() === 'ALR1' && 'old/x.sh' in ch, 'a mo
 const t = firedText(items, parseDiff(diff('.github/workflows/ci.yml', ['runs-on: ubuntu-latest']) + diff('db/migrations/1.sql', ['x'])));
 ok(/2 of 4/.test(t) && /- RUN1: a job on GitHub-hosted minutes/.test(t) && /- MIG1:/.test(t) && firedText(items, parseDiff(diff('README.md', ['x']))) === '', 'the text a reviewer reads names only the fired items, and is empty when none fire');
 
+// --- review round 1: GitHub's .diff, a spoofed header line, a slow expression
+{
+  const gh = [
+    'diff --git a/drafts/ci.yml b/.github/workflows/ci.yml', 'similarity index 100%', 'rename from drafts/ci.yml', 'rename to .github/workflows/ci.yml',
+    'diff --git a/db/migrations/1.sql b/db/migrations/2.sql', 'similarity index 100%', 'rename from db/migrations/1.sql', 'rename to db/migrations/2.sql',
+    'diff --git a/vps/x.sh b/vps/x.sh', 'old mode 100644', 'new mode 100755',
+    'diff --git a/assets/a.png b/assets/a.png', 'index 1..2 100644', 'Binary files a/assets/a.png and b/assets/a.png differ',
+    'diff --git "a/docs/caf\\303\\251.md" "b/docs/caf\\303\\251.md"', 'index 1..2 100644', '--- "a/docs/caf\\303\\251.md"', '+++ "b/docs/caf\\303\\251.md"', '@@ -1 +1 @@', '-x', '+y',
+    'diff --git a/docs/my notes.md b/docs/my notes.md', '--- a/docs/my notes.md', '+++ b/docs/my notes.md', '@@ -1 +1 @@', '+z', '',
+  ].join('\n');
+  const c = parseDiff(gh);
+  ok(['drafts/ci.yml', '.github/workflows/ci.yml', 'db/migrations/1.sql', 'db/migrations/2.sql', 'vps/x.sh', 'assets/a.png', 'docs/café.md', 'docs/my notes.md'].every((f) => f in c) && c['docs/café.md'].added[0] === 'y' && c['docs/my notes.md'].added[0] === 'z',
+    `review round 1: a rename, a mode change, a binary, a quoted non-ASCII name and a name with a space each come in from the diff --git line (${Object.keys(c).join(' | ')})`);
+  ok(fire(items, c).map((i) => i.id).join() === 'RUN1,ALR1,MIG1', 'a moved workflow and a mode-only script, whose content the diff does not show, fire their line-triggered items (the safe side); a moved migration fires');
+  const spoof = parseDiff(['diff --git a/.github/workflows/b.yml b/.github/workflows/b.yml', '--- a/.github/workflows/b.yml', '+++ b/.github/workflows/b.yml', '@@ -1,0 +1,2 @@', '+++ b/README.md', '+    runs-on: ubuntu-latest', ''].join('\n'));
+  ok(!('README.md' in spoof) && fire(items, spoof).map((i) => i.id).join() === 'RUN1', 'a line inside a hunk that reads like a header is content: it cannot switch an item off');
+  const sql = parseDiff(['diff --git a/src/a.test.js b/src/a.test.js', '--- a/src/a.test.js', '+++ b/src/a.test.js', '@@ -1,2 +0,0 @@', '-- a comment', '-  expect(x)', ''].join('\n'));
+  ok(sql['src/a.test.js'].removed.length === 2 && fire(items, sql).map((i) => i.id).join() === 'DEL1', 'a removed line starting with "-- " stays a removed line');
+  const crlf = parseDiff('diff --git a/.github/workflows/c.yml b/.github/workflows/c.yml\r\n--- a/.github/workflows/c.yml\r\n+++ b/.github/workflows/c.yml\r\n@@ -1 +1 @@\r\n+runs-on: ubuntu-latest\r\n');
+  ok(crlf['.github/workflows/c.yml'] && crlf['.github/workflows/c.yml'].added[0] === 'runs-on: ubuntu-latest', 'CRLF lines lose their \\r, so an expression anchored with $ still matches');
+  const slow = itemsOf(JSON.stringify([{ id: 'SLOW', paths: ['**/*.sh'], added: '(\\w+\\s?)+=$', check: 'c', why: 'w' }])).items;
+  const t0 = Date.now();
+  const f = fire(slow, parseDiff(['diff --git a/x.sh b/x.sh', '--- a/x.sh', '+++ b/x.sh', '@@ -0,0 +1 @@', '+echo this is a perfectly ordinary long shell comment line here ok', ''].join('\n')));
+  ok(Date.now() - t0 < 5000 && f.length === 1 && f[0].slow && /ran out of time/.test(lineOf(f[0])), `a catastrophic expression is cut off within its time limit, fires its item on the path and says so (${Date.now() - t0} ms)`);
+  ok(itemsOf(JSON.stringify([{ id: 'N', paths: ['a'], added: null, check: 'c', why: 'w' }])).problems.some((p) => /written as text/.test(p)), 'an expression that is not text (null) is a problem, never /null/');
+}
+
 // --- the second reviewer gets the fired items, outside the pull request's own tags
 const q = question({ model: 'claude-fable-5-2', tag: 'abc', rules: 'R', cutRules: false, pr: { title: 't', body: 'b' }, files: ['x'], diff: 'd', fired: 'The checklist items this change fires (1 of 4): - RUN1' });
 const rest = q.messages[0].content[1].text;
