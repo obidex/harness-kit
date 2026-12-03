@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { execFile, execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { verdict, agentConfig, localState, WEB_FLOW_ID, DEPENDABOT_ID } from '../.harness/tools/guard.mjs';
+import { verdict, agentConfig, localState, WEB_FLOW_ID, DEPENDABOT_ID, judgeFindings, weakens, records, gateMode } from '../.harness/tools/guard.mjs';
 import { parseYaml, gh, ghPages } from '../.harness/tools/lib.mjs';
 
 const kit = new URL('..', import.meta.url).pathname;
@@ -46,6 +46,40 @@ ok(verdict({ pr: { user: stranger }, commits: [c('d1', dep, flow)], files: ['.gi
 const off = verdict({ ...base, pr: { user: stranger }, trusted: undefined });
 ok(!off.configured && off.untrusted.length === 0 && off.touched.length === 1, 'a profile without trusted_actors is reported as not configured, never as trusted');
 
+
+// --- judge (K084): a change cannot touch its own judge ---------------------------------------------------
+const H = 'abcdef1234567890abcdef1234567890abcdef12', OLD = '1111111aaaaaaa';
+const cm = (sha, id = 7) => ({ sha, author: id === null ? null : { id, login: 'u' }, commit: { author: { name: id === null ? 'x' : 'u', email: id === null ? 'x@x' : 'u@e.com' } } });
+const jp = (body, extra = {}) => ({ head: { sha: H }, body, user: { type: 'User' }, ...extra });
+const testPatch = '@@ -1,4 +1,3 @@\n ok(a === 1, \'one\');\n-ok(b === 2, \'two\');\n-expect(c).toBe(3);\n+// relaxed\n';
+let j = judgeFindings({ pr: jp(''), files: [{ filename: 'src/a.js', patch: '+x' }, { filename: 'tools/test-a.mjs', patch: testPatch }], commits: [cm(H)] });
+ok(j.weakened.join() === 'tools/test-a.mjs' && j.judge.length === 1 && /removes checks/.test(j.judge[0]), 'judge: a planted change that removes assertions from its own test is caught');
+j = judgeFindings({ pr: jp(`Fix.\n\nReview: ${H.slice(0, 7)} PASS (round 2)`), files: [{ filename: 'tools/test-a.mjs', patch: testPatch }], commits: [cm(H)] });
+ok(j.judge.length === 0, 'judge: the same change with a review that passed its head passes');
+j = judgeFindings({ pr: jp(`Review: ${OLD.slice(0, 7)} PASS`), files: [{ filename: '.claude/agents/reviewer.md', patch: '-x\n+y' }], commits: [cm(OLD + 'b'.repeat(26)), cm(H)] });
+ok(j.judge.length === 1 && /older commit/.test(j.judge[0]) && /a new commit voids it/.test(j.judge[0]), 'judge: a pass on an old commit does not cover the new head');
+j = judgeFindings({ pr: jp(`Review: ${H.slice(0, 7)} BLOCK`), files: [{ filename: 'REVIEW.md' }], commits: [cm(H)] });
+ok(j.judge.length === 1 && /BLOCK/.test(j.judge[0]), 'judge: a BLOCK on the head is not a pass');
+j = judgeFindings({ pr: jp(`\`\`\`\nReview: ${H.slice(0, 7)} PASS\n\`\`\``), files: [{ filename: '.harness/profile.json' }], commits: [cm(H)] });
+ok(j.touched.join() === '.harness/profile.json' && j.judge.length === 1, 'judge: the gates\' own profile is a judge, and a review line inside a code block does not count');
+ok(['REVIEW.md', 'apps/x/AGENTS.md', 'CLAUDE.md', '.claude/agents/r.md', '.github/workflows/ci.yml', '.gitleaks.toml'].every((f) => judgeFindings({ pr: jp(''), files: [{ filename: f }], commits: [] }).touched.length === 1), 'judge: review rules, rulebooks, reviewer agents, CI and the secret scan config are judges');
+ok(judgeFindings({ pr: jp(''), files: [{ filename: 'src/a.js', patch: '-ok(1)\n+ok(2)' }, { filename: 'docs/x.md' }], commits: [cm(H)] }).judge.length === 0, 'judge: ordinary code, even with assertion-like lines, is not a judge');
+ok(weakens({ filename: 'e2e/a.verify.ts', status: 'removed', deletions: 40 }) === 40 && weakens({ filename: 'x.test.js', patch: '-expect(a)\n+expect(b)' }) === 0 && weakens({ filename: 'x.test.js', deletions: 3 }) === 1 && weakens({ filename: 'tests/run.sh', patch: '-  exit 1' }) === 1, 'judge: a deleted test counts, an assertion swapped for another does not, an unread patch with deletions counts once');
+j = judgeFindings({ pr: jp('', { user: { type: 'Bot' } }), files: [{ filename: '.github/workflows/harness-guard.yml' }, { filename: '.github/workflows/ci.yml' }], commits: [cm(H)], kitManaged: ['.github/workflows/harness-guard.yml'] });
+ok(j.touched.join() === '.github/workflows/ci.yml' && j['pre-pr'].length === 0, 'judge: a bot\'s kit update is not asked to review kit-managed files nor for a Ran line; a non-kit file still is');
+j = judgeFindings({ pr: jp('', { user: { type: 'Bot' } }), files: [{ filename: '.harness/kit.lock.json' }, { filename: '.harness/tools/guard.mjs' }, { filename: '.harness/tools/brand-new.mjs', status: 'added' }, { filename: '.harness/profile.json' }], commits: [cm(H)], kitManaged: ['.harness/tools/guard.mjs'] });
+ok(j.touched.join() === '.harness/profile.json', 'judge (review round 2): a kit update\'s lock and newly added tools are not flagged; the profile still is');
+j = judgeFindings({ pr: jp(''), files: [{ filename: '.github/workflows/harness-guard.yml' }], commits: [cm(H)], kitManaged: ['.github/workflows/harness-guard.yml'] });
+ok(j.touched.length === 1, 'judge: a person editing a kit-managed workflow by hand is judged');
+j = judgeFindings({ pr: jp(''), files: [{ filename: 'src/a.js' }], commits: [cm('c0ffee0' + 'a'.repeat(33), null), cm(H)] });
+ok(j.identity.length === 1 && /c0ffee0/.test(j.identity[0]) && /x@x/.test(j.identity[0]), 'identity: a commit with no GitHub identity (the x <x@x> co-author of website #1017) is caught');
+ok(judgeFindings({ pr: jp(`Ran: ${H.slice(0, 9)} lint test OK`), files: [], commits: [cm(H)] })['pre-pr'].length === 0, 'pre-pr: a Ran line naming one of its commits passes');
+ok(judgeFindings({ pr: jp(`Ran: ${OLD.slice(0, 7)} test OK`), files: [], commits: [cm(H)] })['pre-pr'].length === 1 && judgeFindings({ pr: jp(`Ran: ${H.slice(0, 7)} test FAILED`), files: [], commits: [cm(H)] })['pre-pr'].length === 1, 'pre-pr: a Ran line for a commit not in the PR, or without OK, does not count');
+ok(weakens({ filename: 'a.test.js', patch: '-ok(x === 1)\n+ok(true)' }) > 0 && weakens({ filename: 'a.test.js', patch: '-it(\'a\', f)\n+it.skip(\'a\', f)' }) > 0 && weakens({ filename: 'src/old.js', previous_filename: 'tests/old.test.js', status: 'renamed' }) > 0, 'judge (review round 1): ok(true), it.skip and a test renamed out of the test paths count as weakening');
+ok(['.harness/tools/guard.mjs', '.harness/kit.lock.json', '.claude/settings.json', 'web/vitest.config.ts', 'playwright.config.ts'].every((f) => judgeFindings({ pr: jp(''), files: [{ filename: f }], commits: [] }).touched.length === 1), 'judge (review round 1): the guard\'s own code, the kit lock, settings and test-runner configs are judges');
+ok(records(`~~~\nReview: ${H.slice(0, 7)} PASS\n~~~\n<!-- Review: ${H.slice(0, 7)} PASS -->\n    Review: ${H.slice(0, 7)} PASS\n\`\`\`\nReview: ${H.slice(0, 7)} PASS`).reviews.length === 0 && records(`Review: ${H.slice(0, 7)} PASS-with-blocks`).reviews.length === 0 && records(`Ran: ${H.slice(0, 7)} test FAILED, not OK`).ran.length === 0, 'records (review round 1): ~~~ fences, HTML comments, indented code and an unclosed fence hide nothing; PASS-with-blocks and FAILED ... OK do not count');
+ok(records('- **Review:** `abc1234` pass\nRan: abc1234 test OK').reviews[0].verdict === 'PASS' && gateMode({}, 'judge') === 'observe' && gateMode({ gates: { judge: 'enforce', identity: 'bogus' } }, 'identity') === 'observe' && gateMode({ gates: { judge: 'enforce' } }, 'judge') === 'enforce', 'records read the usual line shapes; an unset or unknown mode is observe');
+
 // --- local Claude Code state is never committed (roadmap #125 A2) ---------------------------------------
 ok(localState([{ filename: '.claude/settings.local.json', status: 'added' }, { filename: 'src/.claude/settings.local.json', status: 'modified' }, { filename: 'CLAUDE.local.md', status: 'added' }]).length === 3, 'settings.local.json (at any depth) and CLAUDE.local.md count as local state');
 ok(localState([{ filename: '.claude/settings.local.json', status: 'removed' }, { filename: '.claude/settings.json', status: 'modified' }, { filename: 'docs/settings.local.json', status: 'added' }]).length === 0, 'removing local state, the shared settings.json and look-alikes outside .claude pass');
@@ -63,6 +97,10 @@ const srv = await new Promise((done) => {
     const page = Number(u.searchParams.get('page') || 1);
     const slice = (l) => l.slice((page - 1) * 100, page * 100);
     if (u.pathname === '/repos/o/r/pulls/2') { const b = state.bodies[Math.min(state.reads++, state.bodies.length - 1)]; return send(200, { body: b }); }
+    if (u.pathname === '/repos/o/r/pulls/3') return send(200, { head: { sha: H }, body: state.body, user: { type: 'User', id: 7 }, commits: state.commits.length });
+    if (u.pathname === '/repos/o/r/pulls/3/files') return send(200, slice(state.files));
+    if (u.pathname === '/repos/o/r/pulls/3/commits') return send(200, slice(state.commits));
+    if (u.pathname === '/repos/o/r/pulls/3/reviews') return send(200, slice(state.reviews || []));
     if (u.pathname === '/repos/o/r/pulls/1') return send(200, { user: state.user, commits: state.total ?? state.commits.length });
     if (u.pathname === '/repos/o/r/pulls/1/files') return send(200, slice(state.files));
     if (u.pathname === '/repos/o/r/pulls/1/commits') return send(200, slice(state.commits.slice(0, 250))); // GitHub lists at most 250
@@ -96,6 +134,29 @@ ok(r.code === 1 && /260 commits but GitHub listed 250/.test(r.stdout + r.stderr)
 state = { user: owner, files: [{ filename: '.claude/settings.local.json', status: 'added' }], commits: [c('a1', owner)] };
 r = await run(['--profile', profile]);
 ok(r.code === 1 && /local Claude Code state/.test(r.stdout), 'command: committed settings.local.json fails even from a trusted account');
+// judge (K084): observe warns and passes; enforce fails; the mode comes from the base profile
+const runJudge = (prof) => new Promise((done) => execFile(process.execPath, [join(kit, '.harness/tools/guard.mjs'), 'judge', '--repo', 'o/r', '--pr', '3', '--profile', prof],
+  { env: { ...process.env, GITHUB_API_URL: `http://127.0.0.1:${srv.address().port}`, GH_TOKEN: 't', GITHUB_STEP_SUMMARY: '' } }, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr })));
+const enforced = join(dir, 'enforce.json');
+writeFileSync(enforced, JSON.stringify({ gates: { judge: 'enforce', identity: 'enforce', 'pre-pr': 'enforce' } }));
+state = { body: `Review: ${OLD.slice(0, 7)} PASS\nRan: ${H.slice(0, 7)} test OK`, files: [{ filename: 'tools/test-a.mjs', patch: testPatch }], commits: [cm(H)] };
+r = await runJudge(profile);
+ok(r.code === 0 && /::warning title=harness-guard judge \(observe\)::would block/.test(r.stdout) && /^guard-gate: \{"gate":"judge","mode":"observe"/m.test(r.stdout), 'judge command: in observe a stale review warns, logs one parseable line, and passes');
+r = await runJudge(enforced);
+ok(r.code === 1 && /FAIL judge/.test(r.stdout), 'judge command: in enforce the same pull request (a pass on an old commit) cannot merge');
+state = { body: `Review: ${H.slice(0, 7)} PASS\nRan: ${H.slice(0, 7)} test OK`, files: [{ filename: 'tools/test-a.mjs', patch: testPatch }], commits: [cm(H)] };
+r = await runJudge(enforced);
+ok(r.code === 1 && /account other than its author/.test(r.stdout), 'judge command (second review of 0ff0bb4): in enforce the author\'s own "Review: <head> PASS" line is not enough');
+state.reviews = [{ state: 'APPROVED', commit_id: OLD + 'b'.repeat(26), user: { id: 9 } }, { state: 'APPROVED', commit_id: H, user: { id: 7 } }];
+r = await runJudge(enforced);
+ok(r.code === 1, 'judge command: in enforce an approval of an older commit, or the author approving their own head, does not count');
+state.reviews.push({ state: 'APPROVED', commit_id: H, user: { id: 9 } });
+r = await runJudge(enforced);
+ok(r.code === 0 && /judge \(enforce\) passes/.test(r.stdout), 'judge command: in enforce another account\'s approval of the head merges');
+writeFileSync(join(dir, 'off.json'), JSON.stringify({ gates: { judge: 'off', identity: 'off', 'pre-pr': 'off' } }));
+state = { body: '', files: [{ filename: 'REVIEW.md' }], commits: [cm(H, null)] };
+r = await runJudge(join(dir, 'off.json'));
+ok(r.code === 0 && /judge is off/.test(r.stdout) && !/guard-gate:/.test(r.stdout), 'judge command: off checks nothing');
 // pr-body (O09, K044): the live description must carry no Claude footer
 const runBody = (extra = []) => new Promise((done) => execFile(process.execPath, [join(kit, '.harness/tools/guard.mjs'), 'pr-body', '--repo', 'o/r', '--pr', '2', ...extra],
   { env: { ...process.env, GITHUB_API_URL: `http://127.0.0.1:${srv.address().port}`, GH_TOKEN: 't', GITHUB_STEP_SUMMARY: '' } }, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr })));
@@ -137,6 +198,8 @@ ok(JSON.stringify(wf.permissions) === '{"contents":"read"}' && job.permissions['
 const [baseCo, prCo] = job.steps.filter((s) => /actions\/checkout/.test(s.uses || ''));
 ok(baseCo.with.ref === '${{ github.event.pull_request.base.sha }}' && baseCo.with.path === 'base', 'the guard, its gitleaks config and the trusted list come from the base commit');
 ok(String(prCo.with['persist-credentials']) === 'false' && String(baseCo.with['persist-credentials']) === 'false', 'no checkout keeps credentials');
+const judgeStep = job.steps.find((s) => /own judge/.test(s.name || ''));
+ok(judgeStep && /node base\/\.harness\/tools\/guard\.mjs judge .*--profile base\/\.harness\/profile\.json --lock base\/\.harness\/kit\.lock\.json/.test(judgeStep.run), 'the template runs the judge gates from the base branch, with the base profile and kit lock');
 const scan = job.steps.find((s) => /gitleaks/.test(s.name || '')).run;
 ok(/sha256sum -c -/.test(scan) && /sum=[0-9a-f]{64}/.test(scan) && /v=\d+\.\d+\.\d+/.test(scan), 'gitleaks is a pinned version, checked against its SHA-256 before it runs');
 ok(/--config "\$cfg"/.test(scan) && /base\/\.gitleaks\.toml/.test(scan) && !/pr\/\.gitleaks/.test(scan), 'gitleaks never takes its config from the PR');

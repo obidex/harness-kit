@@ -218,4 +218,29 @@ ok(/^::error title=precheck O09::.*carries Claude attribution/m.test(r.stdout) &
 }
 
 rmSync(work, { recursive: true, force: true });
+
+// --- --run (K084): before a pull request opens ---------------------------------------------------------------
+{
+  const { commandsToRun, ranLine, identityProblem } = await import('../.harness/tools/precheck.mjs');
+  ok(JSON.stringify(commandsToRun({ commands: { install: 'npm ci', lint: 'eslint .', build: 'none: shell only', test: 'npm test' } }).map(([k]) => k)) === '["lint","test"]', '--run: lint, build and test in that order; install and "none" are skipped');
+  ok(ranLine('abcdef1234', ['lint', 'test']) === 'Ran: abcdef1 lint test OK' && identityProblem('x', 'x@x') && identityProblem('', 'a@b.co') && !identityProblem('Obada', '1+o@users.noreply.github.com'), '--run: the Ran line; a placeholder identity (x <x@x>, the #1017 trailer) or a missing name is refused');
+  const q = join(work, 'run');
+  mkdirSync(join(q, '.harness'), { recursive: true });
+  writeFileSync(join(q, '.harness/profile.json'), JSON.stringify({ commands: { lint: 'true', test: 'test -f marker' } }));
+  git(q, 'init', '-q', '-b', 'main'); git(q, 'config', 'user.name', 'T'); git(q, 'config', 'user.email', 't@e.com'); git(q, 'add', '-A'); git(q, 'commit', '-qm', 'a');
+  const run = () => node(q, [join(kit, '.harness/tools/precheck.mjs'), '--run', '--base', 'HEAD']);
+  r = run();
+  ok(r.status === 1 && /test failed/.test(r.stdout + r.stderr) && !/^Ran:/m.test(r.stdout), '--run: a failing test prints no Ran line and fails');
+  writeFileSync(join(q, 'marker'), 'x'); git(q, 'add', '-A'); git(q, 'commit', '-qm', 'b');
+  r = run();
+  const head = git(q, 'rev-parse', 'HEAD').stdout.trim();
+  ok(r.status === 0 && r.stdout.trim().split('\n').pop() === `Ran: ${head.slice(0, 7)} lint test OK`, '--run: passing commands end with the Ran line for HEAD');
+  writeFileSync(join(q, 'marker'), 'changed');
+  r = run();
+  ok(r.status === 1 && /uncommitted/.test(r.stdout + r.stderr), '--run: uncommitted changes are refused, so the line names what was tested');
+  git(q, 'checkout', '-q', '--', 'marker'); git(q, 'config', 'user.email', 'x@x');
+  r = run();
+  ok(r.status === 1 && /no usable identity/.test(r.stdout + r.stderr), '--run: a placeholder git identity is refused before anything runs');
+}
+
 console.log(`test-precheck: OK · ${n} checks`);

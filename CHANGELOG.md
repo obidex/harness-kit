@@ -3,6 +3,24 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.73.0 · 2026-12-03 · a change cannot touch its own judge: harness-guard's judge, identity and pre-pr gates, observe first (K084)
+
+roadmap#244 stage 1. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
+there is no replay result. Every new gate starts in observe: nothing that runs today is blocked by this release.
+
+- **`guard.mjs judge`** (a new harness-guard step): a change to what judges it (REVIEW.md, AGENTS.md, CLAUDE.md,
+  `.claude/agents/**`, settings, `.github/**`, the profile, the kit lock and tools, `.gitleaks.toml`, a test runner's
+  config) or one that removes, silences or renames away assertions or deletes a test needs `Review: <head sha> PASS` in its description, and a new commit voids an older pass; in enforce only an
+  approving review of the head by another account counts (`judge`); every
+  commit is linked to a GitHub account (`identity`); the description carries `Ran: <sha> ... OK` (`pre-pr`). Each
+  gate is off, observe (default) or enforce in the base branch's profile `gates`; observe logs `guard-gate:` lines.
+- **`precheck.mjs --run`**: the existing checks, a real git identity, a committed tree, then the profile's lint,
+  build and test; prints the `Ran:` line.
+- **Profile schema**: optional `gates`.
+- Checks: `test-guard` (the judge cases, the command in each mode, the template step), `test-precheck` 36-41.
+
+Trial: 2 of 3 projects green; 1 red with the fix prepared at d240b5ba687f
+
 ## 0.72.0 · 2026-12-02 · an inbox request's body carries its last step, next step and progress (K083)
 
 An inbox request from a project's status page: its request rows show each request's next step and progress, read
