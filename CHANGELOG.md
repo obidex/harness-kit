@@ -17,6 +17,8 @@ there is no replay result. Nothing new blocks: verify runs where a project names
 - **Kit CI**: `test-verify`, and the K084 judge gates on the kit's own pull requests as a log only.
 - Checks: `test-verify` 1-18.
 
+Trial: 2 of 3 projects green; 1 red with the fix prepared at daf8718ca6b1
+
 ## 0.73.0 · 2026-12-03 · a change cannot touch its own judge: harness-guard's judge, identity and pre-pr gates, observe first (K084)
 
 roadmap#244 stage 1. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
