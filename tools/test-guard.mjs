@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { execFile, execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { verdict, agentConfig, localState, WEB_FLOW_ID, DEPENDABOT_ID, judgeFindings, weakens, records, gateMode } from '../.harness/tools/guard.mjs';
+import { verdict, agentConfig, localState, WEB_FLOW_ID, DEPENDABOT_ID, judgeFindings, weakens, records, gateMode, gateLines } from '../.harness/tools/guard.mjs';
 import { parseYaml, gh, ghPages } from '../.harness/tools/lib.mjs';
 
 const kit = new URL('..', import.meta.url).pathname;
@@ -101,6 +101,11 @@ const srv = await new Promise((done) => {
     if (u.pathname === '/repos/o/r/pulls/3/files') return send(200, slice(state.files));
     if (u.pathname === '/repos/o/r/pulls/3/commits') return send(200, slice(state.commits));
     if (u.pathname === '/repos/o/r/pulls/3/reviews') return send(200, slice(state.reviews || []));
+    if (u.pathname === '/repos/o/r/actions/workflows/harness-guard.yml/runs') return send(200, { workflow_runs: [{ id: 5, created_at: '2026-12-02T00:00:00Z' }] });
+    if (u.pathname === '/repos/o/r/actions/runs/5/jobs') return send(200, { jobs: [{ id: 6, name: 'harness-guard' }, { id: 7, name: 'other' }] });
+    if (u.pathname === '/repos/o/r/actions/jobs/6/logs') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('2026-12-02T00:00:01Z guard-gate: {"gate":"identity","mode":"observe","repo":"o/r","pr":4,"sha":"abc","why":"commit x has no GitHub identity"}\n2026-12-02T00:00:02Z guard-gate: {"gate":"stamp","mode":"enforce","pr":4,"sha":"abc","why":"no stamp","escaped":true}\n2026-12-02T00:00:03Z echo guard-gate: not json\n'); }
+    const cr = u.pathname.match(/^\/repos\/o\/r\/commits\/([0-9a-f]+)\/check-runs$/);
+    if (cr) return send(200, { check_runs: (state.guardFails || []).includes(cr[1]) && u.searchParams.get('check_name') === 'harness-guard' ? [{ name: 'harness-guard', conclusion: 'failure' }] : [] });
     if (u.pathname === '/repos/o/r/pulls/1') return send(200, { user: state.user, commits: state.total ?? state.commits.length });
     if (u.pathname === '/repos/o/r/pulls/1/files') return send(200, slice(state.files));
     if (u.pathname === '/repos/o/r/pulls/1/commits') return send(200, slice(state.commits.slice(0, 250))); // GitHub lists at most 250
@@ -153,10 +158,47 @@ ok(r.code === 1, 'judge command: in enforce an approval of an older commit, or t
 state.reviews.push({ state: 'APPROVED', commit_id: H, user: { id: 9 } });
 r = await runJudge(enforced);
 ok(r.code === 0 && /judge \(enforce\) passes/.test(r.stdout), 'judge command: in enforce another account\'s approval of the head merges');
-writeFileSync(join(dir, 'off.json'), JSON.stringify({ gates: { judge: 'off', identity: 'off', 'pre-pr': 'off' } }));
+writeFileSync(join(dir, 'off.json'), JSON.stringify({ gates: { judge: 'off', identity: 'off', 'pre-pr': 'off', stamp: 'off' } }));
 state = { body: '', files: [{ filename: 'REVIEW.md' }], commits: [cm(H, null)] };
 r = await runJudge(join(dir, 'off.json'));
 ok(r.code === 0 && /judge is off/.test(r.stdout) && !/guard-gate:/.test(r.stdout), 'judge command: off checks nothing');
+
+// log (K088): the observe log, read from harness-guard's job logs, before a gate is enforced
+ok(gateLines('t guard-gate: {"gate":"judge","why":"w"}\nt guard-gate: {broken\nt other').length === 1, 'gateLines reads only the guard\'s own parseable lines');
+const runLog = (args) => new Promise((done) => execFile(process.execPath, [join(kit, '.harness/tools/guard.mjs'), 'log', '--repo', 'o/r', '--since', '2026-12-01', ...args],
+  { env: { ...process.env, GITHUB_API_URL: `http://127.0.0.1:${srv.address().port}`, GH_TOKEN: 't', GITHUB_STEP_SUMMARY: '' } }, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr })));
+r = await runLog([]);
+ok(r.code === 0 && /1 harness-guard run\(s\) since 2026-12-01, 1 log\(s\) read, 2 finding\(s\)/.test(r.stdout) && /- identity: 1 finding\(s\) on 1 pull request\(s\) \(observe\)/.test(r.stdout) && /- stamp: .*1 passed flagged/.test(r.stdout), 'log: counts each gate\'s findings by pull request and names the flagged passes');
+r = await runLog(['--gate', 'identity', '--json']);
+ok(JSON.parse(r.stdout).length === 1, 'log --gate --json keeps one gate');
+
+// stamp (K088): every change says how it was verified; enforce gates take a written reason and let the third try pass, flagged
+const P1 = '1'.repeat(40), P2 = '2'.repeat(40);
+const stampOn = join(dir, 'stamp.json');
+writeFileSync(stampOn, JSON.stringify({ gates: { judge: 'enforce', identity: 'off', 'pre-pr': 'off', stamp: 'enforce' } }));
+state = { body: 'no stamp here', files: [{ filename: 'src/a.js' }], commits: [cm(H)] };
+r = await runJudge(profile);
+ok(r.code === 0 && /harness-guard stamp \(observe\)::would block: the description has no `Verified:/.test(r.stdout), 'stamp: a change with no Verified line warns in observe (the default) and passes');
+r = await runJudge(stampOn);
+ok(r.code === 1 && /FAIL stamp/.test(r.stdout), 'stamp: in enforce a change with no Verified line cannot merge');
+for (const k of ['verify', 'rehearsal', 'review', 'none']) {
+  state.body = `Verified: ${H.slice(0, 7)} ${k} what was run`;
+  r = await runJudge(stampOn);
+  ok(r.code === 0 && /stamp \(enforce\) passes/.test(r.stdout), `stamp: "Verified: <sha> ${k}" passes`);
+}
+state.body = 'Verified: 0000000 verify old'; r = await runJudge(stampOn);
+ok(r.code === 1, 'stamp: a Verified line naming no commit of the pull request does not count');
+state.body = '```\nVerified: ' + H.slice(0, 7) + ' verify\n```'; r = await runJudge(stampOn);
+ok(r.code === 1, 'stamp: a Verified line inside a code block does not count');
+state = { body: 'Gate-reason: stamp: the stand-in has no screen', files: [{ filename: 'src/a.js' }], commits: [cm(P1), cm(P2), cm(H)], guardFails: [P1] };
+r = await runJudge(stampOn);
+ok(r.code === 1 && /FAIL stamp: .*its written reason: the stand-in has no screen/.test(r.stdout) && /"reason":"the stand-in has no screen"/.test(r.stdout), 'escape: a written reason is logged with the block, and does not unblock it');
+state.guardFails = [P1, P2];
+r = await runJudge(stampOn);
+ok(r.code === 0 && /passed after two blocks, flagged/.test(r.stdout) && /"escaped":true/.test(r.stdout), 'escape: after two blocks on earlier commits the third passes, flagged in the log');
+state = { body: '', files: [{ filename: 'REVIEW.md' }], commits: [cm(P1), cm(P2), cm(H)], guardFails: [P1, P2] };
+r = await runJudge(stampOn);
+ok(r.code === 1 && /FAIL judge/.test(r.stdout) && !/"gate":"judge"[^\n]*"escaped"/.test(r.stdout), 'escape: the judge gate never passes by escape (its way out is another account\'s review)');
 // pr-body (O09, K044): the live description must carry no Claude footer
 const runBody = (extra = []) => new Promise((done) => execFile(process.execPath, [join(kit, '.harness/tools/guard.mjs'), 'pr-body', '--repo', 'o/r', '--pr', '2', ...extra],
   { env: { ...process.env, GITHUB_API_URL: `http://127.0.0.1:${srv.address().port}`, GH_TOKEN: 't', GITHUB_STEP_SUMMARY: '' } }, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr })));

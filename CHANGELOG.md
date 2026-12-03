@@ -3,6 +3,22 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.77.0 · 2026-12-03 · gates with three modes and a stamp (K088)
+
+roadmap#244 stage 5. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
+there is no replay result. Nothing new blocks: the new `stamp` gate starts in observe, like every gate.
+
+- **The stamp**: `Verified: <sha> verify|rehearsal|review|none <what>` in the description says how a change was
+  checked; harness-guard's `stamp` gate asks for it. `stamp.mjs list` names merged changes stamped none or not at all.
+- **The gate log**: `guard.mjs log` reads what each gate blocked or would have blocked from harness-guard's runs, so
+  a gate's observe log is read before it is enforced.
+- **A written reason** (`Gate-reason: <gate>: <text>`) is logged with a block and never lifts it.
+- **The third try passes, flagged**: after two blocks on earlier commits of a pull request, an enforce gate other
+  than `judge` passes with a warning and a flagged log line. harness-guard now reads check runs (`checks: read`).
+- Checks: `test-guard` (stamp, reason, escape, log), `test-stamp`.
+
+Trial: 2 of 3 projects green; 1 red with the fix prepared at f9ab068d8719
+
 ## 0.76.0 · 2026-12-03 · a checklist that fires from the diff: checklist.mjs (K087)
 
 roadmap#244 stage 4. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
