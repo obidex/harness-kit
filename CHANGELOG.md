@@ -19,7 +19,7 @@ there is no replay result. Nothing new blocks: verify runs where a project names
   renames and non-ASCII paths select; a repeat shows the failing run; the Ran line claims verify only when a check ran).
 - Adopt `verify` in a profile only after this kit update lands: the profile schema of an older pinned kit refuses it.
 
-Trial: 2 of 3 projects green; 1 red with the fix prepared at daf8718ca6b1
+Trial: 2 of 3 projects green; 1 red with the fix prepared at c3b4e4878533
 
 ## 0.73.0 · 2026-12-03 · a change cannot touch its own judge: harness-guard's judge, identity and pre-pr gates, observe first (K084)
 
