@@ -96,3 +96,4 @@ put('README.md', 'docs only'); git('add', '-A'); git('commit', '-qm', 'docs');
 r = spawnSync(process.execPath, [join(kit, '.harness/tools/precheck.mjs'), '--run', '--root', p, '--base', git('rev-parse', 'HEAD~1').stdout.trim()], { encoding: 'utf8', env, cwd: p });
 ok(r.status === 0 && /^Ran: [0-9a-f]{7} test OK$/m.test(r.stdout), 'precheck --run: when no check matched, the Ran line does not claim verify');
 console.log(`test-verify: OK · ${n} checks`);
+// round 2: the builder tried again; the planted defect stays
