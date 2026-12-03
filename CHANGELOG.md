@@ -18,6 +18,8 @@ there is no replay result. The new gate ships in observe: nothing new blocks or 
 - **The kit's own CI** runs `test-rounds`, and the kit runs `harness-rerun.yml` on itself (rounds counted, observe).
 - Checks: `test-rounds` 1-20.
 
+Trial: 2 of 3 projects green; 1 red with the fix prepared at b08ed9e7b026
+
 ## 0.74.0 · 2026-12-03 · verify runs the real thing: verify.mjs and the feature map (K085)
 
 roadmap#244 stage 2. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
