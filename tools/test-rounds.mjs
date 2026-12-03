@@ -3,11 +3,14 @@
 //
 //   node tools/test-rounds.mjs        exit 0 = every case held
 
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { stateOn, roundsOf, decide, handOverText, marker, roundsMode, retriesIn, ROUNDS } from '../.harness/tools/rounds.mjs';
+import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import { parseYaml } from '../.harness/tools/lib.mjs';
+import { stateOn, roundsOf, decide, handOverText, marker, roundsMode, retriesIn, headsOf, plain, ROUNDS } from '../.harness/tools/rounds.mjs';
 
 const kit = resolve(new URL('..', import.meta.url).pathname);
 let n = 0;
@@ -20,6 +23,7 @@ const head = (sha, ...runs) => ({ sha, runs });
 ok(stateOn([run(1, 'ci', 'failure'), run(2, 'ci', 'success')], 'ci') === 'passed' && stateOn([run(2, 'ci', 'failure'), run(1, 'ci', 'success')], 'ci') === 'failed', 'the newest run of a check on a head decides it (a re-run that passed clears the round)');
 ok(stateOn([run(1, 'ci', 'cancelled')], 'ci') === null && stateOn([run(1, 'lint', 'failure')], 'ci') === null && stateOn([run(1, 'ci', null, 'in_progress')], 'ci') === 'running', 'a cancelled run (a newer push cancelled it) or a check that never ran there is no round; one still running is not a failure');
 ok(stateOn([run(1, 'ci', 'timed_out')], 'ci') === 'failed', 'a timed-out run is a failed round');
+ok(stateOn([run(1, 'ci', 'skipped')], 'ci') === null && stateOn([run(1, 'ci', 'neutral')], 'ci') === null && roundsOf([head('a', run(1, 'ci', 'failure')), head('b', run(2, 'ci', 'failure')), head('c', run(3, 'ci', 'skipped')), head('d', run(4, 'ci', 'failure'))], 'ci').streak === 3, 'review round 1: a skipped or neutral run (its needs failed) neither counts nor clears');
 
 // --- the rounds of one check across the pushes
 const planted = [head('a1', run(1, 'ci', 'failure')), head('b2', run(2, 'ci', 'failure')), head('c3', run(3, 'ci', 'failure'))];
@@ -38,6 +42,9 @@ d = decide({ name: 'ci', heads: planted, mode: 'enforce', pr: 7 });
 const text = handOverText({ name: 'ci', line: d.line, pr: 7 });
 ok(d.handOver && !/observe/.test(d.line) && text.startsWith(marker('ci')) && /STOPPED/.test(text) && /coordinator/.test(text) && /Platform as an inbox card/.test(text) && /root cause/.test(text), 'enforce: one hand-over comment with its marker, naming the ladder (builder stops, coordinator, then Platform) and the flake rule');
 ok(ROUNDS === 3 && decide({ name: 'ci', heads: [...planted, head('d4', run(4, 'ci', 'failure'))], mode: 'enforce', pr: 7 }).handOver, 'a fourth failed push still hands over (the comment is written once, by its marker)');
+ok(!decide({ name: 'ci', heads: [...planted, head('d4', run(4, 'ci', null, 'in_progress'))], mode: 'enforce', pr: 7 }).handOver, 'review round 1: no hand-over while the newest push\'s check is still running (a fix in flight)');
+ok(headsOf([{ event: 'pull_request', head_sha: 'b', created_at: '2026-12-03T10:05:00Z' }, { event: 'pull_request', head_sha: 'a', created_at: '2026-12-03T10:00:00Z' }, { event: 'pull_request', head_sha: 'a', created_at: '2026-12-03T10:06:00Z' }, { event: 'push', head_sha: 'p', created_at: '2026-12-03T10:07:00Z' }, { event: 'pull_request', head_sha: 'old', created_at: '2026-12-01T00:00:00Z' }], Date.parse('2026-12-02T00:00:00Z')).map((h) => h.sha).join() === 'a,b', 'review round 1: the heads come from the branch\'s pull-request runs since the pull request opened, oldest first, so a force-pushed head still counts');
+ok(plain('ci\n::error::x') === 'ci : :error: :x' && !/[\n\r]/.test(decide({ name: 'a\nb', heads: planted, mode: 'observe', pr: 1 }).line), 'review round 1: a check name from the pull request\'s workflow cannot start a new log line or a workflow command');
 ok(marker('ci / test (node 22)') === '<!-- harness-rounds:ci / test _node 22_ -->' && !marker('x-->y').includes('-->y'), 'the marker keeps a check name plain and cannot close the comment early');
 
 // --- the gate's mode, from the base profile
@@ -48,6 +55,15 @@ ok(retriesIn('playwright.config.ts', 'export default {\n  retries: process.env.C
 ok(retriesIn('playwright.config.ts', '  retries: 0,\n  // retries: 3,\n').length === 0, 'retries 0, or a commented line, is no retry');
 ok(retriesIn('package.json', '"test": "vitest --retry=2"').length === 1 && retriesIn('package.json', '"test": "vitest --retry 0"').length === 0, 'a package script\'s --retry counts; --retry 0 does not');
 ok(retriesIn('compose.yml', '      retries: 30').length === 0 && retriesIn('src/client.ts', 'const retries: number = 3').length === 0, 'a health check\'s or an HTTP client\'s retries is not a test runner\'s');
+const fp = [
+  ['package.json', '"fetch": "curl --retry 3 -fsSL https://x"'], ['package.json', '"t": "jest && npx wait-on --retry 5"'],
+  ['playwright.config.ts', '  retries: 0 // none'], ['cypress.config.js', '  retries: {\n    runMode: 0,\n    openMode: 0\n  },'],
+  ['vitest.config.ts', '/* retry: 2, */'], ['vitest.config.ts', '/**\n * retry: 2 was removed\n */'], ['vitest.config.ts', '  server: { hmr: { retry: 3 } },'],
+  ['playwright.config.ts', '  webServer: { command: "x" }, // retries: see docs'],
+];
+const fpHit = fp.filter(([f, t]) => retriesIn(f, t).length);
+ok(!fpHit.length, `review round 1: another tool's retry, a zero object form and comments are not test retries${fpHit.length ? ` (flagged: ${fpHit.map(([, t]) => t).join(' | ')})` : ''}`);
+ok(retriesIn('cypress.config.js', '  retries: {\n    runMode: 2,\n    openMode: 0\n  },').join() === 'cypress.config.js:1' && retriesIn('package.json', '"e2e": "build && playwright test --retries=2"').length === 1, 'Cypress\'s object form with a mode above 0, and a runner\'s own flag after another command, are retries');
 
 // --- the audit names it (C08 FAIL) on a real clone
 const p = mkdtempSync(join(tmpdir(), 'rounds-'));
@@ -59,9 +75,86 @@ put('playwright.config.ts', 'export default { retries: 2 };\n');
 git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-qm', 'x');
 const audit = () => { spawnSync(process.execPath, [join(kit, '.harness/tools/audit.mjs'), p, '--json', join(p, 'out.json')], { encoding: 'utf8', env }); return JSON.parse(readFileSync(join(p, 'out.json'), 'utf8')).results.find((r) => r.id === 'C08'); };
 let c = audit();
-ok(c?.result === 'FAIL' && /retried until green in playwright\.config\.ts:1/.test(c.evidence || c.detail || JSON.stringify(c)), 'audit C08 fails a project whose test runner retries failed tests, naming the file and line');
+ok(c?.result === 'UNKNOWN' && /retried until green in playwright\.config\.ts:1.*observe/.test(JSON.stringify(c)), 'audit C08 names a project whose test runner retries failed tests, file and line, in observe (UNKNOWN, never red on a kit update)');
 put('playwright.config.ts', 'export default { retries: 0 };\n'); git('add', '-A'); git('commit', '-qm', 'y');
 c = audit();
 ok(c?.result === 'PASS', 'with retries 0 the same project passes C08');
+
+
+// --- the run itself, as Actions starts it, against a stand-in API (review round 1) --------------------------
+{
+  let posts = [];
+  const pass = { id: 9, name: 'ci', status: 'completed', conclusion: 'success' };
+  let st = { profile: {}, heads: { a1: [run(1, 'ci', 'failure')], b2: [run(2, 'ci', 'failure')], c3: [run(3, 'ci', 'failure')] }, comments: [] };
+  const runsList = () => Object.keys(st.heads).map((sha, i) => ({ id: 100 + i, event: 'pull_request', head_sha: sha, created_at: `2026-12-03T10:0${i}:00Z` }));
+  const s = createServer((q, res) => {
+    const p = q.url.split('?')[0], json = (code, j) => { res.writeHead(code); res.end(JSON.stringify(j)); };
+    if (q.method === 'POST') { posts.push(p); return json(201, {}); }
+    if (p === '/repos/o/r/contents/.harness/profile.json') return json(200, { content: Buffer.from(JSON.stringify(st.profile)).toString('base64') });
+    if (p === '/repos/o/r/pulls/7') return json(200, { number: 7, created_at: '2026-12-03T09:00:00Z' });
+    if (p === '/repos/o/r/actions/runs/77/jobs') return json(200, { jobs: [{ name: 'ci', conclusion: 'failure' }] });
+    if (p === '/repos/o/r/actions/runs') return json(200, { workflow_runs: runsList() });
+    const m = p.match(/^\/repos\/o\/r\/commits\/(\w+)\/check-runs$/);
+    if (m) return json(200, { check_runs: st.heads[m[1]] || [] });
+    if (p === '/repos/o/r/issues/7/comments') return json(200, st.comments);
+    return json(404, { message: 'Not Found' });
+  });
+  await new Promise((done) => s.listen(0, '127.0.0.1', done));
+  const dir = mkdtempSync(join(tmpdir(), 'rounds-run-'));
+  const wr = { id: 77, name: 'ci', conclusion: 'failure', run_attempt: 1, event: 'pull_request', head_sha: 'c3', head_branch: 'claude/x', head_repository: { full_name: 'o/r' }, pull_requests: [{ number: 7 }] };
+  const go = (w) => new Promise((done) => {
+    const ev = join(dir, 'event.json');
+    writeFileSync(ev, JSON.stringify({ workflow_run: w, repository: { default_branch: 'main' } }));
+    const c = spawn(process.execPath, [join(kit, '.harness/tools/rounds.mjs')], { env: { ...process.env, GITHUB_API_URL: `http://127.0.0.1:${s.address().port}`, GITHUB_TOKEN: 'GT', GITHUB_REPOSITORY: 'o/r', GITHUB_EVENT_PATH: ev, GITHUB_STEP_SUMMARY: '', HARNESS_GH_RETRY_MS: '0' } });
+    let out = '', err = '';
+    c.stdout.on('data', (b) => { out += b; }); c.stderr.on('data', (b) => { err += b; });
+    c.on('close', (code) => done({ code, out: out + err }));
+  });
+  let x = await go(wr);
+  ok(x.code === 0 && !posts.length && /::warning title=harness-rounds \(observe\)::would hand over: ci failed on 3 pushes/.test(x.out), `a planted permanent failure, run as Actions runs it: at round three observe warns it would hand over and writes nothing (${x.out.trim().slice(0, 300)})`);
+  st.profile = { gates: { rounds: 'enforce' } };
+  x = await go(wr);
+  ok(x.code === 0 && JSON.stringify(posts) === '["/repos/o/r/issues/7/comments","/repos/o/r/issues/7/labels"]' && /handed over/.test(x.out), 'enforce: exactly one hand-over comment and one label');
+  posts = [];
+  st.comments = [{ user: { login: 'someone' }, body: marker('ci') }];
+  x = await go(wr);
+  ok(posts.length === 2, 'a marker pasted by anyone else does not silence the hand-over');
+  posts = [];
+  st.comments = [{ user: { login: 'github-actions[bot]' }, body: marker('ci') }];
+  x = await go(wr);
+  ok(!posts.length && /already on #7/.test(x.out), 'the workflow\'s own hand-over is written once');
+  st.comments = [];
+  for (const [w, why] of [[{ ...wr, head_repository: { full_name: 'fork/r' } }, 'a fork'], [{ ...wr, event: 'push' }, 'a push'], [{ ...wr, conclusion: 'success' }, 'a passing run']]) {
+    posts = [];
+    x = await go(w);
+    ok(x.code === 0 && !posts.length, `${why} writes nothing`);
+  }
+  posts = [];
+  st.profile = { gates: { rounds: 'off' } };
+  x = await go(wr);
+  ok(!posts.length && /off/.test(x.out), 'off writes nothing and says so');
+  st.profile = { gates: { rounds: 'enforce' } };
+  st.heads = { a1: [run(1, 'ci', 'failure')], b2: [pass], c3: [run(3, 'ci', 'failure')] };
+  posts = [];
+  x = await go(wr);
+  ok(!posts.length && /1 failed round\(s\) in a row/.test(x.out), 'a pass in between: no hand-over, even in enforce');
+  s.close();
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// --- the workflow job (review round 1) -------------------------------------------------------------------
+{
+  const text = readFileSync(join(kit, '.harness/templates/workflows/harness-rerun.yml'), 'utf8');
+  const wf = parseYaml(text);
+  const job = wf.jobs.rounds;
+  ok(/conclusion == 'failure'/.test(job.if) && !/run_attempt/.test(job.if) && /startsWith\(github\.event\.workflow_run\.event, 'pull_request'\)/.test(job.if) && /head_repository\.full_name == github\.repository/.test(job.if),
+    'harness-rounds starts on every failed attempt of this repository\'s pull request, never for a fork or another event');
+  const w = Object.entries(job.permissions).filter(([, v]) => v === 'write').map(([k]) => k).sort().join();
+  ok(w === 'issues,pull-requests' && job.permissions.actions === 'read' && job.permissions.contents === 'read' && job.permissions.checks === 'read', 'its token writes only the comment and the label; it reads Actions, checks and contents');
+  const co = job.steps.find((x) => /actions\/checkout/.test(x.uses || ''));
+  ok(co.with.ref === '${{ github.event.repository.default_branch }}' && co.with['sparse-checkout'] === '.harness/tools' && String(co.with['persist-credentials']) === 'false', 'it checks out only the default branch\'s tools, never the pull request');
+  ok(/vars\.CHORE_RUNNER \|\| vars\.RUNNER/.test(job['runs-on']) && Number(job['timeout-minutes']) <= 5 && job.steps.some((x) => /node \.harness\/tools\/rounds\.mjs/.test(x.run || '')), 'it runs rounds.mjs on the chore lane, a few minutes at most');
+  ok(readFileSync(join(kit, '.github/workflows/harness-rerun.yml'), 'utf8') === text, 'the kit\'s own copy is the template, byte for byte');
+}
 
 console.log(`test-rounds: OK · ${n} checks`);

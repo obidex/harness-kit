@@ -1,16 +1,19 @@
 # Kit-managed (Harness Kit): installed and updated by .harness/tools/harness.mjs; never edit here.
 # Action group: auto (it checks, reports, alerts or wakes by itself; .harness/tools/actions.mjs)
 # Runs on the chore lane: CHORE_RUNNER when set, else RUNNER (K059, .harness/ci.md).
-# One automatic re-run of a failed check that does not block the merge (K075; .harness/tools/rerun.mjs).
-# When a pull-request workflow named below fails on its first attempt, none of its failed jobs is a
-# required check, and no required check on the pull request's head has failed, its failed jobs run once
-# more before anyone is told: a GitHub hiccup (one 502 on one read) clears by itself. A second failure
-# stays red, as it should; a required check's failure is never re-run here.
+# Two jobs on a failed pull-request run. rerun: one automatic re-run of a failed check that does not block the
+# merge (K075; .harness/tools/rerun.mjs). When a pull-request workflow named below fails on its first attempt,
+# none of its failed jobs is a required check, and no required check on the pull request's head has failed, its
+# failed jobs run once more before anyone is told: a GitHub hiccup (one 502 on one read) clears by itself. A
+# second failure stays red, as it should; a required check's failure is never re-run here. rounds (K086,
+# .harness/tools/rounds.mjs): on every failed attempt, the pushes in a row on which the same check failed; at
+# three, hand over (gate `rounds`, observe by default).
 # The pull request is data: this runs from the default branch (workflow_run), checks out only the default
-# branch's .harness/tools, never the pull request, and its only write is GitHub's re-run of that run.
-# A fork's run, a run that did not fail and a second attempt start no job.
-# Cost (O13): nothing for a run that did not fail (no job starts); one short job per failed first
-# attempt, on the self-hosted CHORE_RUNNER or RUNNER where one is set, else about one GitHub-hosted minute.
+# branch's .harness/tools, never the pull request. rerun's only write is GitHub's re-run of that run; rounds
+# writes only in enforce (one hand-over comment and the label `wake`). A fork's run and a run that did not fail
+# start no job; a second attempt starts only rounds.
+# Cost (O13): nothing for a run that did not fail (no job starts); up to two short jobs per failed run, on the
+# self-hosted CHORE_RUNNER or RUNNER where one is set, else about one GitHub-hosted minute each.
 # A pull-request workflow with another name is not watched.
 name: harness-rerun
 
