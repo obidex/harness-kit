@@ -103,3 +103,5 @@ jobs:
         run: node tools/test-verify.mjs
       - name: Three fix rounds, then hand over (K086)
         run: node tools/test-rounds.mjs
+      - name: The checklist fires from the diff (K087)
+        run: node tools/test-checklist.mjs

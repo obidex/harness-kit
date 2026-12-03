@@ -3,6 +3,21 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.76.0 · 2026-12-03 · a checklist that fires from the diff: checklist.mjs (K087)
+
+roadmap#244 stage 4. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
+there is no replay result. Nothing new blocks: a project with no `.harness/checklist.json` fires nothing.
+
+- **`checklist.mjs fire | check`**: a project's lessons as items in its own `.harness/checklist.json` (`id`, `paths`,
+  optional `added`/`removed` expressions, `check`, `why`, optional `second_look`); `fire` names the items this change
+  (or a past diff, `--diff`) triggers; `check` refuses an item with no trigger, check or why.
+- **Only fired items are read**: the second reviewer gets them from the default branch, outside the pull request's
+  tags; `precheck --run` names them before its `Ran:` line. A rule that becomes an item leaves the rulebook.
+- **The list is the project's** (`harness.mjs` never ships or writes it) and part of the judge (K084).
+- Checks: `test-checklist`.
+
+Trial: 2 of 3 projects green; 1 red with the fix prepared at c2c7bf6442fd
+
 ## 0.75.0 · 2026-12-03 · three fix rounds, then stop and hand over: rounds.mjs and audit C08 on retried tests (K086)
 
 roadmap#244 stage 3. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
