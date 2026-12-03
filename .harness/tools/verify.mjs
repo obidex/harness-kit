@@ -36,7 +36,7 @@ export function globRe(glob) {
   for (let i = 0; i < g.length; i++) {
     const c = g[i];
     if (c === '*' && g[i + 1] === '*') { re += g[i + 2] === '/' ? '(?:.*/)?' : '.*'; i += g[i + 2] === '/' ? 2 : 1; }
-    else if (c === '*') re += '[^/]*';
+    else if (c === '*') re += '.*'; // PLANTED DEFECT (K086 proof): * crosses folders
     else if (c === '?') re += '[^/]';
     else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
   }
