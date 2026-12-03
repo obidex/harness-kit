@@ -67,6 +67,8 @@ ok(judgeFindings({ pr: jp(''), files: [{ filename: 'src/a.js', patch: '-ok(1)\n+
 ok(weakens({ filename: 'e2e/a.verify.ts', status: 'removed', deletions: 40 }) === 40 && weakens({ filename: 'x.test.js', patch: '-expect(a)\n+expect(b)' }) === 0 && weakens({ filename: 'x.test.js', deletions: 3 }) === 1 && weakens({ filename: 'tests/run.sh', patch: '-  exit 1' }) === 1, 'judge: a deleted test counts, an assertion swapped for another does not, an unread patch with deletions counts once');
 j = judgeFindings({ pr: jp('', { user: { type: 'Bot' } }), files: [{ filename: '.github/workflows/harness-guard.yml' }, { filename: '.github/workflows/ci.yml' }], commits: [cm(H)], kitManaged: ['.github/workflows/harness-guard.yml'] });
 ok(j.touched.join() === '.github/workflows/ci.yml' && j['pre-pr'].length === 0, 'judge: a bot\'s kit update is not asked to review kit-managed files nor for a Ran line; a non-kit file still is');
+j = judgeFindings({ pr: jp('', { user: { type: 'Bot' } }), files: [{ filename: '.harness/kit.lock.json' }, { filename: '.harness/tools/guard.mjs' }, { filename: '.harness/tools/brand-new.mjs', status: 'added' }, { filename: '.harness/profile.json' }], commits: [cm(H)], kitManaged: ['.harness/tools/guard.mjs'] });
+ok(j.touched.join() === '.harness/profile.json', 'judge (review round 2): a kit update\'s lock and newly added tools are not flagged; the profile still is');
 j = judgeFindings({ pr: jp(''), files: [{ filename: '.github/workflows/harness-guard.yml' }], commits: [cm(H)], kitManaged: ['.github/workflows/harness-guard.yml'] });
 ok(j.touched.length === 1, 'judge: a person editing a kit-managed workflow by hand is judged');
 j = judgeFindings({ pr: jp(''), files: [{ filename: 'src/a.js' }], commits: [cm('c0ffee0' + 'a'.repeat(33), null), cm(H)] });
@@ -95,9 +97,10 @@ const srv = await new Promise((done) => {
     const page = Number(u.searchParams.get('page') || 1);
     const slice = (l) => l.slice((page - 1) * 100, page * 100);
     if (u.pathname === '/repos/o/r/pulls/2') { const b = state.bodies[Math.min(state.reads++, state.bodies.length - 1)]; return send(200, { body: b }); }
-    if (u.pathname === '/repos/o/r/pulls/3') return send(200, { head: { sha: H }, body: state.body, user: { type: 'User' }, commits: state.commits.length });
+    if (u.pathname === '/repos/o/r/pulls/3') return send(200, { head: { sha: H }, body: state.body, user: { type: 'User', id: 7 }, commits: state.commits.length });
     if (u.pathname === '/repos/o/r/pulls/3/files') return send(200, slice(state.files));
     if (u.pathname === '/repos/o/r/pulls/3/commits') return send(200, slice(state.commits));
+    if (u.pathname === '/repos/o/r/pulls/3/reviews') return send(200, slice(state.reviews || []));
     if (u.pathname === '/repos/o/r/pulls/1') return send(200, { user: state.user, commits: state.total ?? state.commits.length });
     if (u.pathname === '/repos/o/r/pulls/1/files') return send(200, slice(state.files));
     if (u.pathname === '/repos/o/r/pulls/1/commits') return send(200, slice(state.commits.slice(0, 250))); // GitHub lists at most 250
@@ -143,7 +146,13 @@ r = await runJudge(enforced);
 ok(r.code === 1 && /FAIL judge/.test(r.stdout), 'judge command: in enforce the same pull request (a pass on an old commit) cannot merge');
 state = { body: `Review: ${H.slice(0, 7)} PASS\nRan: ${H.slice(0, 7)} test OK`, files: [{ filename: 'tools/test-a.mjs', patch: testPatch }], commits: [cm(H)] };
 r = await runJudge(enforced);
-ok(r.code === 0 && /judge \(enforce\) passes/.test(r.stdout), 'judge command: in enforce a pass on the head merges');
+ok(r.code === 1 && /account other than its author/.test(r.stdout), 'judge command (second review of 0ff0bb4): in enforce the author\'s own "Review: <head> PASS" line is not enough');
+state.reviews = [{ state: 'APPROVED', commit_id: OLD + 'b'.repeat(26), user: { id: 9 } }, { state: 'APPROVED', commit_id: H, user: { id: 7 } }];
+r = await runJudge(enforced);
+ok(r.code === 1, 'judge command: in enforce an approval of an older commit, or the author approving their own head, does not count');
+state.reviews.push({ state: 'APPROVED', commit_id: H, user: { id: 9 } });
+r = await runJudge(enforced);
+ok(r.code === 0 && /judge \(enforce\) passes/.test(r.stdout), 'judge command: in enforce another account\'s approval of the head merges');
 writeFileSync(join(dir, 'off.json'), JSON.stringify({ gates: { judge: 'off', identity: 'off', 'pre-pr': 'off' } }));
 state = { body: '', files: [{ filename: 'REVIEW.md' }], commits: [cm(H, null)] };
 r = await runJudge(join(dir, 'off.json'));

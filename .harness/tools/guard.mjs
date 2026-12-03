@@ -11,7 +11,9 @@
 // - `judge`: a change to what judges it (REVIEW.md, AGENTS.md, CLAUDE.md, .claude/agents/**, settings,
 //   .github/**, the profile, the kit lock and tools, .gitleaks.toml, a test runner's config) or one that
 //   removes, silences or renames away assertions, or deletes a test, passes only with a
-//   `Review: <sha> PASS` line in its body naming its CURRENT head: a new commit voids an older pass;
+//   `Review: <sha> PASS` line in its body naming its CURRENT head (a new commit voids an older pass); in
+//   enforce, only an approving GitHub review of the head by another account counts, since the author can
+//   write the body;
 // - `identity`: every commit is linked to a GitHub account (a session with no git identity wrote `x <x@x>`,
 //   which GitHub's squash turned into a co-author trailer);
 // - `pre-pr`: the body carries `Ran: <sha> ... OK` naming one of its commits (`precheck.mjs --run`), so the
@@ -152,16 +154,17 @@ export function records(body) {
  * base branch's `.harness/kit.lock.json` file list.
  * Returns { judge: [why], identity: [why], 'pre-pr': [why], touched, weakened }.
  */
-export function judgeFindings({ pr, files, commits, kitManaged = [] }) {
-  // a bot's pull request that only moves kit-managed files (a kit update) was judged where the kit was released
+export function judgeFindings({ pr, files, commits, kitManaged = [], reviews: ghReviews = [] }) {
+  // a bot's pull request that only moves kit-managed files (a kit update) was judged where the kit was released;
+  // under .harness/ that includes the lock itself and tools the update adds (the base lock cannot list them), never the profile
   const bot = pr?.user?.type === 'Bot';
   const kit = new Set(kitManaged);
   const head = String(pr?.head?.sha || '').toLowerCase();
   const short = head.slice(0, 7);
-  const touched = [...new Set(files.flatMap((f) => [f.filename, f.previous_filename]).filter((p) => p && JUDGE.test(p) && !(bot && kit.has(p))))];
+  const touched = [...new Set(files.flatMap((f) => [f.filename, f.previous_filename]).filter((p) => p && JUDGE.test(p) && !(bot && (kit.has(p) || (/^\.harness\//.test(p) && p !== '.harness/profile.json')))))];
   const weakened = files.filter((f) => weakens(f) > 0).map((f) => f.filename);
   const { reviews, ran } = records(pr?.body);
-  const out = { judge: [], identity: [], 'pre-pr': [], touched, weakened };
+  const out = { judge: [], judgeEnforce: [], identity: [], 'pre-pr': [], touched, weakened };
   if (touched.length || weakened.length) {
     const what = [touched.length ? `changes what judges it (${touched.slice(0, 5).join(', ')}${touched.length > 5 ? ' and more' : ''})` : '',
       weakened.length ? `removes checks from or deletes tests (${weakened.slice(0, 5).join(', ')})` : ''].filter(Boolean).join(' and ');
@@ -169,6 +172,10 @@ export function judgeFindings({ pr, files, commits, kitManaged = [] }) {
     if (!last) out.judge.push(`this change ${what}, and its description has no \`Review: ${short} PASS\` line from a reviewer who did not build it`);
     else if (!head.startsWith(last.sha)) out.judge.push(`this change ${what}; its last review (${last.sha.slice(0, 7)} ${last.verdict}) is of an older commit, and a new commit voids it: review ${short}`);
     else if (last.verdict !== 'PASS') out.judge.push(`this change ${what}, and the review of ${short} says BLOCK`);
+    // enforce takes no line the author can write: only an approving GitHub review of the head commit by
+    // another account (a new commit voids it, since its commit_id no longer matches)
+    const other = ghReviews.filter((r) => r?.state === 'APPROVED' && String(r.commit_id || '').toLowerCase() === head && r.user && Number.isInteger(r.user.id) && r.user.id !== pr?.user?.id);
+    if (!other.length) out.judgeEnforce.push(`this change ${what}; enforce needs an approving review of ${short} by an account other than its author (a description line can be written by the author)`);
   }
   for (const c of commits) {
     if (!c.author || !Number.isInteger(c.author.id)) {
@@ -224,7 +231,9 @@ async function judgeCmd() {
   const kitManaged = lockPath && existsSync(lockPath) ? Object.keys(JSON.parse(readFileSync(lockPath, 'utf8')).files || {}) : [];
   const [pr, files, commits] = await Promise.all([get(`/repos/${repo}/pulls/${n}`), all(`/repos/${repo}/pulls/${n}/files`, 30), all(`/repos/${repo}/pulls/${n}/commits`, 3)]);
   if (!Number.isInteger(pr.commits) || pr.commits !== commits.length) throw new Error(`the PR has ${pr.commits} commits but GitHub listed ${commits.length}; refusing to judge it in part`);
-  const f = judgeFindings({ pr, files, commits, kitManaged });
+  const reviews = gateMode(profile, 'judge') === 'enforce' ? await all(`/repos/${repo}/pulls/${n}/reviews`, 3) : [];
+  const f = judgeFindings({ pr, files, commits, kitManaged, reviews });
+  f.judge = gateMode(profile, 'judge') === 'enforce' ? f.judgeEnforce : f.judge;
   let blocked = 0;
   for (const gate of GATES) {
     const mode = gateMode(profile, gate);
