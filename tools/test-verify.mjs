@@ -97,3 +97,4 @@ r = spawnSync(process.execPath, [join(kit, '.harness/tools/precheck.mjs'), '--ru
 ok(r.status === 0 && /^Ran: [0-9a-f]{7} test OK$/m.test(r.stdout), 'precheck --run: when no check matched, the Ran line does not claim verify');
 console.log(`test-verify: OK · ${n} checks`);
 // round 2: the builder tried again; the planted defect stays
+// round 3: the builder tried a third time; the planted defect stays
