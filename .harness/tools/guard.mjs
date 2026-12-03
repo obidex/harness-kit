@@ -8,8 +8,9 @@
 // `judge` (K084, roadmap#244 stage 1): a change cannot touch its own judge. Three gates, each `off`,
 // `observe` (the default: a warning saying what it would block) or `enforce` (fails), set per gate in the
 // BASE branch's profile `gates` (so a pull request cannot switch its own gate off):
-// - `judge`: a change to what judges it (REVIEW.md, AGENTS.md, CLAUDE.md, .claude/agents/**, .github/**,
-//   the profile, .gitleaks.toml) or one that removes assertions from, or deletes, a test passes only with a
+// - `judge`: a change to what judges it (REVIEW.md, AGENTS.md, CLAUDE.md, .claude/agents/**, settings,
+//   .github/**, the profile, the kit lock and tools, .gitleaks.toml, a test runner's config) or one that
+//   removes, silences or renames away assertions, or deletes a test, passes only with a
 //   `Review: <sha> PASS` line in its body naming its CURRENT head: a new commit voids an older pass;
 // - `identity`: every commit is linked to a GitHub account (a session with no git identity wrote `x <x@x>`,
 //   which GitHub's squash turned into a co-author trailer);
@@ -104,23 +105,29 @@ export function verdict({ pr, commits, files, trusted }) {
 
 // --- judge (K084): a change cannot touch its own judge ------------------------------------------------
 /** What judges a change: the reviewer's rules, the rulebook, CI and settings, the gates' own profile. */
-export const JUDGE = /(^|\/)(REVIEW\.md|AGENTS\.md|CLAUDE\.md)$|(^|\/)\.claude\/agents\/|^\.github\/|^\.harness\/profile\.json$|^\.gitleaks\.toml$/;
+export const JUDGE = /(^|\/)(REVIEW\.md|AGENTS\.md|CLAUDE\.md)$|(^|\/)\.claude\/(agents\/|settings\.json$)|^\.github\/|^\.harness\/(profile\.json|kit\.lock\.json)$|^\.harness\/tools\/|^\.gitleaks\.toml$|(^|\/)(vitest|jest|playwright)\.config\.[cm]?[jt]s$/;
 /** Test files: a test folder, *.test|spec|verify.* or a test-*.mjs|js|sh script. */
 export const TEST = /(^|\/)(tests?|__tests__|e2e)\/|\.(test|spec|verify)\.[cm]?[jt]sx?$|(^|\/)test-[^/]+\.(mjs|cjs|js|sh)$/;
 /** A line that asserts or declares a check. */
 export const ASSERT = /\b(expect|assert(?:\.\w+)?|ok|check|should)\s*\(|\b(it|test|describe)(?:\.\w+)?\s*\(|\bFAIL\b|\bexit 1\b/;
+/** A line that silences a check: a skip or only, an x-prefixed test, an assertion of a constant. */
+export const SILENCE = /\b(it|test|describe)\.(skip|only|todo)\s*\(|\bx(it|test|describe)\s*\(|\b(ok|assert|expect)\s*\(\s*(true|1|!0)\s*[,)]/;
 export const MODES = ['off', 'observe', 'enforce'];
 export const GATES = ['judge', 'identity', 'pre-pr'];
 /** A gate's mode from the base profile: anything unset or unknown is observe (every new gate starts there). */
 export const gateMode = (profile, gate) => (MODES.includes(profile?.gates?.[gate]) ? profile.gates[gate] : 'observe');
 /** Assertion lines a test file's patch removes beyond those it adds; a deleted test counts its own lines, an unread patch counts 1. */
 export function weakens(f) {
+  // a test renamed out of the test paths stops running as a test
+  if (f.previous_filename && TEST.test(f.previous_filename) && !TEST.test(f.filename)) return 1;
   if (!TEST.test(f.filename)) return 0;
   if (f.status === 'removed') return Math.max(1, f.deletions || 0);
   if (typeof f.patch !== 'string') return f.deletions > 0 ? 1 : 0;
   let net = 0;
   for (const l of f.patch.split('\n')) {
     if (/^(---|\+\+\+)/.test(l)) continue;
+    // an added skip, only or always-true assertion silences a check without removing a line
+    if (l[0] === '+' && (SILENCE.test(l))) net += 2;
     if (l[0] === '-' && ASSERT.test(l)) net++;
     else if (l[0] === '+' && ASSERT.test(l)) net--;
   }
@@ -128,13 +135,14 @@ export function weakens(f) {
 }
 /** The body's records: `Review: <sha> PASS|BLOCK` and `Ran: <sha> ... OK`, outside code blocks. */
 export function records(body) {
-  const lines = String(body || '').replace(/```[\s\S]*?```/g, '').split(/\r?\n/);
+  // fenced blocks (``` or ~~~, an unclosed one to the end), HTML comments and indented code never count
+  const lines = String(body || '').replace(/<!--[\s\S]*?(-->|$)/g, '').replace(/^(```|~~~)[\s\S]*?(^\1|(?![\s\S]))/gm, '').split(/\r?\n/).filter((l) => !/^( {4}|\t)/.test(l));
   const reviews = [], ran = [];
   for (const l of lines) {
-    let m = l.match(/^\s*(?:[-*]\s+)?\**Review:?\**\s+`?([0-9a-f]{7,40})`?\s+(PASS|BLOCK)\b/i);
+    let m = l.match(/^\s*(?:[-*]\s+)?\**Review:?\**\s+`?([0-9a-f]{7,40})`?\s+(PASS|BLOCK)(?![-\w])/i);
     if (m) reviews.push({ sha: m[1].toLowerCase(), verdict: m[2].toUpperCase() });
     m = l.match(/^\s*(?:[-*]\s+)?\**Ran:?\**\s+`?([0-9a-f]{7,40})`?\s.*\bOK\b/i);
-    if (m) ran.push(m[1].toLowerCase());
+    if (m && !/\bFAIL/i.test(l)) ran.push(m[1].toLowerCase());
   }
   return { reviews, ran };
 }

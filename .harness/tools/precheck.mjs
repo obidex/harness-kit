@@ -137,7 +137,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const problems = check({ root, base: startOf(git, opt('--base')), git, read, texts: [] });
     const idp = identityProblem(git(['config', 'user.name']), git(['config', 'user.email']));
     if (idp) problems.push(['K084', idp]);
-    if ((git(['status', '--porcelain', '--untracked-files=no']) || '').trim()) problems.push(['K084', 'the working tree has uncommitted changes: commit them first, so the line names what was tested']);
+    if ((git(['status', '--porcelain']) || '').trim()) problems.push(['K084', 'the working tree has uncommitted or untracked changes: commit them (or ignore them) first, so the line names what was tested']);
     for (const [rule, line] of problems) plainFail(`precheck ${rule}`, line);
     if (problems.length) process.exit(1);
     let profile = null;

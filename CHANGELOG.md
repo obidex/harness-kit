@@ -9,8 +9,8 @@ roadmap#244 stage 1. No always-loaded text changed (`core.md`, `owner-defaults.m
 there is no replay result. Every new gate starts in observe: nothing that runs today is blocked by this release.
 
 - **`guard.mjs judge`** (a new harness-guard step): a change to what judges it (REVIEW.md, AGENTS.md, CLAUDE.md,
-  `.claude/agents/**`, `.github/**`, the profile, `.gitleaks.toml`) or one that removes assertions from or deletes a
-  test needs `Review: <head sha> PASS` in its description, and a new commit voids an older pass (`judge`); every
+  `.claude/agents/**`, settings, `.github/**`, the profile, the kit lock and tools, `.gitleaks.toml`, a test runner's
+  config) or one that removes, silences or renames away assertions or deletes a test needs `Review: <head sha> PASS` in its description, and a new commit voids an older pass (`judge`); every
   commit is linked to a GitHub account (`identity`); the description carries `Ran: <sha> ... OK` (`pre-pr`). Each
   gate is off, observe (default) or enforce in the base branch's profile `gates`; observe logs `guard-gate:` lines.
 - **`precheck.mjs --run`**: the existing checks, a real git identity, a committed tree, then the profile's lint,
