@@ -13,7 +13,7 @@ project until its panel's host sets `questionsAt`.
   says where questions are answered, and a press on a question shown before records nothing and says where to answer.
 - Checks: `test-panel` (questions elsewhere).
 
-TRIAL_LINE
+Trial: 3 of 3 projects green at 8541328b603d
 
 ## 0.77.0 · 2026-12-03 · gates with three modes and a stamp (K088)
 
