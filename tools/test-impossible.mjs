@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// test-impossible — impossible.mjs (K091): what an agent tried and failed, re-run when a new model arrives.
+// test-impossible — impossible.mjs (K092): what an agent tried and failed, re-run when a new model arrives.
 //
 //   node tools/test-impossible.mjs        exit 0 = every case held
 

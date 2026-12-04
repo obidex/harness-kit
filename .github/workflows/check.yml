@@ -105,7 +105,7 @@ jobs:
         run: node tools/test-rounds.mjs
       - name: The checklist fires from the diff (K087)
         run: node tools/test-checklist.mjs
-      - name: What agents tried and failed, re-run on a new model (K091)
+      - name: What agents tried and failed, re-run on a new model (K092)
         run: node tools/test-impossible.mjs
       - name: Each merged change carries its stamp (K088)
         run: node tools/test-stamp.mjs

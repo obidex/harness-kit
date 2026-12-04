@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// impossible — what an agent tried and failed, kept to be tried again when a new model arrives (K091,
+// impossible — what an agent tried and failed, kept to be tried again when a new model arrives (K092,
 // roadmap#244 stage 8). No dependencies, no network.
 //
 //   node .harness/tools/impossible.mjs check [--root <dir>]            the entries are well formed

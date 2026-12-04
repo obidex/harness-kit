@@ -95,7 +95,7 @@ export function reviewRounds(texts) {
   return rounds;
 }
 
-/** One commit's finished checks as a first-pass verdict (K091): red when any failed; none yet (null) when one
+/** One commit's finished checks as a first-pass verdict (K092): red when any failed; none yet (null) when one
  *  was cancelled or went stale, since a run a newer push replaced judged nothing; else green. */
 export function passVerdict(done) {
   if (!done.length) return null;
