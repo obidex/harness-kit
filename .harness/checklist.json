@@ -1,0 +1,17 @@
+[
+  {
+    "id": "CR1",
+    "mode": "observe",
+    "paths": [
+      "**/*.mjs",
+      "**/*.js",
+      "**/*.ts",
+      "**/*.sh",
+      "**/*.yml",
+      "**/*.yaml"
+    ],
+    "added": "!\\s*[\\w.]+\\.(has|includes)\\([^)]*\\bconclusion\\b|\\bconclusion\\s*!==?\\s*['\\\"]success['\\\"]",
+    "check": "A run's conclusion (check run, workflow run or job) is read as failed when it is not in a good set: then a run cancelled because a newer run of the same name replaced it counts as red, and a failure's cause can be read from a cancelled run. Count as failed only failure, timed_out, action_required and startup_failure; read the newest run per name, and the cause from a failed run.",
+    "why": "Missed by every reviewer on two changes, each fixed forward: kit#79 (fixed by #81, 0.48.1) and control-center#160 (fixed by #161); roadmap#244 stage 6 cases B07 and B03 (K090, K091)."
+  }
+]
