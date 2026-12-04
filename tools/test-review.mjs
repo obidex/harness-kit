@@ -312,6 +312,14 @@ const w406 = world({ diff: null }); const r406 = await w406.go();
 ok(r.status === 'too-large' && /300 files or more/.test(w.comments[0].body) && r406.status === 'too-large' && w406.asked.length === 0, 'a pull request of 300 files or more, or one GitHub will not serve a diff for, is too large too');
 w = world({ contents: { 'AGENTS.md': 'y'.repeat(MAX_RULES + 5000) } }); await w.go();
 ok(/cut at 40000 characters; a rule may be missing/.test(userText(w.asked[0])) && userText(w.asked[0]).length < MAX_RULES + 2000, 'a rulebook over its limit is cut, and the model is told so; a repository without a profile still gets a review');
+// K090: the repository's REVIEW.md comes first in the rulebook, so a cut never drops it; the system text carries the evaluation's notes
+w = world({ contents: { 'REVIEW.md': 'NOTE-ONE walk the retry path', 'AGENTS.md': 'y'.repeat(MAX_RULES + 5000) } }); await w.go();
+{ const t = userText(w.asked[0]); const sys = w.asked[0].system.map((b) => b.text).join('\n');
+  ok(/--- REVIEW\.md ---\nNOTE-ONE walk the retry path/.test(t) && t.indexOf('NOTE-ONE') < t.indexOf('--- AGENTS.md ---') && /cut at 40000 characters/.test(t)
+    && /Walk the change/.test(sys) && /still pass with the behaviour it names removed/.test(sys) && /attribution lines a platform puts/.test(sys) && /REVIEW\.md at the top of the rulebook/.test(sys),
+    'K090: REVIEW.md from the default branch leads the rulebook and survives a cut; the system text says how to look (walk the change, weakened tests, command limits, contradictions) and what not to report'); }
+w = world({}); await w.go();
+ok(!/--- REVIEW\.md ---/.test(userText(w.asked[0])), 'K090: a repository without REVIEW.md gets no empty notes block');
 
 // the caps
 const elsewhere = (usd, count = 1, at = NOW - 3600e3) => ({ id: 1, ...BOT, updated_at: new Date(at).toISOString(), body: body(Array.from({ length: count }, (_, i) => ({ sha: String(i).padStart(40, 'c'), at: new Date(at).toISOString(), result: 'clear', model: MODEL, in: Math.round(usd / count / 2 * 1e6), out: 0 })), { sha: SHA, result: 'clear' }) });

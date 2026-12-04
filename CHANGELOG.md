@@ -3,6 +3,18 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.79.0 · 2026-12-04 · the reviewers reviewed: second reviewer tuned, GLM dropped (K090)
+
+roadmap#244 stage 6. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
+there is no replay result.
+
+- **`review.mjs`**: the system text says how to look and what not to report, from the kit's reviewer evaluation; a
+  repository's `REVIEW.md` on the default branch leads the rulebook and survives a cut.
+- **This repository's reviewer** goes back to the default provider (GLM dropped, K090).
+- Checks: `test-review` (K090).
+
+TRIAL_LINE
+
 ## 0.78.0 · 2026-12-04 · questions elsewhere: a panel that asks nothing (K089)
 
 The owner's word, 4 Dec 2026: no question on Telegram; ask him in the chat with his coordinator. No always-loaded text
