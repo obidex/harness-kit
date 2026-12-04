@@ -14,6 +14,8 @@ there is no replay result. Nothing changes for a project: an item with no `mode`
 - Corrects two facts of K090 (13 of 22 caught by none; the comment landed before the merge on 4 of 5 catches).
 - Checks: `test-checklist` (observe, replay, CR1).
 
+Trial: 3 of 3 projects green at 149781c72400
+
 ## 0.79.0 · 2026-12-04 · the reviewers reviewed: second reviewer tuned, GLM dropped (K090)
 
 roadmap#244 stage 6. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
