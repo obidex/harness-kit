@@ -3,6 +3,18 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.78.0 · 2026-12-04 · questions elsewhere: a panel that asks nothing (K089)
+
+The owner's word, 4 Dec 2026: no question on Telegram; ask him in the chat with his coordinator. No always-loaded text
+changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so there is no replay result. Nothing changes for a
+project until its panel's host sets `questionsAt`.
+
+- **`questionsAt`** (`PANEL_QUESTIONS_AT`): the panel keeps and shows no question, `/status` lists and re-shows none and
+  says where questions are answered, and a press on a question shown before records nothing and says where to answer.
+- Checks: `test-panel` (questions elsewhere).
+
+TRIAL_LINE
+
 ## 0.77.0 · 2026-12-03 · gates with three modes and a stamp (K088)
 
 roadmap#244 stage 5. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so

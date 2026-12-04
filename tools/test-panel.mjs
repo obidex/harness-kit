@@ -275,6 +275,26 @@ ok(ids.length > 10 && ids.every((id) => Buffer.byteLength(id) <= 64 && /^(i|a|m|
   ok(/^EXPLAINED · sql-live failed 1\nThe live database/.test(ch.shown().at(-1).text) && ch.shown().at(-1).reply !== null && core.log().at(-1).what === 'explained', 'the answer is shown under its problem and logged');
   ok(core.explained('nope', 'x') === null && core.explained('box-1', '  ') === null, 'an answer for an unknown problem, or an empty one, shows nothing');
 }
+// questions elsewhere (K089): nothing asked, nothing re-shown, an old button records nothing and says where
+{
+  const ch = fileChannel(join(tmp, 'elsewhere', 'ch'));
+  const dir = join(tmp, 'elsewhere', 'core');
+  const before = openCore({ dir, now: () => T0 });
+  before.bindOwner(OWNER, 'test', 'file');
+  await deliver(before, ch.adapter, [before.ask({ id: 'o/r#7/gate', project: 'website', question: 'Approve?', options: ['Approve', 'Not now'], issue: 'https://github.com/o/r/pull/7' })]);
+  const old = button(ch, 'A');
+  const got = [];
+  const core = openCore({ dir, now: () => T0, onAnswer: async (a) => { got.push(a); }, questionsAt: 'the Claude app' });
+  ok(core.ask({ id: 'o/r#8/gate', project: 'website', question: 'Another?', options: ['Yes', 'No'] }) === null && !core.state().decisions['o/r#8/gate'], 'with questionsAt a new question is neither kept nor shown');
+  const shownBefore = ch.shown().length;
+  ch.say(OWNER, '/status', OWNER); await step(core, ch.adapter);
+  const st = ch.shown().slice(shownBefore);
+  ok(st.length === 1 && /^STATUS/.test(st[0].text) && !/decision waiting/.test(st[0].text) && /Questions for you: the Claude app/.test(st[0].text) && st[0].buttons.length === 0, '/status lists and re-shows no decision, and says where questions are answered');
+  ch.tap(OWNER, old, OWNER); await step(core, ch.adapter);
+  const last = ch.shown().at(-1);
+  ok(got.length === 0 && core.state().decisions['o/r#7/gate'].answer === null && /Nothing recorded: .*the Claude app now/.test(last.text) && last.buttons.length === 0 && /refused: questions are answered elsewhere/.test(core.log().at(-1).result), 'a press on a question shown before records nothing, never reaches the host, and says where to answer');
+}
+
 // a host that fails still uses up the day's presses: the press is counted before the host is called
 {
   const clock = { t: T0 }; let calls = 0;
