@@ -14,6 +14,8 @@ there is no replay result. Nothing changes for a project until it keeps a `.harn
 - **`checklist.mjs`**: `replay` skips sub-folders; `fire` names the items waiting in observe mode.
 - Checks: `test-impossible`, `test-metrics`, `test-checklist`.
 
+Trial: 3 of 3 projects green at 79bcfe20b70f
+
 ## 0.80.0 · 2026-12-04 · misses become items in observe mode; items that never fire are pruned (K091)
 
 roadmap#244 stage 7. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
