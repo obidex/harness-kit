@@ -13,7 +13,7 @@ there is no replay result.
 - **This repository's reviewer** goes back to the default provider (GLM dropped, K090).
 - Checks: `test-review` (K090).
 
-TRIAL_LINE
+Trial: 3 of 3 projects green at 96c4d70b4903
 
 ## 0.78.0 · 2026-12-04 · questions elsewhere: a panel that asks nothing (K089)
 
