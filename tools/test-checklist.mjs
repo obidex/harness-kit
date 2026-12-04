@@ -3,11 +3,11 @@
 //
 //   node tools/test-checklist.mjs        exit 0 = every case held
 
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, unlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, unlinkSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { itemsOf, parseDiff, fire, firedText, lineOf } from '../.harness/tools/checklist.mjs';
+import { itemsOf, parseDiff, fire, firedText, lineOf, replay } from '../.harness/tools/checklist.mjs';
 import { question } from '../.harness/tools/review.mjs';
 import { JUDGE } from '../.harness/tools/guard.mjs';
 
@@ -80,6 +80,18 @@ ok(!question({ model: 'claude-fable-5-2', tag: 'abc', rules: 'R', cutRules: fals
 ok(JUDGE.test('.harness/checklist.json'), 'the checklist is part of the judge (K084): a change to it needs the review line');
 
 // --- the command, on a real clone
+// --- observe mode and replay (K091) ------------------------------------------------------------------
+const obs = itemsOf(JSON.stringify([...list, { id: 'OBS1', mode: 'observe', paths: ['**/*.mjs'], added: 'conclusion', check: 'c', why: 'w' }]));
+ok(!obs.problems.length && itemsOf(JSON.stringify([{ id: 'M', mode: 'loud', paths: ['a'], check: 'c', why: 'w' }])).problems.some((x) => /mode is observe or enforce/.test(x)), 'mode is observe or enforce; any other word is a problem');
+const och = parseDiff(diff('a/b.mjs', ['if (r.conclusion !== "success") return "red";']));
+ok(fire(obs.items, och).map((i) => i.id).join() === 'OBS1' && firedText(obs.items, och) === '', 'an observe item fires, but no reviewer or builder reads it');
+ok(/\(1 of 4;/.test(firedText(obs.items, parseDiff(diff('.github/workflows/ci.yml', ['runs-on: ubuntu-latest'])))), 'the count a reviewer reads leaves observe items out');
+const rp = replay(obs.items, { 79: diff('x.mjs', ['c.conclusion === "x"']), 80: diff('README.md', ['hi']) });
+ok(rp.OBS1.mode === 'observe' && rp.OBS1.fired.join() === '79' && rp.MIG1.mode === 'enforce' && rp.MIG1.fired.length === 0, 'replay names, per item, the past changes it fires on, and its mode');
+const own = itemsOf(readFileSync(join(kit, '.harness/checklist.json'), 'utf8'));
+const cr1 = (line) => fire(own.items, parseDiff(diff('screen/src/x.js', [line]))).some((i) => i.id === 'CR1');
+ok(!own.problems.length && own.items.find((i) => i.id === 'CR1')?.mode === 'observe' && cr1('const bad = runs.find((c) => !OK.has(c.conclusion));') && cr1("if (mine.some((r) => r.status === 'completed' && !GOOD.includes(r.conclusion))) return 'red';") && !cr1('const cr = (name, status, conclusion = null) => ({ name, status, conclusion });'), "the kit's own CR1 is well formed, in observe mode, and fires on both missed lines (B03, B07), not on a mere mention");
+
 const env = { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@e.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@e.com' };
 const p = mkdtempSync(join(tmpdir(), 'checklist-'));
 const put = (rel, text) => { mkdirSync(join(p, rel, '..'), { recursive: true }); writeFileSync(join(p, rel), text); };
@@ -128,5 +140,12 @@ put('.gitignore', 'past.diff\n');
 git('add', '-A'); git('commit', '-qm', 'change');
 r = spawnSync(process.execPath, [join(kit, '.harness/tools/precheck.mjs'), '--run', '--root', p, '--base', base], { encoding: 'utf8', env, cwd: p });
 ok(r.status === 0 && /- RUN1:/.test(r.stdout) && r.stdout.indexOf('- RUN1:') < r.stdout.indexOf('Ran: '), `precheck --run names the fired items, then its Ran line (${(r.stdout + r.stderr).trim().slice(-300)})`);
+
+const dd = mkdtempSync(join(tmpdir(), 'checklist-diffs-'));
+r = spawnSync(process.execPath, [join(kit, '.harness/tools/checklist.mjs'), 'replay', '--diffs', dd, '--root', p], { encoding: 'utf8', env });
+ok(r.status === 1 && /holds no diff/.test(r.stderr + r.stdout), 'a replay over no diff fails: an empty replay proves nothing');
+writeFileSync(join(dd, '12.diff'), diff('.github/workflows/ci.yml', ['    runs-on: ubuntu-latest'])); writeFileSync(join(dd, '3.diff'), diff('README.md', ['x']));
+r = spawnSync(process.execPath, [join(kit, '.harness/tools/checklist.mjs'), 'replay', '--diffs', dd, '--root', p], { encoding: 'utf8', env });
+ok(r.status === 0 && /against 2 past change/.test(r.stdout) && /- RUN1 \(enforce\): fired on 1: 12/.test(r.stdout) && /never fired: a prune candidate/.test(r.stdout), `the replay command prints each item's firings and names one that never fired (${r.stdout.trim().slice(0, 300)})`);
 
 console.log(`test-checklist: OK · ${n} checks`);

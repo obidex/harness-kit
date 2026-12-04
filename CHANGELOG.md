@@ -3,6 +3,17 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.80.0 · 2026-12-04 · misses become items in observe mode; items that never fire are pruned (K091)
+
+roadmap#244 stage 7. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
+there is no replay result. Nothing changes for a project: an item with no `mode` is read as before.
+
+- **`checklist.mjs`**: an item may be in `observe` mode (matched and replayed, read by no reviewer or builder);
+  `replay --diffs <dir>` runs every item against past diffs and names those that never fired.
+- **This repository's own checklist**: CR1 (observe), a check run's conclusion where a cancelled run is not red.
+- Corrects two facts of K090 (13 of 22 caught by none; the comment landed before the merge on 4 of 5 catches).
+- Checks: `test-checklist` (observe, replay, CR1).
+
 ## 0.79.0 · 2026-12-04 · the reviewers reviewed: second reviewer tuned, GLM dropped (K090)
 
 roadmap#244 stage 6. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
