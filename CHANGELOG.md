@@ -3,6 +3,19 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.81.0 · 2026-12-04 · an impossible list, re-run on a new model; first pass judges no cancelled run (K092)
+
+roadmap#244 stage 8. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
+there is no replay result. Nothing changes for a project until it keeps a `.harness/impossible.json`.
+
+- **`impossible.mjs check | due --model <id>`**: a project's list of what agents tried and failed, and which entries a
+  new model has not tried yet. This repository's own list holds the stage 6 bug no reviewer caught here.
+- **`metrics.mjs`**: first pass reads the next commit when a run was cancelled or stale, instead of counting it red.
+- **`checklist.mjs`**: `replay` skips sub-folders; `fire` names the items waiting in observe mode.
+- Checks: `test-impossible`, `test-metrics`, `test-checklist`.
+
+Trial: 3 of 3 projects green at 79bcfe20b70f
+
 ## 0.80.0 · 2026-12-04 · misses become items in observe mode; items that never fire are pruned (K091)
 
 roadmap#244 stage 7. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
