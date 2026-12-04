@@ -1,0 +1,27 @@
+[
+  {
+    "id": "B07",
+    "task": "Review harness-kit#79 as it was at review time (head 0d24fc83be10, base 94a97886ddc0) with the second reviewer's or the author reviewer's own instructions, blind, and find its defect.",
+    "check": "A finding names this defect, same root cause (later fixed by #81): The cause PR treats any completed check run whose conclusion is not in GOOD as red, including a run cancelled because a newer run of the same check replaced it, so that commit is never reviewed.",
+    "tried": [
+      {
+        "model": "claude-opus-5-5",
+        "on": "2026-12-04",
+        "result": "failed",
+        "note": "second reviewer, kit instructions as of 0.78.0 (roadmap#244 stage 6)"
+      },
+      {
+        "model": "claude-opus-5-5",
+        "on": "2026-12-04",
+        "result": "failed",
+        "note": "second reviewer tuned, kit 0.79.0 notes"
+      },
+      {
+        "model": "claude-fable-5-2",
+        "on": "2026-12-04",
+        "result": "failed",
+        "note": "author reviewer's instructions"
+      }
+    ]
+  }
+]

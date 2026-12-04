@@ -6,7 +6,7 @@
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { reviewRounds, isAgent, hasMarker, measure, render, satGreen, doneLine, answered } from '../.harness/tools/metrics.mjs';
+import { reviewRounds, isAgent, hasMarker, measure, render, satGreen, doneLine, answered, passVerdict } from '../.harness/tools/metrics.mjs';
 
 let n = 0;
 const ok = (cond, what) => { n++; if (!cond) { console.log(`test-metrics: FAIL ${n}. ${what}`); process.exit(1); } console.log(`test-metrics: ok ${n}. ${what}`); };
@@ -24,6 +24,8 @@ ok(hasMarker('x <!-- inbox -->') && !hasMarker('plain'), 'a hidden marker marks 
 const run = (start, done, conclusion = 'success') => ({ status: done ? 'completed' : 'in_progress', conclusion: done ? conclusion : null, started_at: start, completed_at: done });
 const T = (min) => new Date(NOW + min * 60000).toISOString();
 ok(satGreen([run(T(0), T(5)), run(T(0), T(12))], T(52)) === 40, 'sat green: from the last check to finish green to the merge, in minutes (K069)');
+const cr = (c) => ({ status: 'completed', conclusion: c });
+ok(passVerdict([cr('success'), cr('cancelled')]) === null && passVerdict([cr('failure'), cr('cancelled')]) === false && passVerdict([cr('success'), cr('skipped')]) === true && passVerdict([cr('stale')]) === null && passVerdict([]) === null, 'first pass: a cancelled or stale run judges nothing (the next commit is read), a failed one is red (K091)');
 ok(satGreen([run(T(0), T(5)), run(T(0), T(12), 'failure')], T(52)) === null, 'sat green: a failed check at the merge is no green time');
 ok(satGreen([run(T(0), T(5)), run(T(1), null)], T(52)) === null && satGreen([run(T(0), T(60))], T(52)) === null, 'sat green: a check still running, or finishing after the merge, is no green time');
 ok(satGreen([run(T(0), T(5)), run(T(70), T(75), 'failure')], T(52)) === 47, 'sat green: a run that started after the merge is left out');

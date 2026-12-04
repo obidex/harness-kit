@@ -19,7 +19,7 @@
 // `--diff` reads a unified diff instead of git (a past pull request's, to replay it); without it the change is
 // the commits since the default branch, the index, the working tree and untracked files, as verify.mjs reads it.
 
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import vm from 'node:vm';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -180,7 +180,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (cmd === 'replay') {
     const dir = opt('--diffs');
     if (!dir || !existsSync(resolve(dir))) fail('replay needs --diffs <dir>: one past change\'s unified diff per file');
-    const names = readdirSync(resolve(dir)).filter((f) => !f.startsWith('.')).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    const names = readdirSync(resolve(dir)).filter((f) => !f.startsWith('.') && statSync(join(resolve(dir), f)).isFile()).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
     if (!names.length) fail(`${dir} holds no diff: an empty replay proves nothing`);
     const res = replay(items, Object.fromEntries(names.map((f) => [f.replace(/\.(diff|patch)$/, ''), readFileSync(join(resolve(dir), f), 'utf8')])));
     if (argv.includes('--json')) { console.log(JSON.stringify({ changes: names.length, items: res })); process.exit(0); }
@@ -203,6 +203,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
   const fired = fire(items, parseDiff(diff));
   if (argv.includes('--json')) { console.log(JSON.stringify(fired.map(({ res, re, ...it }) => it))); process.exit(0); }
-  if (!fired.filter((it) => it.mode !== 'observe').length) console.log(`checklist: none of ${items.filter((it) => it.mode !== 'observe').length} item(s) fires for this change`);
+  const read = items.filter((it) => it.mode !== 'observe').length, watched = items.length - read;
+  if (!fired.filter((it) => it.mode !== 'observe').length) console.log(`checklist: none of ${read} item(s) fires for this change${watched ? ` (${watched} more in observe mode, read by no one)` : ''}`);
   else console.log(firedText(items, parseDiff(diff)));
 }

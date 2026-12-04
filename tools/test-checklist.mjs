@@ -144,7 +144,7 @@ ok(r.status === 0 && /- RUN1:/.test(r.stdout) && r.stdout.indexOf('- RUN1:') < r
 const dd = mkdtempSync(join(tmpdir(), 'checklist-diffs-'));
 r = spawnSync(process.execPath, [join(kit, '.harness/tools/checklist.mjs'), 'replay', '--diffs', dd, '--root', p], { encoding: 'utf8', env });
 ok(r.status === 1 && /holds no diff/.test(r.stderr + r.stdout), 'a replay over no diff fails: an empty replay proves nothing');
-writeFileSync(join(dd, '12.diff'), diff('.github/workflows/ci.yml', ['    runs-on: ubuntu-latest'])); writeFileSync(join(dd, '3.diff'), diff('README.md', ['x']));
+mkdirSync(join(dd, 'sub')); writeFileSync(join(dd, '12.diff'), diff('.github/workflows/ci.yml', ['    runs-on: ubuntu-latest'])); writeFileSync(join(dd, '3.diff'), diff('README.md', ['x']));
 r = spawnSync(process.execPath, [join(kit, '.harness/tools/checklist.mjs'), 'replay', '--diffs', dd, '--root', p], { encoding: 'utf8', env });
 ok(r.status === 0 && /against 2 past change/.test(r.stdout) && /- RUN1 \(enforce\): fired on 1: 12/.test(r.stdout) && /never fired: a prune candidate/.test(r.stdout), `the replay command prints each item's firings and names one that never fired (${r.stdout.trim().slice(0, 300)})`);
 
