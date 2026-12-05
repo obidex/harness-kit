@@ -3,7 +3,7 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
-## 0.85.1 · 2026-12-05 · `wake.mjs status` reads a state issue kept by hand (K098)
+## 0.86.1 · 2026-12-05 · `wake.mjs status` reads a state issue kept by hand (K099)
 
 From the papercut digest (harness-kit#112), folded into Platform's card roadmap#261. No always-loaded text changed
 (`core.md`, `owner-defaults.md` and the adapters unchanged), so there is no replay result. Nothing changes in a
@@ -15,6 +15,25 @@ project's files but the tool.
 - Checks: `test-wake` (the kit#112 cases; they fail on the old tool).
 
 Trial: 3 of 3 projects green at 99b41e8a8ec2
+
+## 0.86.0 · 2026-12-05 · hands-keep keeps a project's auto-merge PRs; the pull-request reviewer has its own off switch (K098)
+
+From a product project's requests on harness-kit#144 (W436, W458). No always-loaded text changed (`core.md`,
+`owner-defaults.md` and the adapters unchanged), so there is no replay result. Nothing changes in a project's files
+but the tools; the control repository's `hands-keep.yml` copy moves with its pin.
+
+- **`hands.mjs keep`**: a repository whose `.github/harness-settings.json` says `"keep": { "auto_merge": true }` has
+  its open auto-merge PRs kept up to date through the App, oldest first and one at a time: while one is up to date
+  with its required checks running (or about to merge), the others wait. Never a draft, a fork's, a Dependabot PR, a
+  conflicted one or one whose required checks failed. Output gains `kept` and `opted`.
+- **`hands-keep.yml`**: stays on while a repository opts in; a dispatch with `repo` keeps one repository at once (a
+  run for one repository never turns the workflow off). About 720 hosted minutes a month while a repository opts in.
+- **`settings.schema.json`**: `keep.auto_merge` (boolean); `validate` refuses it beside `allow_auto_merge: false`.
+- **`review.mjs`**: `"pull_requests": "off"` in `.github/harness-review.json` switches off the pull-request reviewer
+  alone; `until` still governs the full check of existing code. `switch` prints `pull_requests`.
+- Checks: `test-hands` and `test-review` (K098 cases; they fail on the old tools).
+
+Trial: 3 of 3 projects green at 6642747bf6a4
 
 ## 0.85.0 · 2026-12-05 · a long or cut-off thread hands over to a fresh thread (K097)
 

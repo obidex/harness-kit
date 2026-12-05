@@ -128,7 +128,7 @@ hand-off only queues. A repository that lowered its cap (`WAKE_DAILY_CAP`) write
 there as `"dailyCap"`: a session cannot read an Actions variable, and the file can only lower the cap.
 A repository whose coordinator keeps its STATE issue by hand is read through the label
 `coordinator-state`; one with no STATE issue gets `NOTHING`. `wake.mjs status` reads the same issue and says
-which it read (`stateBy`: `job` or `hand`; K098).
+which it read (`stateBy`: `job` or `hand`; K099).
 
 **Counts and stops.** A hand-off receipt counts as a run in every cap, and its failed start as a
 failed start, when its author may write to the repository; a stranger's comment counts for nothing.
