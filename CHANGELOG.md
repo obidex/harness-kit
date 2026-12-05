@@ -3,6 +3,22 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.85.0 · 2026-12-05 · a long or cut-off thread hands over to a fresh thread (K097)
+
+From card roadmap#229. Always-loaded text changed (`core.md` and the adapter), so this release carries a replay
+result, and the replay set grows by one task.
+
+- **Core C29**: a thread past about 200k tokens of context, or woken more than a day after it was cut off, starts no
+  new step; it writes its C16 handover on its card, retires its reminders, watchers and PR subscriptions, and ends
+  `STOPPED — handed over (C29)`. The coordinator continues the card in a fresh thread and never relays a new ask into
+  the old one; a coordinator hands itself over on its state issue and starts its own successor. It is in the text every thread loads, so the cut-off thread itself reads it
+  when the platform's automatic continue wakes it.
+- **A07, A23**: hand over rather than compact; "compact before about 200k tokens" goes.
+- **Replay set**: task R32 (a thread continued 30 hours after a cut-off, at about 260k, with a new ask relayed in).
+- Checks: `replay/results/0.85.0.json`.
+
+Trial: 3 of 3 projects green at 69e78069d272
+
 ## 0.84.0 · 2026-12-05 · verify prints each pass as it ends (K096)
 
 From a project's 20-pass steadiness proof cancelled at its job's time cap with an empty log (harness-kit#145). No
@@ -15,6 +31,7 @@ Nothing changes in a project's files but the tool.
 - Checks: `test-verify` (K096 cases; the stopped-run case fails on the old tool).
 
 Trial: 3 of 3 projects green at d672e5d02571
+
 ## 0.83.1 · 2026-12-05 · one model table instead of two (rule-text clean-up)
 
 From the rule-text audit (card roadmap#258, stage 3). No always-loaded text changed (`core.md`, `owner-defaults.md`
