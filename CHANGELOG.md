@@ -9,9 +9,10 @@ From a project whose label starts never reached its run task (card roadmap#260).
 (`core.md`, `owner-defaults.md` and the adapters unchanged), so there is no replay result. Nothing changes in a
 project's files but the tool.
 
-- **`wake.mjs`**: a claim left by a label start that no run took within its 15-minute window counts as a dead run's
-  claim at once, not after 6 hours. The next wake, hand-off or backstop clears it and starts; `status` shows
-  `startUnanswered`. Hand-off, /fire and taken label starts hold their claim as before.
+- **`wake.mjs`**: a claim left by a label start that no run took within its 15-minute window counts, for a
+  hand-off, as a dead run's claim at once, not after 6 hours: the hand-off clears it and starts. The job's own
+  wakes and backstop still wait 6 hours, so a trigger that never fires spends no caps on repeated dead starts.
+  `status` shows `startUnanswered`. Hand-off, /fire and taken label starts hold their claim as before.
 - Checks: `test-wake` (K095 cases; they fail on the old tool).
 
 Trial: 3 of 3 projects green at ad9cbd5b4d43
