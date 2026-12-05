@@ -14,7 +14,7 @@ project's files but the tool.
   issue by hand got `{"state":null}`.
 - Checks: `test-wake` (the kit#112 cases; they fail on the old tool).
 
-Trial: 3 of 3 projects green at 99b41e8a8ec2
+Trial: 3 of 3 projects green at 79fcb314e3be
 
 ## 0.86.0 · 2026-12-05 · hands-keep keeps a project's auto-merge PRs; the pull-request reviewer has its own off switch (K098)
 
