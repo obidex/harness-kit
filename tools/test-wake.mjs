@@ -715,6 +715,18 @@ ok(s.state === st.number && s.emptyStreak === 0 && s.cap === DAILY_CAP && s.clai
   ok(/HANDOFF: QUEUED this account's receipt does not count/.test(ro.out) && /HANDOFF: START trig_01K065/.test(rw.out), 'K065: a hand-off by a member who may only read starts nothing; with write it starts the run');
   st.labels = []; issues.get(26).labels = []; st.comments = keep; taskFile = null;
 }
+// kit#112: `status` reads a state issue kept by hand the way the hand-off does (the oldest open one so labelled)
+{
+  const own = [...issues.values()].filter((i) => i.user.login === bot.login && String(i.body || '').includes(STATE_MARK));
+  for (const i of own) i.user = { login: 'owner', type: 'User' };
+  add({ number: 98, labels: [STATE, WAKE] }); add({ number: 99, labels: [STATE] });
+  const s = JSON.parse((await run(['status', '--repo', 'o/r'])).out);
+  ok(s.state === 98 && s.stateBy === 'hand' && !s.queue.includes(98), 'kit#112: status finds a state issue opened by hand (the oldest open one), as the hand-off does, and says so');
+  for (const i of own) i.user = bot;
+  const j = JSON.parse((await run(['status', '--repo', 'o/r'])).out);
+  ok(j.state === own[0]?.number && j.stateBy === 'job', 'and the job\'s own state issue is still the one it reads first');
+  issues.delete(98); issues.delete(99);
+}
 srv.close();
 
 // --- the installed workflow ---------------------------------------------------------------------

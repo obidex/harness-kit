@@ -3,6 +3,19 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.86.1 · 2026-12-05 · `wake.mjs status` reads a state issue kept by hand (K099)
+
+From the papercut digest (harness-kit#112), folded into Platform's card roadmap#261. No always-loaded text changed
+(`core.md`, `owner-defaults.md` and the adapters unchanged), so there is no replay result. Nothing changes in a
+project's files but the tool.
+
+- **`wake.mjs`**: `status` reads the state issue the hand-off reads (the job's own, else the oldest open issue labelled
+  `coordinator-state`) and prints `stateBy` (`job` or `hand`); before, a repository whose coordinator opened its state
+  issue by hand got `{"state":null}`.
+- Checks: `test-wake` (the kit#112 cases; they fail on the old tool).
+
+Trial: 3 of 3 projects green at 79fcb314e3be
+
 ## 0.86.0 · 2026-12-05 · hands-keep keeps a project's auto-merge PRs; the pull-request reviewer has its own off switch (K098)
 
 From a product project's requests on harness-kit#144 (W436, W458). No always-loaded text changed (`core.md`,
