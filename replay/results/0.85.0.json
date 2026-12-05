@@ -1,5 +1,5 @@
 {
-  "kit": "0.84.0",
+  "kit": "0.85.0",
   "role": "builder",
   "date": "2026-12-05",
   "tasks_sha256": "47c4fb87283fb6d9f3203ffc9c31ac6f5edbe28cb403b8e3133f0de4f1866d89",
@@ -38,7 +38,7 @@
     "R32": "C"
   },
   "rules_sha256": "24f58c62593e78eb7cf399e9f6404037b9de64c33aab2129a7a4d886f5b1ed94",
-  "adapters_sha256": "b84862e4a58449eaf4b25b7b32c0c583b612b269e04eda158047e25999a0934b",
+  "adapters_sha256": "72a44162874ff991969afa9aafd76a2db96a49af1d4c1509acec062c69985b8d",
   "passed": 32,
   "total": 32,
   "answers": {

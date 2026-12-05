@@ -3,7 +3,7 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
-## 0.84.0 · 2026-12-05 · a long or cut-off thread hands over to a fresh thread (K096)
+## 0.85.0 · 2026-12-05 · a long or cut-off thread hands over to a fresh thread (K097)
 
 From card roadmap#229. Always-loaded text changed (`core.md` and the adapter), so this release carries a replay
 result, and the replay set grows by one task.
@@ -15,9 +15,22 @@ result, and the replay set grows by one task.
   when the platform's automatic continue wakes it.
 - **A07, A23**: hand over rather than compact; "compact before about 200k tokens" goes.
 - **Replay set**: task R32 (a thread continued 30 hours after a cut-off, at about 260k, with a new ask relayed in).
-- Checks: `replay/results/0.84.0.json`.
+- Checks: `replay/results/0.85.0.json`.
 
-Trial: 3 of 3 projects green at 8b9fd8262fba
+TRIAL_LINE
+
+## 0.84.0 · 2026-12-05 · verify prints each pass as it ends (K096)
+
+From a project's 20-pass steadiness proof cancelled at its job's time cap with an empty log (harness-kit#145). No
+always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so there is no replay result.
+Nothing changes in a project's files but the tool.
+
+- **`verify.mjs`**: `run` prints `verify: <id> pass <k> of <N> PASS|FAIL in <s> s` as each pass ends, written at
+  once, so a run its time cap cancels still shows the passes that finished. The verdict and `Verified:` lines are
+  unchanged.
+- Checks: `test-verify` (K096 cases; the stopped-run case fails on the old tool).
+
+Trial: 3 of 3 projects green at d672e5d02571
 
 ## 0.83.1 · 2026-12-05 · one model table instead of two (rule-text clean-up)
 
