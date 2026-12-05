@@ -3,6 +3,19 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.84.0 · 2026-12-05 · verify prints each pass as it ends (K096)
+
+From a project's 20-pass steadiness proof cancelled at its job's time cap with an empty log (harness-kit#145). No
+always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so there is no replay result.
+Nothing changes in a project's files but the tool.
+
+- **`verify.mjs`**: `run` prints `verify: <id> pass <k> of <N> PASS|FAIL in <s> s` as each pass ends, written at
+  once, so a run its time cap cancels still shows the passes that finished. The verdict and `Verified:` lines are
+  unchanged.
+- Checks: `test-verify` (K096 cases; the stopped-run case fails on the old tool).
+
+TRIAL_LINE
+
 ## 0.83.0 · 2026-12-05 · a label start no run took frees the queue when its window ends (K095)
 
 From a project whose label starts never reached its run task (card roadmap#260). No always-loaded text changed
