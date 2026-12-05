@@ -730,12 +730,13 @@ async function main() {
     return;
   }
   if (cmd === 'status') {
-    const st = await stateIssue(repo, { open: false });
+    // kit#112: the state issue the hand-off reads, so a repository whose coordinator keeps it by hand is read too
+    const st = await handoffState(repo);
     if (!st) { console.log(JSON.stringify({ state: null })); return; }
     const { led, unanswered } = await receiptsWithStart(repo);
     const now = Date.now(), lastFire = led.filter((e) => e.kind === 'fire').at(-1);
     const claimed = (await pages(`/repos/${repo}/issues?state=open&labels=${CLAIM}`)).map((i) => i.number);
-    console.log(JSON.stringify({ state: st.number, claim: claimed, startUnanswered: unanswered, fires24h: led.filter((e) => e.kind === 'fire' && now - e.at < DAY).length,
+    console.log(JSON.stringify({ state: st.number, stateBy: isState(st) ? 'job' : 'hand', claim: claimed, startUnanswered: unanswered, fires24h: led.filter((e) => e.kind === 'fire' && now - e.at < DAY).length,
       cap: capFrom(process.env.WAKE_DAILY_CAP), failStreak: failStreak(led),
       paused: (await pages(`/repos/${repo}/issues?state=open&labels=${PAUSED}`)).length > 0,
       backstopOff: (await pages(`/repos/${repo}/issues?state=open&labels=${BACKSTOP_OFF}`)).length > 0,
