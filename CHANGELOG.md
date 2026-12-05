@@ -3,6 +3,16 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.83.1 · 2026-12-05 · one model table instead of two (rule-text clean-up)
+
+From the rule-text audit (card roadmap#258, stage 3). No always-loaded text changed (`core.md`, `owner-defaults.md`
+and the adapters unchanged), so there is no replay result. Nothing changes in a project's files but the lookup.
+
+- **`models.md`**: the facts table and the roles table named the same roles twice; they are one table now, with each
+  row's model, effort and source. No model or effort changed.
+
+Trial: 3 of 3 projects green at cc18edaf4efd
+
 ## 0.83.0 · 2026-12-05 · a label start no run took frees the queue when its window ends (K095)
 
 From a project whose label starts never reached its run task (card roadmap#260). No always-loaded text changed
