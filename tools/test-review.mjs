@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { KEEP_RUNS, MAX_SCOPE, assemble, refusalOf, reviewed, cachedChars, changeKey, glob, highRisk, docsOnly, pick, cost, worstCase, capOf, runUsd, record, plain, body, spent, checks, question, verdict, review, identifiers, exchange, asker, switchOf, SWITCH_DAYS, settingsOf, PROVIDERS, providerOf, assembleChat, openrouterAsker, noise, pointsOf, tallyLine, settingsText, SETTINGS, SETTING_VARS,
-  github, pages, MARK, MODEL, RISK_MODEL, PRICES, DAILY_USD, DAILY_CAP, MAX_DIFF, MAX_FILES, MAX_ANSWER, MAX_OUT, MAX_RULES, WAIT_MS, POLL_MS, ASK_MS } from '../.harness/tools/review.mjs';
+  github, pages, MARK, MODEL, RISK_MODEL, PRICES, DAILY_USD, DAILY_CAP, MAX_DIFF, MAX_FILES, MAX_ANSWER, MAX_OUT, MAX_RULES, WAIT_MS, POLL_MS, ASK_MS, LISTED } from '../.harness/tools/review.mjs';
 import { parseYaml, renderLane } from '../.harness/tools/lib.mjs';
 import { verdict as group } from '../.harness/tools/actions.mjs';
 
@@ -198,11 +198,12 @@ function world(over = {}) {
     if (p === '/repos/o/r/issues/comments' && method === 'GET') return slice([...w.comments, ...w.elsewhere].filter((c) => Date.parse(c.updated_at) >= Date.parse(u.searchParams.get('since'))));
     if (p === `/repos/o/r/commits/${w.pr.head.sha}/check-runs`) return { check_runs: slice(w.checkRuns) };
     if (p === `/repos/o/r/commits/${w.pr.head.sha}/status`) return { statuses: w.statuses };
+    if (p === '/repos/o/r/actions/runs' && method === 'GET') { if (w.runsFail) throw new Error('GET actions/runs answered 403'); return { workflow_runs: (w.wfRuns || []).filter((x) => x.head_sha === u.searchParams.get('head_sha')) }; }
     if ((m = p.match(/^\/repos\/o\/r\/contents\/(.+)$/))) { const t = u.searchParams.get('ref') === 'main' ? w.contents[decodeURIComponent(m[1])] : undefined; if (t === undefined) throw new Error('GET contents answered 404'); return t; }
     throw new Error(`unexpected ${method} ${p}`);
   };
   w.ask = async (request) => { w.asked.push(request); return w.answer; };
-  w.run = { event: 'pull_request', conclusion: 'success', head_sha: SHA, head_branch: 'feat', head_repository: { full_name: 'o/r' }, pull_requests: [{ number: 7, head: { sha: SHA } }] };
+  w.run = { id: 501, name: 'harness-guard', event: 'pull_request', conclusion: 'success', head_sha: SHA, head_branch: 'feat', head_repository: { full_name: 'o/r' }, pull_requests: [{ number: 7, head: { sha: SHA } }] };
   w.go = (o = {}) => review({ gh: w.gh, ask: w.ask, repo: 'o/r', run: w.run, now: () => w.clock, sleep: async () => { w.slept = (w.slept || 0) + 1; if (w.onSleep) w.onSleep(w); }, ...o, env: { REVIEW_UNTIL: UNTIL, ...(o.env || {}) } });
   return w;
 }
@@ -299,6 +300,17 @@ r = await w.go();
 ok(r.status === 'blockers' && w.slept === 2, 'checks still running are waited for, and the review starts when they turn green');
 w = world({ checkRuns: [cr('ci-ok', 'in_progress')] }); r = await w.go();
 ok(r.status === 'skipped' && /still running/.test(r.why) && w.slept === WAIT_MS / POLL_MS && w.asked.length === 0 && WAIT_MS <= 120000, `after ${WAIT_MS / 1000} s of waiting it stops without a review; the next finished workflow starts it again`);
+// K093: another listed workflow on this commit still queued or running: this run ends at once, no wait, no review
+const wr = (id, name, status, sha = SHA) => ({ id, name, status, head_sha: sha });
+w = world({ checkRuns: [cr('ci-ok', 'in_progress')], wfRuns: [wr(501, 'harness-guard', 'in_progress'), wr(502, 'ci', 'in_progress'), wr(503, 'harness-scrub', 'queued'), wr(504, 'deploy-preview', 'in_progress'), wr(505, 'ci', 'in_progress', 'f'.repeat(40))] }); r = await w.go();
+ok(r.status === 'skipped' && r.why === 'ci, harness-scrub on this commit is still running; it starts this again when it finishes' && !w.slept && w.asked.length === 0 && w.comments.length === 0,
+  'K093: a listed workflow on the same commit still queued or running ends this run at once (no wait on the chore runner); this run itself, an unlisted workflow and another commit do not count');
+w = world({ checkRuns: [cr('ci-ok', 'in_progress')], wfRuns: [wr(501, 'harness-guard', 'in_progress'), wr(502, 'ci', 'completed'), wr(504, 'deploy-preview', 'in_progress')] });
+w.onSleep = (x) => { if (x.slept === 2) x.checkRuns = [cr('ci-ok', 'completed', 'success')]; }; r = await w.go();
+ok(r.status === 'blockers' && w.slept === 2, 'K093: with every other listed workflow done, the run waits for the remaining checks as before (an unlisted workflow is still seen within the wait)');
+w = world({ checkRuns: [cr('ci-ok', 'in_progress')], runsFail: true });
+w.onSleep = (x) => { if (x.slept === 2) x.checkRuns = [cr('ci-ok', 'completed', 'success')]; }; r = await w.go();
+ok(r.status === 'blockers' && w.slept === 2, 'K093: the workflow runs unread (an error): the wait decides, as before');
 w = world({ checkRuns: [cr('harness-guard', 'completed', 'success')] }); r = await w.go();
 ok(r.status === 'skipped' && w.asked.length === 0, 'a required check that has not reported yet is not taken for green');
 w = world({ checkRuns: [cr('ci-ok', 'in_progress')] }); w.onSleep = (x) => { x.checkRuns = [cr('ci-ok', 'completed', 'failure')]; }; r = await w.go();
@@ -497,8 +509,10 @@ ok(starts({ REVIEW_FEDERATION_RULE: 'fdrl_x' }, true) === false && starts({}, tr
     { repository: 'o/r', event: { repository: { private: priv }, workflow_run: { event: 'pull_request', conclusion: 'success', head_repository: { full_name: 'o/r' } } } });
   ok(rstarts({}, true) === true, 'installed with chore_runner, the job starts on a private repository with no variable set: it runs on the chore runner, and the settings file decides');
 }
-ok(wf.permissions.contents === 'read' && Object.keys(wf.permissions).length === 1 && job.permissions['id-token'] === 'write' && job.permissions['pull-requests'] === 'write' && Object.entries(job.permissions).every(([k, v]) => ['id-token', 'pull-requests'].includes(k) || v === 'read') && !('contents' in job.permissions && job.permissions.contents !== 'read') && !('actions' in job.permissions),
-  'it may write only pull-request comments and ask for its identity token; everything else is read-only');
+ok(wf.permissions.contents === 'read' && Object.keys(wf.permissions).length === 1 && job.permissions['id-token'] === 'write' && job.permissions['pull-requests'] === 'write' && Object.entries(job.permissions).every(([k, v]) => ['id-token', 'pull-requests'].includes(k) || v === 'read') && !('contents' in job.permissions && job.permissions.contents !== 'read') && job.permissions.actions === 'read',
+  'it may write only pull-request comments and ask for its identity token; everything else is read-only (K093: actions read, to see which workflows on the commit still run)');
+ok(String(wf.on.workflow_run.workflows).replace(/^\[|\]$/g, '').split(',').map((x) => x.trim()).join() === LISTED.join(),
+  'K093: the tool\'s LISTED is the template\'s workflows: list, word for word');
 ok(Number(job['timeout-minutes']) === 12 && ASK_MS === 480000 && WAIT_MS + ASK_MS < 12 * 60000 && String(wf.concurrency['cancel-in-progress']) === 'false' && /workflow_run\.head_repository\.full_name \}\}-\$\{\{ github\.event\.workflow_run\.head_branch/.test(wf.concurrency.group) && !/head_sha|head_branch|pull_requests/.test(JSON.stringify(job.steps)),
   'twelve minutes a run (K080: room for the wait for checks and an eight-minute call), one at a time per branch, never cancelled mid-review; nothing of the pull request reaches a step\'s script');
 {

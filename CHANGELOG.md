@@ -3,6 +3,19 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.82.0 · 2026-12-05 · the second reviewer's job ends at once while another listed workflow still runs (K093)
+
+From the VPS disk and chore-lane work (infra#378, infra#375). No always-loaded text changed (`core.md`,
+`owner-defaults.md` and the adapters unchanged), so there is no replay result. A project's `harness-review` job
+gains `actions: read` with its kit update.
+
+- **`review.mjs`**: a run started while another listed workflow on the same commit is queued or running ends in
+  seconds; only the last to finish waits for the checks and reviews. About three of every four review jobs no longer
+  hold the chore lane for up to 90 s.
+- Checks: `test-review` (K093 cases; the template's list and the tool's held equal).
+
+Trial: TRIAL
+
 ## 0.81.0 · 2026-12-04 · an impossible list, re-run on a new model; first pass judges no cancelled run (K092)
 
 roadmap#244 stage 8. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so
