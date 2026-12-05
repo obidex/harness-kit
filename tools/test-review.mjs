@@ -182,7 +182,7 @@ function world(over = {}) {
   const w = {
     pr: { number: 7, state: 'open', draft: false, title: 'Add a thing', body: 'why', user: { login: 'o', type: 'User' }, head: { sha: SHA, repo: { full_name: 'o/r' } }, base: { ref: 'main', repo: { default_branch: 'main' } } },
     files: ['src/pages/a.tsx'], diff: 'diff --git a/src/pages/a.tsx b/src/pages/a.tsx\n+const x = 1;\n', comments: [], elsewhere: [], checkRuns: [cr('ci-ok', 'completed', 'success')], statuses: [],
-    contents: { '.harness/profile.json': JSON.stringify(profile), 'AGENTS.md': 'RULE-ONE never skip a test', '.harness/core.md': 'CORE-TEXT' }, calls: [], asked: [], nextId: 100, clock: NOW,
+    contents: { '.harness/profile.json': JSON.stringify(profile), 'AGENTS.md': 'RULE-ONE never skip a test', '.harness/core.md': 'CORE-TEXT', '.github/workflows/harness-review.yml': readFileSync(join(ROOT, '.harness/templates/workflows/harness-review.yml'), 'utf8') }, calls: [], asked: [], nextId: 100, clock: NOW,
     answer: { status: 200, json: { model: MODEL, stop_reason: 'end_turn', usage: { input_tokens: 25000, output_tokens: 4000 }, content: [{ type: 'text', text: 'src/pages/a.tsx:1 x is never used; run the linter to see it fail.' }] } }, ...over,
   };
   w.gh = async (method, path, data, opts = {}) => {
@@ -308,8 +308,12 @@ ok(r.status === 'skipped' && r.why === 'ci, harness-scrub on this commit is stil
 w = world({ checkRuns: [cr('ci-ok', 'in_progress')], wfRuns: [wr(501, 'harness-guard', 'in_progress'), wr(502, 'ci', 'completed'), wr(504, 'deploy-preview', 'in_progress')] });
 w.onSleep = (x) => { if (x.slept === 2) x.checkRuns = [cr('ci-ok', 'completed', 'success')]; }; r = await w.go();
 ok(r.status === 'blockers' && w.slept === 2, 'K093: with every other listed workflow done, the run waits for the remaining checks as before (an unlisted workflow is still seen within the wait)');
-ok(listedOf('on:\n  workflow_run:\n    workflows: [check, scrub]\n').join() === 'check,scrub' && listedOf("    workflows: ['hands-check']").join() === 'hands-check' && listedOf(null).join() === LISTED.join() && listedOf('workflows: []').join() === LISTED.join(),
-  'K093: the list is the repository\'s own copy\'s workflows: (harness-hands and roadmap keep their own); unreadable or empty, the template\'s');
+ok(listedOf('on:\n  workflow_run:\n    workflows: [check, scrub]\n').join() === 'check,scrub' && listedOf("    workflows: ['hands-check']  # its own").join() === 'hands-check' && listedOf(null) === null && listedOf('workflows: []') === null && listedOf('    workflows:\n      - check\n') === null && listedOf(readFileSync(join(ROOT, '.harness/templates/workflows/harness-review.yml'), 'utf8')).join() === LISTED.join(),
+  'K093: the list is the repository\'s own copy\'s one-line workflows: (harness-hands and roadmap keep their own; a comment after it is allowed); unreadable, empty or another form: none');
+w = world({ checkRuns: [cr('ci-ok', 'in_progress')], wfRuns: [wr(501, 'check', 'in_progress'), wr(502, 'build', 'in_progress')] });
+w.contents['.github/workflows/harness-review.yml'] = 'on:\n  workflow_run:\n    workflows:\n      - check\n';
+w.onSleep = (x) => { if (x.slept === 1) x.checkRuns = [cr('ci-ok', 'completed', 'success')]; }; r = await w.go();
+ok(r.status === 'blockers' && w.slept === 1, 'K093 (second review): a copy whose list is in another form ends no run early: the wait decides, as before');
 w = world({ checkRuns: [cr('ci-ok', 'in_progress')], wfRuns: [wr(501, 'check', 'in_progress'), wr(502, 'harness-scrub', 'in_progress')] });
 w.contents['.github/workflows/harness-review.yml'] = 'on:\n  workflow_run:\n    workflows: [check, scrub]\n';
 w.onSleep = (x) => { if (x.slept === 1) x.checkRuns = [cr('ci-ok', 'completed', 'success')]; }; r = await w.go();
