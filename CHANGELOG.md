@@ -20,6 +20,8 @@ but the tools; the control repository's `hands-keep.yml` copy moves with its pin
   alone; `until` still governs the full check of existing code. `switch` prints `pull_requests`.
 - Checks: `test-hands` and `test-review` (K096 cases; they fail on the old tools).
 
+Trial: 3 of 3 projects green at 953aafa26903
+
 ## 0.83.0 · 2026-12-05 · a label start no run took frees the queue when its window ends (K095)
 
 From a project whose label starts never reached its run task (card roadmap#260). No always-loaded text changed
