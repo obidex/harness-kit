@@ -3,6 +3,21 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.84.0 · 2026-12-05 · a long or cut-off thread hands over to a fresh thread (K096)
+
+From card roadmap#229. Always-loaded text changed (`core.md` and the adapter), so this release carries a replay
+result, and the replay set grows by one task.
+
+- **Core C29**: a thread past about 200k tokens of context, or woken more than a day after it was cut off, starts no
+  new step; it writes its C16 handover on its card and ends. The coordinator continues the card in a fresh thread and
+  never relays a new ask into the old one. It is in the text every thread loads, so the cut-off thread itself reads it
+  when the platform's automatic continue wakes it.
+- **A07, A23**: hand over rather than compact; "compact before about 200k tokens" goes.
+- **Replay set**: task R32 (a thread continued 30 hours after a cut-off, at about 260k, with a new ask relayed in).
+- Checks: `replay/results/0.84.0.json`.
+
+TRIAL_LINE
+
 ## 0.83.0 · 2026-12-05 · a label start no run took frees the queue when its window ends (K095)
 
 From a project whose label starts never reached its run task (card roadmap#260). No always-loaded text changed
