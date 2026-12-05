@@ -14,7 +14,7 @@ gains `actions: read` with its kit update.
   hold the chore lane for up to 90 s.
 - Checks: `test-review` (K093 cases; the template's list and the tool's held equal).
 
-Trial: 3 of 3 projects green at dcea38639ec1
+Trial: 3 of 3 projects green at 3fa455aedcf9
 
 ## 0.81.0 · 2026-12-04 · an impossible list, re-run on a new model; first pass judges no cancelled run (K092)
 
