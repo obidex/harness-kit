@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { plan, covers, validate, controlProblems, controlUpdate, controlCopyProblems, unsafe, paused, keepAction, keepHours, watched, api, mergeWaits, mergeRequest, mergeRequestId } from '../.harness/tools/hands.mjs';
+import { plan, covers, validate, controlProblems, controlUpdate, controlCopyProblems, unsafe, paused, keepAction, keepHours, watched, api, mergeWaits, mergeRequest, mergeRequestId, autoCandidate, autoPick, checksState, keepsAutoMerge } from '../.harness/tools/hands.mjs';
 import { body as inboxBody, parse as inboxParse } from '../.harness/tools/inbox.mjs';
 import { parseYaml, validateSchema } from '../.harness/tools/lib.mjs';
 import { spawnSync } from 'node:child_process';
@@ -61,6 +61,9 @@ ok(validate(defaultBody, root).some((e) => e.includes('squash default body other
 ok(validate({ ...desired, repository: { ...desired.repository, squash_merge_commit_message: 'COMMIT_MESSAGES' } }, root).some((e) => e.includes('"BLANK"')), 'auto-merge with commit messages as the squash body is refused');
 ok(validate({ ...desired, repository: { ...noBody, allow_squash_merge: false } }, root).length === 0, 'auto-merge with no squash merges allowed needs no squash body (built without one, so it fails if the exemption goes)');
 ok(validate({ ...desired, repository: { allow_auto_merge: false } }, root).length === 0, 'no auto-merge, no squash body needed');
+ok(validate({ ...desired, keep: { auto_merge: true } }, root).length === 0 && validate({ ...desired, keep: { auto_merge: 'yes' } }, root).length > 0 && validate({ ...desired, keep: { other: true } }, root).length > 0
+  && validate({ ...desired, repository: { allow_auto_merge: false }, keep: { auto_merge: true } }, root).some((e) => /keep\.auto_merge with allow_auto_merge false/.test(e)),
+  'keep.auto_merge is a boolean the schema knows (K096), refused where the file turns auto-merge off');
 ok(validate({ ...desired, repository: { ...desired.repository, squash_merge_commit_title: 'COMMIT_OR_PR_TITLE' } }, root).some((e) => e.includes('"PR_TITLE"')), 'a blank squash body with the commit-or-title title is refused: GitHub answers 422 to that pair (K069)');
 ok(validate({ ...desired, repository: { allow_auto_merge: true, squash_merge_commit_message: 'BLANK' } }, root).some((e) => e.includes('"PR_TITLE"')), 'a blank squash body with no title in the file is refused: the live title may be the one GitHub refuses with it');
 ok(validate(desired, root).every((e) => !e.includes('"PR_TITLE"')), 'the pull-request title with a blank body is accepted');
@@ -420,6 +423,31 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   const mf = inboxParse(inboxBody(mr));
   ok(mf.id === 'kit-update/merge-pr-902' && mergeRequestId({ number: 902 }) === mf.id && mf.Source === 'https://github.com/o/r/pull/902' && /not required failed; it does not block the merge/.test(mf.Outcome) && /K075/.test(mf['Covered by']) && mf.State === 'queued',
     'the merge request is a valid inbox request: one stable ID per PR, the PR as its source, the failed optional check named as harmless, K075 as its cover');
+  // K096: an opted-in repository's auto-merge PRs, one at a time
+  const am = (over = {}) => pr({ number: 20, auto_merge: { merge_method: 'squash' }, user: { login: 'obidex', type: 'User' }, head: { ref: 'claude/x', sha: 'h', repo: { full_name: 'o/r' } }, ...over });
+  ok(autoCandidate(am()) && !autoCandidate(am({ auto_merge: null })) && !autoCandidate(am({ draft: true })) && !autoCandidate(am({ head: { ref: 'claude/x', sha: 'h', repo: { full_name: 'fork/r' } } }))
+    && !autoCandidate(am({ head: { ref: 'claude/x', sha: 'h', repo: null } })) && !autoCandidate(am({ head: { ref: 'harness/kit-0.11.0', sha: 'h', repo: { full_name: 'o/r' } } })),
+    'an auto-merge candidate is an open same-repository PR with auto-merge on: never without it, a draft, a fork\'s, or a kit update PR (kept by K012)');
+  ok(!autoCandidate(am({ head: { ref: 'dependabot/npm_and_yarn/x', sha: 'h', repo: { full_name: 'o/r' } } })) && !autoCandidate(am({ user: { login: 'dependabot[bot]', type: 'Bot' } })),
+    'a Dependabot PR is never a candidate: its branch is never updated by anyone else');
+  ok(keepsAutoMerge('{"keep":{"auto_merge":true}}') && !keepsAutoMerge('{"keep":{"auto_merge":false}}') && !keepsAutoMerge('{}') && !keepsAutoMerge('not json') && !keepsAutoMerge('{"keep":{"auto_merge":"yes"}}'),
+    'only keep.auto_merge true opts a repository in; an unreadable file opts nothing in');
+  const cr = (name, status, conclusion, id = 1) => ({ name, status, conclusion, id });
+  ok(checksState([cr('ci-ok', 'completed', 'success')], [], ['ci-ok']) === 'green' && checksState([cr('ci-ok', 'in_progress', null)], [], ['ci-ok']) === 'pending'
+    && checksState([], [], ['ci-ok']) === 'pending' && checksState([cr('ci-ok', 'completed', 'failure')], [], ['ci-ok']) === 'red'
+    && checksState([cr('ci-ok', 'completed', 'failure', 1), cr('ci-ok', 'completed', 'success', 2)], [], ['ci-ok']) === 'green'
+    && checksState([cr('ci-ok', 'completed', 'success'), cr('lint', 'completed', 'failure')], [], ['ci-ok']) === 'green'
+    && checksState([], [{ context: 'ext', state: 'failure' }], ['ext']) === 'red' && checksState([], [{ context: 'ext', state: 'pending' }], []) === 'pending'
+    && checksState([cr('a', 'completed', 'skipped'), cr('b', 'completed', 'success')], [], []) === 'green',
+    'checks: a required check not yet reported is pending; the newest run of a name counts; a failed check that is not required does not; with none required every check counts');
+  const it = (n, state, behind, checks) => ({ pr: am({ number: n, mergeable_state: state }), behind, checks });
+  ok(autoPick([it(1, 'behind', 3, 'green'), it(2, 'behind', 1, 'green')]).pr.number === 1 && autoPick([it(1, 'behind', 3, 'green')]).action === 'update',
+    'the oldest behind PR is updated first, and only one');
+  ok(autoPick([it(1, 'behind', 3, 'green'), it(2, 'blocked', 0, 'pending')]).action === 'wait' && autoPick([it(1, 'behind', 3, 'green'), it(2, 'clean', 0, 'green')]).action === 'wait',
+    'while one is up to date with its checks running, or about to merge, the others wait');
+  ok(autoPick([it(1, 'blocked', 0, 'green'), it(2, 'behind', 2, 'green')]).pr.number === 2, 'an up-to-date PR that something else holds (a review) does not block the queue');
+  ok(autoPick([it(1, 'dirty', 3, 'green'), it(2, 'behind', 2, 'red'), it(3, 'blocked', 0, 'red'), it(4, 'behind', 1, 'pending')]).pr.number === 4 && autoPick([it(1, 'dirty', 3, 'green'), it(2, 'behind', 2, 'red')]).action === 'none',
+    'a conflicted PR or one whose required checks failed is skipped, never updated, and never blocks the others');
   ok(keepHours({}) === 72 && keepHours({ HANDS_KEEP_HOURS: '' }) === 72 && keepHours({ HANDS_KEEP_HOURS: '24' }) === 24 && /number of hours/.test(bad), 'HANDS_KEEP_HOURS defaults to 72 and must be a number');
 
   // end to end against a stand-in API: listing, a state GitHub works out on the second read, the update call
@@ -484,7 +512,7 @@ const run = (srv, args, env = {}) => new Promise((done) => {
     'the next run asks again never: one request per PR');
   repos['o/proj'].pulls = []; repos['o/quiet'].pulls = []; repos['o/manual'].pulls = [];
   const idle = await run(srv, ['keep'], { SLUG: 'hands' });
-  ok(idle.code === 0 && JSON.parse(idle.stdout).watched === 0 && /0 open kit update PR\(s\) watched/.test(idle.stderr), 'with no kit PR open keep watches none (the workflow then turns itself off)');
+  ok(idle.code === 0 && JSON.parse(idle.stdout).watched === 0 && /0 open PR\(s\) watched/.test(idle.stderr), 'with no kit PR open keep watches none (the workflow then turns itself off)');
   repos['o/proj'].pulls = [pr({ number: 9, created_at: created })]; repos['o/proj'].pulls[0].base.repo.full_name = 'o/proj'; repos['o/proj'].pulls[0].head.repo.full_name = 'o/proj';
   srv.removeAllListeners('request');
   srv.on('request', (req, res) => { res.writeHead(req.url.includes('update-branch') ? 422 : 200, { 'content-type': 'application/json' });
@@ -496,6 +524,75 @@ const run = (srv, args, env = {}) => new Promise((done) => {
     res.end(JSON.stringify({ message: 'expected head sha didn\'t match current head ref' })); });
   const fail = await run(srv, ['keep'], { SLUG: 'hands' });
   ok(fail.code === 1 && JSON.parse(fail.stdout).watched >= 1 && /o\/proj: FAIL o\/proj: #9 is behind main, but update-branch answered 422/.test(fail.stderr), 'a refused update fails the run (an alert) and keeps the workflow on');
+  srv.close();
+}
+
+// K096 end to end: an opted-in repository has its oldest behind auto-merge PR updated, one a run
+{
+  const created = (h) => new Date(Date.now() - h * 3600000).toISOString();
+  const mk = (n, h, state, sha, extra = {}) => ({ number: n, state: 'open', draft: false, created_at: created(h), user: { login: 'obidex', type: 'User' }, auto_merge: { merge_method: 'squash' },
+    head: { ref: `claude/b${n}`, sha, repo: { full_name: 'o/auto' } }, base: { ref: 'main', repo: { full_name: 'o/auto' } }, mergeable_state: state, ...extra });
+  const W = {
+    settings: { 'o/auto': '{"repository":{},"keep":{"auto_merge":true}}', 'o/off': '{"repository":{}}' },
+    pulls: { 'o/auto': [
+      mk(30, 1, 'behind', 's30'),                                            // newest behind
+      mk(31, 5, 'behind', 's31'),                                            // oldest behind, green: the one
+      mk(32, 9, 'dirty', 's32'),                                             // conflicted: skipped
+      mk(33, 8, 'behind', 's33'),                                            // red: skipped
+      mk(34, 7, 'behind', 's34', { user: { login: 'dependabot[bot]', type: 'Bot' }, head: { ref: 'dependabot/npm/x', sha: 's34', repo: { full_name: 'o/auto' } } }),
+      mk(35, 6, 'behind', 's35', { auto_merge: null }),                      // no auto-merge: never touched
+    ], 'o/off': [mk(40, 3, 'behind', 's40')] },
+    behind: { s30: 1, s31: 4, s32: 2, s33: 3, s34: 5, s35: 5, s40: 1 },
+    runs: { s33: [{ id: 1, name: 'ci-ok', status: 'completed', conclusion: 'failure' }] },
+  };
+  for (const p of W.pulls['o/off']) { p.head.repo.full_name = 'o/off'; p.base.repo.full_name = 'o/off'; }
+  const updates = [];
+  const srv = await new Promise((done) => {
+    const s = createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => { body += c; });
+      req.on('end', () => {
+        const u = new URL(req.url, 'http://x');
+        const send = (code, data) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
+        if (u.pathname === '/installation/repositories') return send(200, { repositories: ['o/auto', 'o/off'].map((full_name) => ({ full_name, archived: false })) });
+        const m = u.pathname.match(/^\/repos\/([^/]+\/[^/]+)(.*)$/);
+        if (!m || !W.pulls[m[1]]) return send(404, {});
+        const [, repo, rest] = m;
+        if (rest === '/contents/.github/harness-settings.json') return send(200, { content: Buffer.from(W.settings[repo]).toString('base64') });
+        if (rest.startsWith('/contents/')) return send(404, {});
+        if (rest === '/pulls') return send(200, u.searchParams.get('page') === '1' ? W.pulls[repo].map(({ mergeable_state, ...x }) => x) : []);
+        const one = rest.match(/^\/pulls\/(\d+)$/);
+        if (one) return send(200, W.pulls[repo].find((x) => String(x.number) === one[1]));
+        if (rest === '/rules/branches/main') return send(200, [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'ci-ok' }] } }]);
+        const cmp = rest.match(/^\/compare\/main\.\.\.(\w+)$/);
+        if (cmp) return send(200, { behind_by: W.behind[cmp[1]] ?? 0 });
+        const cr = rest.match(/^\/commits\/(\w+)\/check-runs$/);
+        if (cr) return send(200, { check_runs: W.runs[cr[1]] || [{ id: 1, name: 'ci-ok', status: 'completed', conclusion: 'success' }] });
+        if (/^\/commits\/\w+\/status$/.test(rest)) return send(200, { statuses: [] });
+        const up = rest.match(/^\/pulls\/(\d+)\/update-branch$/);
+        if (up && req.method === 'PUT') { updates.push({ repo, n: up[1], body: JSON.parse(body) }); return send(202, {}); }
+        return send(404, {});
+      });
+    });
+    s.listen(0, '127.0.0.1', () => done(s));
+  });
+  const k = await run(srv, ['keep'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10' });
+  const out = JSON.parse(k.stdout || '{}');
+  ok(k.code === 0 && updates.length === 1 && updates[0].repo === 'o/auto' && updates[0].n === '31' && updates[0].body.expected_head_sha === 's31' && out.kept === 1 && out.opted === 1 && out.updated === 0,
+    `keep updates only the oldest behind green auto-merge PR of the opted-in repository, pinned to its head; none in a repository that did not opt in (${JSON.stringify(updates)} ${k.stdout.trim()})`);
+  ok(/o\/auto: auto-merge #32 .* is conflicted/.test(k.stderr) && /o\/auto: auto-merge #33 .* failed required check/.test(k.stderr) && !/#34|#35/.test(k.stderr) && /applied update-branch to auto-merge #31/.test(k.stderr),
+    'the conflicted and the red PR are named and left alone; the Dependabot PR and the one without auto-merge are not touched');
+  // #31 now up to date with its checks running: the queue waits for it
+  W.behind.s31 = 0; W.pulls['o/auto'][1].mergeable_state = 'blocked'; W.runs.s31 = [{ id: 2, name: 'ci-ok', status: 'in_progress', conclusion: null }];
+  updates.length = 0;
+  const k2 = await run(srv, ['keep'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10' });
+  ok(k2.code === 0 && updates.length === 0 && /o\/auto: auto-merge #31 .* is up to date and its checks run or it merges; the others wait/.test(k2.stderr), 'while the updated PR runs its checks, no other is updated');
+  // HANDS_PAUSED leaves the repository's auto-merge PRs alone
+  W.behind.s31 = 4; W.pulls['o/auto'][1].mergeable_state = 'behind'; delete W.runs.s31;
+  const k3 = await run(srv, ['keep'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', HANDS_PAUSED: 'o/auto' });
+  ok(k3.code === 0 && updates.length === 0 && JSON.parse(k3.stdout).opted === 0, 'a paused repository\'s auto-merge PRs are left alone');
+  const k4 = await run(srv, ['keep', '--only', 'o/nowhere'], { SLUG: 'hands' });
+  ok(k4.code === 1 && /not a repository the App keeps/.test(k4.stderr) && updates.length === 0, 'a dispatch for a repository the App does not keep fails, never passes as kept');
   srv.close();
 }
 
@@ -511,10 +608,10 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   mkdirSync(join(dir, 'kit/.harness/tools'), { recursive: true }); mkdirSync(join(dir, 'bin'));
   writeFileSync(join(dir, 'bin/gh'), '#!/bin/sh\necho "$GH_TOKEN $*" >> "$GH_LOG"\n', { mode: 0o755 });
   writeFileSync(join(dir, 'step.sh'), step.run);
-  const keepRun = (stdout, code) => {
+  const keepRun = (stdout, code, extra = {}) => {
     writeFileSync(join(dir, 'kit/.harness/tools/hands.mjs'), `console.log(${JSON.stringify(stdout)}); console.error('hands: o/r: applied update-branch to #1'); process.exit(${code});\n`);
     for (const f of ['out', 'gh.log', 'sum']) writeFileSync(join(dir, f), '');
-    const r = spawnSync('bash', ['-e', join(dir, 'step.sh')], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}`, GH_LOG: join(dir, 'gh.log'), GITHUB_OUTPUT: join(dir, 'out'), GITHUB_STEP_SUMMARY: join(dir, 'sum'), RUNNER_TEMP: dir, GITHUB_REPOSITORY: 'o/control', GH_TOKEN: 'app', ACTIONS_TOKEN: 'own' } });
+    const r = spawnSync('bash', ['-e', join(dir, 'step.sh')], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}`, GH_LOG: join(dir, 'gh.log'), GITHUB_OUTPUT: join(dir, 'out'), GITHUB_STEP_SUMMARY: join(dir, 'sum'), RUNNER_TEMP: dir, GITHUB_REPOSITORY: 'o/control', GH_TOKEN: 'app', ACTIONS_TOKEN: 'own', ONLY: '', ...extra } });
     return { code: r.status, out: readFileSync(join(dir, 'out'), 'utf8'), gh: readFileSync(join(dir, 'gh.log'), 'utf8'), log: readFileSync(join(dir, 'log.txt'), 'utf8') };
   };
   let r = keepRun('{"watched":0,"updated":0}', 0);
@@ -527,6 +624,15 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   ok(r.code === 0 && /wrote=1/.test(r.out) && !/idle/.test(r.out), 'a merge asked of a coordinator is a write for the log too (K075)');
   r = keepRun('not json', 1);
   ok(r.code === 1 && r.gh === '', 'unreadable output is a failure that keeps the workflow on');
+  r = keepRun('{"watched":0,"updated":0,"opted":1}', 0);
+  ok(r.code === 0 && !/idle/.test(r.out) && r.gh === '', 'no PR open but a repository keeps auto-merge PRs: the workflow stays on (K096)');
+  r = keepRun('{"watched":2,"updated":0,"kept":1,"opted":1}', 0);
+  ok(r.code === 0 && !/wrote/.test(r.out) && !/idle/.test(r.out), 'a routine auto-merge update starts no report job of its own (K096)');
+  r = keepRun('{"watched":0,"updated":0,"opted":0}', 0, { ONLY: 'o/proj' });
+  ok(r.code === 0 && !/idle/.test(r.out) && r.gh === '', 'a run for one repository never turns the workflow off');
+  r = keepRun('{"watched":0}', 0, { ONLY: 'o/proj; rm -rf' });
+  ok(r.code === 1 && r.gh === '' && !/idle/.test(r.out), 'a dispatch input that is not owner/name stops the run before anything runs');
+  ok(hk.on.workflow_dispatch?.inputs?.repo && step.env.ONLY === '${{ inputs.repo }}' && !/\$\{\{ inputs/.test(step.run), 'hands-keep takes one repository on dispatch, through the environment only');
   rmSync(dir, { recursive: true, force: true });
   const hu = parseYaml(files['hands-update.yml']).jobs.update;
   const on = hu.steps.find((x) => /hands-keep/.test(x.name || ''));

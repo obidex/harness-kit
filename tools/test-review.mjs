@@ -292,6 +292,15 @@ const wPast = world(); wPast.clock = Date.parse('2026-12-01T00:00:00Z'); const r
 const wBad = world(); const rBad = await wBad.go({ env: { REVIEW_UNTIL: 'on' } });
 ok(r.status === 'skipped' && /switched off \(no end time is set/.test(r.why) && w.calls.length === 0 && w.asked.length === 0 && rPast.status === 'skipped' && /its time ended/.test(rPast.why) && wPast.calls.length === 0 && wPast.asked.length === 0 && rBad.status === 'skipped' && wBad.asked.length === 0 && wBad.comments.length === 0,
   'switched off (not set, past its end, or unreadable): nothing is read, asked or posted');
+// K096: the pull-request reviewer alone can be switched off; the end time (and so the full check) stays
+const offS = settingsOf(JSON.stringify({ ...FILE_ON, pull_requests: 'off' }), {});
+const wOff = world(); const rOff = await wOff.go({ env: { ...wOff.env, ...offS.env, REVIEW_UNTIL: UNTIL } });
+const wOn = world(); const rOn = await wOn.go({ env: { ...wOn.env, REVIEW_UNTIL: UNTIL, REVIEW_PULL_REQUESTS: 'on' } });
+ok(offS.problem === null && offS.env.REVIEW_PULL_REQUESTS === 'off' && offS.from.pull_requests === 'file' && switchOf({ REVIEW_UNTIL: UNTIL }, NOW).on === true
+  && rOff.status === 'skipped' && /pull-request reviewer is switched off/.test(rOff.why) && wOff.calls.length === 0 && wOff.asked.length === 0 && wOff.comments.length === 0 && rOn.status !== 'skipped',
+  'pull_requests "off" in the settings file switches the pull-request reviewer off alone (nothing read, asked or posted) while the end time stays on for the full check; "on" changes nothing');
+ok(settingsOf(JSON.stringify({ ...FILE_ON, pull_requests: 'maybe' }), {}).problem !== null && settingsOf(JSON.stringify({ ...FILE_ON, pull_requests: true }), {}).problem !== null,
+  'any other value of pull_requests (not "on" or "off") switches the reviewer off, as any unreadable setting does');
 
 // checks still running: a short wait, then left to the next finished workflow
 w = world({ checkRuns: [cr('ci-ok', 'in_progress')] });
