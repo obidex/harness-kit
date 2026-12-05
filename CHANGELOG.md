@@ -14,7 +14,7 @@ project's files but the tool.
   issue by hand got `{"state":null}`.
 - Checks: `test-wake` (the kit#112 cases; they fail on the old tool).
 
-Trial: 3 of 3 projects green at ea46160dcc19
+Trial: 3 of 3 projects green at 99b41e8a8ec2
 
 ## 0.85.0 · 2026-12-05 · a long or cut-off thread hands over to a fresh thread (K097)
 
