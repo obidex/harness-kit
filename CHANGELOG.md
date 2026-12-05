@@ -14,7 +14,7 @@ Nothing changes in a project's files but the tool.
   unchanged.
 - Checks: `test-verify` (K096 cases; the stopped-run case fails on the old tool).
 
-Trial: 3 of 3 projects green at 7b20db2c24fa
+Trial: 3 of 3 projects green at d672e5d02571
 ## 0.83.1 · 2026-12-05 · one model table instead of two (rule-text clean-up)
 
 From the rule-text audit (card roadmap#258, stage 3). No always-loaded text changed (`core.md`, `owner-defaults.md`
