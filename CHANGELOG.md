@@ -20,7 +20,7 @@ but the tools; the control repository's `hands-keep.yml` copy moves with its pin
   alone; `until` still governs the full check of existing code. `switch` prints `pull_requests`.
 - Checks: `test-hands` and `test-review` (K098 cases; they fail on the old tools).
 
-Trial: 3 of 3 projects green at 953aafa26903
+Trial: 3 of 3 projects green at 6642747bf6a4
 
 ## 0.85.0 · 2026-12-05 · a long or cut-off thread hands over to a fresh thread (K097)
 
