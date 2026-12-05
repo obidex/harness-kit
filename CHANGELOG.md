@@ -9,8 +9,9 @@ From card roadmap#229. Always-loaded text changed (`core.md` and the adapter), s
 result, and the replay set grows by one task.
 
 - **Core C29**: a thread past about 200k tokens of context, or woken more than a day after it was cut off, starts no
-  new step; it writes its C16 handover on its card and ends. The coordinator continues the card in a fresh thread and
-  never relays a new ask into the old one. It is in the text every thread loads, so the cut-off thread itself reads it
+  new step; it writes its C16 handover on its card, retires its reminders, watchers and PR subscriptions, and ends
+  `STOPPED — handed over (C29)`. The coordinator continues the card in a fresh thread and never relays a new ask into
+  the old one; a coordinator hands itself over on its state issue and starts its own successor. It is in the text every thread loads, so the cut-off thread itself reads it
   when the platform's automatic continue wakes it.
 - **A07, A23**: hand over rather than compact; "compact before about 200k tokens" goes.
 - **Replay set**: task R32 (a thread continued 30 hours after a cut-off, at about 260k, with a new ask relayed in).

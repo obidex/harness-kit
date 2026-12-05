@@ -109,7 +109,7 @@
   or a quick helper, medium where results hold, high for hard work and long unattended runs, xhigh or
   max only where a gain was measured. A subagent is named with its model and effort, or it inherits
   the thread's. The coordinator names both when it starts a thread, and its state note names the models
-  used; only the coordinator switches a thread's model. A long thread hands over (C29) and starts clean (`/clear`, or a fresh thread) rather
+  used; only the coordinator switches a thread's model. A long thread hands over (C29) and the work goes on in a fresh thread rather
   than compacting a cold context. The coordinator reads `/usage` once a week and puts one line in the
   weekly brief.
 - **A24 The one-time permission line.** When a step on an approved, reviewed card is stopped by a
