@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { askFor, mayWrite, writer as writes, writersOf, capOf, keepsStart, jobBacksOff, BACKOFF_MARK, HANDOFF_RULE, HANDOFF_SETTLE_MS, HANDOFF_READ_MS, handoffPlan, runTaskOf, HANDOFF_MARK, HANDOFF_FAIL_MARK, RUN_TASK_FILE, decide, ledger, capFrom, fireUrlOk, isState, payload, signature, failStreak, chainLength, MOVABLE, WAKE, CLAIM, STOPPED, PAUSED, BACKSTOP_OFF, CHAIN_STOP, STATE, STATE_MARK, FIRE_MARK, FAIL_MARK, STUCK_MARK, EMPTY_MARK, START_MARK, USED_MARK, startByLabel, startOk, usedSince, START_WINDOW_MIN, DAILY_CAP, ISSUE_CAP, ISSUE_TOTAL, EMPTY_STOP, STUCK_STOP } from '../.harness/tools/wake.mjs';
+import { askFor, mayWrite, writer as writes, writersOf, capOf, keepsStart, jobBacksOff, BACKOFF_MARK, HANDOFF_RULE, HANDOFF_SETTLE_MS, HANDOFF_READ_MS, handoffPlan, runTaskOf, HANDOFF_MARK, HANDOFF_FAIL_MARK, RUN_TASK_FILE, decide, ledger, capFrom, fireUrlOk, isState, payload, signature, failStreak, chainLength, MOVABLE, WAKE, CLAIM, STOPPED, PAUSED, BACKSTOP_OFF, CHAIN_STOP, STATE, STATE_MARK, FIRE_MARK, FAIL_MARK, STUCK_MARK, EMPTY_MARK, START_MARK, USED_MARK, CLAIM_TTL_H, startByLabel, startOk, usedSince, START_WINDOW_MIN, DAILY_CAP, ISSUE_CAP, ISSUE_TOTAL, EMPTY_STOP, STUCK_STOP } from '../.harness/tools/wake.mjs';
 import { parseYaml } from '../.harness/tools/lib.mjs';
 
 let n = 0;
@@ -214,8 +214,24 @@ const r8 = await fire('schedule');
 ok(r8.code === 0 && /rests/.test(r8.out) && st.labels.includes(BACKSTOP_OFF) && st.comments.filter((c) => c.body.startsWith(EMPTY_MARK)).length === EMPTY_STOP, 'after three empty days the backstop rests (a label) and stops writing and starting');
 {
   // an admin account edits a receipt so it no longer reads as one: it still counts
-  const edited = ledger([{ user: bot, created_at: '2026-11-07T10:00:00Z', updated_at: '2026-11-07T11:00:00Z', body: 'nothing to see' }]);
-  ok(edited.length === 1 && edited[0].kind === 'fire', 'an edited job comment counts as a run, whatever it says now: the job never edits its own');
+  const edited = ledger([{ user: bot, created_at: '2026-11-07T10:00:00Z', updated_at: '2026-11-07T11:00:00Z', body: `${FAIL_MARK}\nnothing to see` }]);
+  ok(edited.length === 1 && edited[0].kind === 'fire', 'an edited job comment with a wake mark counts as a run, whatever mark it carries now: the job never edits its own');
+  for (const m of [FIRE_MARK, EMPTY_MARK, STUCK_MARK, START_MARK, USED_MARK, HANDOFF_FAIL_MARK.replace('handoff-', '')]) {
+    const e = ledger([{ user: bot, created_at: '2026-11-07T10:00:00Z', updated_at: '2026-11-07T11:00:00Z', body: `${m}{} -->` }]);
+    ok(e.length === 1 && e[0].via === 'edited', `an edited job comment starting ${m.trim()} counts as a run`);
+  }
+}
+{
+  // K094: the second reviewer (another job under the same bot account) edits its own comment; it is no run, and a
+  // run that died holding the claim still counts as dead after CLAIM_TTL_H (jahjah-website#893, 5 Dec 2026)
+  const t0 = Date.parse('2026-12-05T05:14:00Z');
+  const review = { user: bot, created_at: '2026-12-05T08:24:00Z', updated_at: '2026-12-05T11:18:00Z', body: '<!-- harness-review {"runs":[]} -->\n**Second reviewer**' };
+  const quoted = { user: bot, created_at: '2026-12-05T08:30:00Z', updated_at: '2026-12-05T11:20:00Z', body: `review of wake.mjs\n\`${FIRE_MARK}{} -->\`` };
+  const receipt = { user: bot, created_at: new Date(t0).toISOString(), body: `${FIRE_MARK}{"issue":893,"via":"label"} -->` };
+  const led = ledger([receipt, review, quoted]);
+  ok(led.length === 1 && led[0].via === 'label', 'an edited job comment with no wake mark at its start (a review, a quoted mark) is no run');
+  const d = decide({ event: 'handoff', issue: { number: 1154, open: true, labels: [WAKE], isState: false }, claim: true, ledger: led, queue: [1154], now: Date.parse('2026-12-05T12:22:00Z') });
+  ok(d.act === 'fire' && d.clearClaim === true, `a claim older than ${CLAIM_TTL_H} h is dead though the reviewer edited its comment since: the hand-off starts the run (got ${d.act}: ${d.why})`);
 }
 {
   // a run by hand re-arms the backstop and lifts a pause, wherever those labels sit
