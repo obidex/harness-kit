@@ -17,7 +17,7 @@ result, and the replay set grows by one task.
 - **Replay set**: task R32 (a thread continued 30 hours after a cut-off, at about 260k, with a new ask relayed in).
 - Checks: `replay/results/0.85.0.json`.
 
-TRIAL_LINE
+Trial: 3 of 3 projects green at 69e78069d272
 
 ## 0.84.0 · 2026-12-05 · verify prints each pass as it ends (K096)
 
