@@ -14,7 +14,7 @@ project's files but the tool.
   `startUnanswered`. Hand-off, /fire and taken label starts hold their claim as before.
 - Checks: `test-wake` (K095 cases; they fail on the old tool).
 
-TRIAL_LINE
+Trial: 3 of 3 projects green at ad9cbd5b4d43
 
 ## 0.82.1 · 2026-12-05 · a review comment's edit no longer counts as a wake run (K094)
 
