@@ -14,7 +14,7 @@ Nothing changes in a project's files but the tool.
   unchanged.
 - Checks: `test-verify` (K096 cases; the stopped-run case fails on the old tool).
 
-TRIAL_LINE
+Trial: 3 of 3 projects green at 7b20db2c24fa
 
 ## 0.83.0 · 2026-12-05 · a label start no run took frees the queue when its window ends (K095)
 
