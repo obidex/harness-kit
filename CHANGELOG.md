@@ -3,6 +3,19 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.83.0 · 2026-12-05 · a label start no run took frees the queue when its window ends (K095)
+
+From a project whose label starts never reached its run task (card roadmap#260). No always-loaded text changed
+(`core.md`, `owner-defaults.md` and the adapters unchanged), so there is no replay result. Nothing changes in a
+project's files but the tool.
+
+- **`wake.mjs`**: a claim left by a label start that no run took within its 15-minute window counts as a dead run's
+  claim at once, not after 6 hours. The next wake, hand-off or backstop clears it and starts; `status` shows
+  `startUnanswered`. Hand-off, /fire and taken label starts hold their claim as before.
+- Checks: `test-wake` (K095 cases; they fail on the old tool).
+
+TRIAL_LINE
+
 ## 0.82.1 · 2026-12-05 · a review comment's edit no longer counts as a wake run (K094)
 
 From a project's wake queue that stood still for seven hours (card roadmap#259). No always-loaded text changed

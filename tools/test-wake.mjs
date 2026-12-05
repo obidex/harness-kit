@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { askFor, mayWrite, writer as writes, writersOf, capOf, keepsStart, jobBacksOff, BACKOFF_MARK, HANDOFF_RULE, HANDOFF_SETTLE_MS, HANDOFF_READ_MS, handoffPlan, runTaskOf, HANDOFF_MARK, HANDOFF_FAIL_MARK, RUN_TASK_FILE, decide, ledger, capFrom, fireUrlOk, isState, payload, signature, failStreak, chainLength, MOVABLE, WAKE, CLAIM, STOPPED, PAUSED, BACKSTOP_OFF, CHAIN_STOP, STATE, STATE_MARK, FIRE_MARK, FAIL_MARK, STUCK_MARK, EMPTY_MARK, START_MARK, USED_MARK, CLAIM_TTL_H, startByLabel, startOk, usedSince, START_WINDOW_MIN, DAILY_CAP, ISSUE_CAP, ISSUE_TOTAL, EMPTY_STOP, STUCK_STOP } from '../.harness/tools/wake.mjs';
+import { askFor, mayWrite, writer as writes, writersOf, capOf, keepsStart, jobBacksOff, BACKOFF_MARK, HANDOFF_RULE, HANDOFF_SETTLE_MS, HANDOFF_READ_MS, handoffPlan, runTaskOf, HANDOFF_MARK, HANDOFF_FAIL_MARK, RUN_TASK_FILE, decide, ledger, capFrom, fireUrlOk, isState, payload, signature, failStreak, chainLength, MOVABLE, WAKE, CLAIM, STOPPED, PAUSED, BACKSTOP_OFF, CHAIN_STOP, STATE, STATE_MARK, FIRE_MARK, FAIL_MARK, STUCK_MARK, EMPTY_MARK, START_MARK, USED_MARK, CLAIM_TTL_H, startByLabel, startOk, startUnanswered, usedSince, START_WINDOW_MIN, DAILY_CAP, ISSUE_CAP, ISSUE_TOTAL, EMPTY_STOP, STUCK_STOP } from '../.harness/tools/wake.mjs';
 import { parseYaml } from '../.harness/tools/lib.mjs';
 
 let n = 0;
@@ -343,6 +343,22 @@ ok(r8.code === 0 && /rests/.test(r8.out) && st.labels.includes(BACKSTOP_OFF) && 
       && !startOk({ ledger: [{ ...f(0), at: now - START_WINDOW_MIN * 60000 - 20000 }], stateClaimed: true, now }).ok
       && usedSince([{ id: 2, user: bot, body: `${USED_MARK}\nx`, created_at: new Date(now).toISOString() }, { id: 1, author_association: 'OWNER', body: `${USED_MARK}\nx`, created_at: new Date(now).toISOString() }, { id: 3, user: bot, body: `${USED_MARK}\nold`, created_at: new Date(now - 5 * M).toISOString() }, { id: 4, user: bot, body: 'no mark', created_at: new Date(now).toISOString() }, { id: 0, author_association: 'CONTRIBUTOR', user: { type: 'User' }, body: `${USED_MARK}\nx`, created_at: new Date(now).toISOString() }], now).map((c) => c.id).join() === '1,2',
       `label start: only a claim on the STATE issue with the job's own start receipt as its newest, at most ${START_WINDOW_MIN} minutes old and not yet taken by a run, lets a run work`);
+    {
+      // K095: startUnanswered, pure
+      const W = (START_WINDOW_MIN + 2) * M, at = now - W, iso = (t) => new Date(t).toISOString();
+      const led = [{ kind: 'fire', at, issue: 40, via: 'label' }];
+      const sig = { id: 1, user: bot, body: `${START_MARK}\nRun signalled.`, created_at: iso(at) };
+      const used = { id: 2, author_association: 'OWNER', user: { login: 'o', type: 'User' }, body: `${USED_MARK}\nRun started.`, created_at: iso(at + M) };
+      const forged = { id: 3, author_association: 'CONTRIBUTOR', user: { login: 'x', type: 'User' }, body: `${USED_MARK}\nRun started.`, created_at: iso(at + M) };
+      ok(startUnanswered({ ledger: led, comments: [sig], now }) && startUnanswered({ ledger: led, comments: [sig, forged], now })
+        && !startUnanswered({ ledger: led, comments: [sig, used], now }) && !startUnanswered({ ledger: led, comments: [], now })
+        && !startUnanswered({ ledger: led, comments: [sig], now: at + START_WINDOW_MIN * M }) && !startUnanswered({ ledger: [{ ...led[0], via: 'handoff' }], comments: [sig], now })
+        && !startUnanswered({ ledger: [], comments: [sig], now }) && !startUnanswered({ ledger: led, comments: [{ ...sig, user: { login: 'o', type: 'User' } }], now }),
+      'K095: a start is unanswered only when the job signalled it by label, its window (plus a minute) is over, and no account that may write took it; a hand-off\'s start never is');
+      const d = decide({ event: 'labeled', label: WAKE, issue: woke(), claim: true, ledger: [{ kind: 'fire', at: now - H, issue: 40 }], unanswered: true, now });
+      ok(d.act === 'fire' && d.clearClaim === true && decide({ event: 'labeled', label: WAKE, issue: woke(), claim: true, ledger: [{ kind: 'fire', at: now - H, issue: 40 }], now }).act === 'none',
+        'K095: an unanswered label start\'s claim is a dead run\'s at once: the next wake clears it and starts; without that, the same claim still holds');
+    }
     st.labels = []; st.comments = [];
   }
   {
@@ -559,6 +575,25 @@ ok(s.state === st.number && s.emptyStreak === 0 && s.cap === DAILY_CAP && s.clai
     'hand-off starts count against the same daily cap as the job\'s runs, and a cap the receiver lowered in its file holds for hand-offs too (lower only)');
   issues.get(22).labels = [STOPPED];
   ok(/HANDOFF: NOTHING #22 is stopped/.test((await handoff(['--issue', '22'])).out) && !issues.get(22).labels.includes(WAKE), 'a stopped issue is never labelled or started for');
+  {
+    // K095: a label start that no run took holds the claim only for its window, not CLAIM_TTL_H: a hand-off then starts
+    const clean = () => { for (const i of issues.values()) i.comments = i.comments.filter((c) => ![HANDOFF_MARK, HANDOFF_FAIL_MARK, FIRE_MARK, USED_MARK, START_MARK].some((m) => c.body.startsWith(m))); };
+    clean();
+    const ago = (m) => new Date(Date.now() - m * 60000).toISOString();
+    const signal = (m) => st.comments.push({ id: ++commentId, user: bot, body: `${FIRE_MARK}{"issue":9,"via":"label","sig":""} -->\nStarting a run (wake label).`, created_at: ago(m) }, { id: ++commentId, user: bot, body: `${START_MARK}\nRun signalled.`, created_at: ago(m) });
+    st.labels = [CLAIM]; issues.get(21).labels = [];
+    signal(START_WINDOW_MIN + 5);
+    const dead = await handoff(['--issue', '21', '--dry']);
+    st.comments.push({ id: ++commentId, user: { login: 'owner', type: 'User' }, author_association: 'OWNER', body: `${USED_MARK}\nRun started (label start).`, created_at: ago(START_WINDOW_MIN + 4) });
+    const taken = await handoff(['--issue', '21', '--dry']);
+    clean(); signal(START_WINDOW_MIN - 5);
+    const young = await handoff(['--issue', '21', '--dry']);
+    clean(); st.comments.push({ id: ++commentId, user: bot, body: `${FIRE_MARK}{"issue":9,"via":"label","sig":""} -->\nStarting a run (wake label).`, created_at: ago(START_WINDOW_MIN + 5) });
+    const viaFire = await handoff(['--issue', '21', '--dry']);
+    ok(/would START/.test(dead.out) && /QUEUED a run is on/.test(taken.out) && /QUEUED a run is on/.test(young.out) && /QUEUED a run is on/.test(viaFire.out),
+      'K095: a label start no run took within its window leaves a dead claim and a hand-off starts at once; one a run took, one still inside its window, and a /fire start still hold the claim');
+    st.labels = []; issues.get(21).labels = []; issues.get(22).labels = [STOPPED]; clean();
+  }
   {
     // the wake job writes its own receipt in the same moment: the hand-off yields and starts nothing
     for (const i of issues.values()) i.comments = i.comments.filter((c) => !c.body.startsWith(HANDOFF_MARK) && !c.body.startsWith(HANDOFF_FAIL_MARK) && !c.body.startsWith(FIRE_MARK));

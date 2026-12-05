@@ -236,9 +236,13 @@ What differs from `/fire`:
 
 - **No session link.** The job cannot see the run start. The proof that it started is the run's first
   comment on the STATE issue, so the run's contract makes that comment its first write.
-- **A start that never comes** leaves the claim in place. After 6 hours it counts as a run that died:
-  the next decision clears it and starts again, and a run that keeps dying pauses wakes, as before.
-  Only a label GitHub refused or did not confirm is a failed start the job itself sees.
+- **A start that never comes** leaves the claim in place until its start window ends (K095): with no
+  "Run started" comment 16 minutes after the receipt, no run can take that start any more (`started`
+  refuses it), so the claim counts as a run that died and the next decision (a wake, a hand-off, the
+  backstop) clears it and starts again. It is not a failed start: no run of label starts that never
+  arrive pauses wakes, so hand-offs keep working while the task's trigger is fixed. Check the trigger
+  when receipts pile up with no "Run started" after them. Only a label GitHub refused or did not
+  confirm is a failed start the job itself sees.
 - **A hand-off** (K056) sets the same claim, so it fires the label trigger too. The hand-off still
   starts its run with `fire_trigger`; `wake.mjs started` refuses a start whose newest receipt is a
   hand-off's, so the run the label began ends at once and one hand-off is one working run. A hand-off
