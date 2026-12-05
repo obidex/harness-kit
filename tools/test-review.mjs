@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { KEEP_RUNS, MAX_SCOPE, assemble, refusalOf, reviewed, cachedChars, changeKey, glob, highRisk, docsOnly, pick, cost, worstCase, capOf, runUsd, record, plain, body, spent, checks, question, verdict, review, identifiers, exchange, asker, switchOf, SWITCH_DAYS, settingsOf, PROVIDERS, providerOf, assembleChat, openrouterAsker, noise, pointsOf, tallyLine, settingsText, SETTINGS, SETTING_VARS,
-  github, pages, MARK, MODEL, RISK_MODEL, PRICES, DAILY_USD, DAILY_CAP, MAX_DIFF, MAX_FILES, MAX_ANSWER, MAX_OUT, MAX_RULES, WAIT_MS, POLL_MS, ASK_MS, LISTED } from '../.harness/tools/review.mjs';
+  github, pages, MARK, MODEL, RISK_MODEL, PRICES, DAILY_USD, DAILY_CAP, MAX_DIFF, MAX_FILES, MAX_ANSWER, MAX_OUT, MAX_RULES, WAIT_MS, POLL_MS, ASK_MS, LISTED, listedOf } from '../.harness/tools/review.mjs';
 import { parseYaml, renderLane } from '../.harness/tools/lib.mjs';
 import { verdict as group } from '../.harness/tools/actions.mjs';
 
@@ -198,7 +198,7 @@ function world(over = {}) {
     if (p === '/repos/o/r/issues/comments' && method === 'GET') return slice([...w.comments, ...w.elsewhere].filter((c) => Date.parse(c.updated_at) >= Date.parse(u.searchParams.get('since'))));
     if (p === `/repos/o/r/commits/${w.pr.head.sha}/check-runs`) return { check_runs: slice(w.checkRuns) };
     if (p === `/repos/o/r/commits/${w.pr.head.sha}/status`) return { statuses: w.statuses };
-    if (p === '/repos/o/r/actions/runs' && method === 'GET') { if (w.runsFail) throw new Error('GET actions/runs answered 403'); return { workflow_runs: (w.wfRuns || []).filter((x) => x.head_sha === u.searchParams.get('head_sha')) }; }
+    if (p === '/repos/o/r/actions/runs' && method === 'GET') { if (w.runsFail) throw new Error('GET actions/runs answered 403'); if (u.searchParams.get('event') !== 'pull_request') throw new Error('actions/runs read without event=pull_request'); return { workflow_runs: (w.wfRuns || []).filter((x) => x.head_sha === u.searchParams.get('head_sha')) }; }
     if ((m = p.match(/^\/repos\/o\/r\/contents\/(.+)$/))) { const t = u.searchParams.get('ref') === 'main' ? w.contents[decodeURIComponent(m[1])] : undefined; if (t === undefined) throw new Error('GET contents answered 404'); return t; }
     throw new Error(`unexpected ${method} ${p}`);
   };
@@ -308,6 +308,15 @@ ok(r.status === 'skipped' && r.why === 'ci, harness-scrub on this commit is stil
 w = world({ checkRuns: [cr('ci-ok', 'in_progress')], wfRuns: [wr(501, 'harness-guard', 'in_progress'), wr(502, 'ci', 'completed'), wr(504, 'deploy-preview', 'in_progress')] });
 w.onSleep = (x) => { if (x.slept === 2) x.checkRuns = [cr('ci-ok', 'completed', 'success')]; }; r = await w.go();
 ok(r.status === 'blockers' && w.slept === 2, 'K093: with every other listed workflow done, the run waits for the remaining checks as before (an unlisted workflow is still seen within the wait)');
+ok(listedOf('on:\n  workflow_run:\n    workflows: [check, scrub]\n').join() === 'check,scrub' && listedOf("    workflows: ['hands-check']").join() === 'hands-check' && listedOf(null).join() === LISTED.join() && listedOf('workflows: []').join() === LISTED.join(),
+  'K093: the list is the repository\'s own copy\'s workflows: (harness-hands and roadmap keep their own); unreadable or empty, the template\'s');
+w = world({ checkRuns: [cr('ci-ok', 'in_progress')], wfRuns: [wr(501, 'check', 'in_progress'), wr(502, 'harness-scrub', 'in_progress')] });
+w.contents['.github/workflows/harness-review.yml'] = 'on:\n  workflow_run:\n    workflows: [check, scrub]\n';
+w.onSleep = (x) => { if (x.slept === 1) x.checkRuns = [cr('ci-ok', 'completed', 'success')]; }; r = await w.go();
+ok(r.status === 'blockers', 'K093: a workflow the repository\'s own copy does not list (harness-scrub here) never ends the run early: nothing would start it again');
+w = world({ checkRuns: [cr('ci-ok', 'in_progress')], wfRuns: [wr(501, 'check', 'in_progress'), wr(502, 'scrub', 'queued')] });
+w.contents['.github/workflows/harness-review.yml'] = 'on:\n  workflow_run:\n    workflows: [check, scrub]\n'; r = await w.go();
+ok(r.status === 'skipped' && /^scrub on this commit/.test(r.why) && !w.slept, 'K093: one the copy lists (scrub) still queued ends it early');
 w = world({ checkRuns: [cr('ci-ok', 'in_progress')], runsFail: true });
 w.onSleep = (x) => { if (x.slept === 2) x.checkRuns = [cr('ci-ok', 'completed', 'success')]; }; r = await w.go();
 ok(r.status === 'blockers' && w.slept === 2, 'K093: the workflow runs unread (an error): the wait decides, as before');

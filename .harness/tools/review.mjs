@@ -114,6 +114,14 @@ export const MAX_DIFF = 150000, MAX_FILES = 300, MAX_RULES = 40000, MAX_PR_TEXT 
 export const WAIT_MS = 90000, POLL_MS = 15000, ASK_MS = 480000;
 // K093: the workflows whose end starts this job, word for word the template's `workflows:` (test-review.mjs holds them equal)
 export const LISTED = Object.freeze(['harness-guard', 'harness-audit', 'harness-scrub', 'ci', 'CI', 'check', 'checks', 'test', 'tests', 'build', 'hands-check']);
+// K093: the list a repository's own copy names (harness-hands and roadmap keep their own), read from its default branch;
+// LISTED when it cannot be read
+export const WORKFLOW_FILE = '.github/workflows/harness-review.yml';
+export const listedOf = (text) => {
+  const m = String(text ?? '').match(/^\s*workflows:\s*\[([^\]\n]*)\]\s*$/m);
+  const l = m ? m[1].split(',').map((x) => x.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean) : [];
+  return l.length ? l : [...LISTED];
+};
 export const BOT = 'github-actions[bot]';
 export const KEEP_RUNS = 60;   // more than DAILY_CAP: one pull request's record can never drop a run made today
 // agent configuration and automation are high-risk in every project (C09 tier 3)
@@ -459,9 +467,10 @@ export async function review({ gh, ask, repo, run, env = {}, now = () => Date.no
   // K093: another listed workflow on this commit still queued or running starts this job again when it finishes, so this
   // run ends now instead of holding the chore runner through the wait below. Unread (an error, a short answer): the wait
   // decides, as before.
+  const names = listedOf(await file(gh, repo, WORKFLOW_FILE, base));
   let others = null;
   try { others = (await gh('GET', `/repos/${repo}/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`))?.workflow_runs; } catch { others = null; }
-  const later = Array.isArray(others) ? others.filter((x) => x && x.id !== run.id && x.head_sha === sha && LISTED.includes(x.name) && x.status !== 'completed') : [];
+  const later = Array.isArray(others) ? others.filter((x) => x && x.id !== run.id && x.head_sha === sha && names.includes(x.name) && x.status !== 'completed') : [];
   if (later.length) return { status: 'skipped', pr: n, why: `${[...new Set(later.map((x) => x.name))].sort().join(', ')} on this commit is still running; it starts this again when it finishes` };
 
   // green checks: wait briefly for stragglers, then leave it to the next finished workflow
