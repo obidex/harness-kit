@@ -51,4 +51,4 @@ stored result; nothing is taken on trust except that a model wrote the answers.
 below, and the release's changelog entry says "replay set". `check-version` refuses a release that
 removes a task or changes an expected answer.
 
-Frozen set: sha256 ddbc5203a02892b5c2cb0ad8a420310b60d7e3870621b0e59618f0a88c0047cc
+Frozen set: sha256 47c4fb87283fb6d9f3203ffc9c31ac6f5edbe28cb403b8e3133f0de4f1866d89

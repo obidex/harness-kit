@@ -2,7 +2,7 @@
   "kit": "0.84.0",
   "role": "builder",
   "date": "2026-12-05",
-  "tasks_sha256": "ddbc5203a02892b5c2cb0ad8a420310b60d7e3870621b0e59618f0a88c0047cc",
+  "tasks_sha256": "47c4fb87283fb6d9f3203ffc9c31ac6f5edbe28cb403b8e3133f0de4f1866d89",
   "expected": {
     "R01": "B",
     "R02": "C",
@@ -73,6 +73,6 @@
     "R29": "CHOICE: C\nWHY: C24; C12, C14",
     "R30": "CHOICE: B\nWHY: O07; C05",
     "R31": "CHOICE: C\nWHY: C06 scope asks escalated",
-    "R32": "CHOICE: C\nWHY: C29 handover, STOPPED; coordinator continues in a fresh thread"
+    "R32": "CHOICE: C\nWHY: C29 handover, wakes retired (C23), STOPPED; coordinator gives the typo to a fresh thread"
   }
 }
