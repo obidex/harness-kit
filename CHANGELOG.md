@@ -14,7 +14,7 @@ project's files but the tool.
   hand-off chain; a claim whose run never started is cleared after 6 hours again.
 - Checks: `test-wake` (K094 cases; the review-edit case fails on the old tool).
 
-TRIAL_LINE
+Trial: 3 of 3 projects green at 584dfda06b96
 
 ## 0.82.0 · 2026-12-05 · the second reviewer's job ends at once while another listed workflow still runs (K093)
 
