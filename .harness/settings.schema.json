@@ -79,7 +79,7 @@
       }
     },
     "keep": {
-      "description": "What the control repository's hands-keep job keeps up to date here besides kit update PRs (K096). Read by hands-keep only; apply writes nothing for it.",
+      "description": "What the control repository's hands-keep job keeps up to date here besides kit update PRs (K098). Read by hands-keep only; apply writes nothing for it.",
       "type": "object",
       "additionalProperties": false,
       "properties": {

@@ -21,7 +21,7 @@
 //                                                           auto-merge does not merge asks its project's coordinator
 //                                                           to merge it, once (K075); in a repository whose settings
 //                                                           file says keep.auto_merge, also its oldest behind
-//                                                           auto-merge PR, one at a time (K096);
+//                                                           auto-merge PR, one at a time (K098);
 //                                                           JSON {watched, updated, asked, kept, opted}
 //
 // Only the control repository's reviewed workflows on its main branch run discover, plan and apply,
@@ -335,7 +335,7 @@ async function keepRepo(repo, opts, log, auto = false) {
   return { seen, updated, asked, kept };
 }
 
-// --- keeping auto-merge PRs current (K096) ----------------------------------------------------------
+// --- keeping auto-merge PRs current (K098) ----------------------------------------------------------
 // A repository whose settings file says `keep: { auto_merge: true }` has its other auto-merge PRs kept too.
 // Under the strict rule every merge sends the rest "behind", and each update reruns the checks, so they go
 // one at a time: while one PR is up to date with its checks running (or about to merge), the others wait; then

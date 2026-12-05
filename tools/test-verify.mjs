@@ -3,7 +3,7 @@
 //
 //   node tools/test-verify.mjs        exit 0 = every case held
 
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -29,6 +29,7 @@ ok(mapProblems(rows, checks).length === 0 && mapProblems(rows.slice(0, 1), check
 // --- the command, on a real clone ------------------------------------------------------------------------------
 const env = { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@e.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@e.com', GITHUB_ACTIONS: '', GITHUB_STEP_SUMMARY: '' };
 const p = mkdtempSync(join(tmpdir(), 'verify-'));
+const require_ = (rel) => readFileSync(join(p, rel), 'utf8');
 const put = (rel, text) => { mkdirSync(join(p, rel, '..'), { recursive: true }); writeFileSync(join(p, rel), text); };
 const git = (...a) => spawnSync('git', ['-C', p, ...a], { encoding: 'utf8', env });
 const verify = (...a) => spawnSync(process.execPath, [join(kit, '.harness/tools/verify.mjs'), ...a, '--root', p], { encoding: 'utf8', env });
@@ -81,6 +82,23 @@ ok(r.status === 1 && /--id needs/.test(r.stdout + r.stderr), 'run: --id with no 
 r = verify('map');
 ok(r.status === 0, 'map: the feature map names every check');
 put('docs/features.md', '| Path | Sees | Check |\n|---|---|---|\n| Open the page | Hello | page |\n');
+// K096: each pass prints its line as it ends, so a run stopped after its second pass still shows two passes
+put('tools/stop.sh', 'n=$(cat .stops 2>/dev/null || echo 0); n=$((n+1)); echo $n > .stops; if [ $n -ge 3 ]; then kill -TERM "$VERIFY_PID"; sleep 5; fi\n');
+put('.gitignore', '.flake\n.stops\n');
+{
+  const prof = JSON.parse(require_('.harness/profile.json'));
+  prof.verify.checks.push({ id: 'slow', paths: ['slow/**'], run: 'VERIFY_PID=$PPID bash tools/stop.sh' });
+  put('.harness/profile.json', JSON.stringify(prof));
+}
+r = verify('run', '--id', 'slow', '--repeat', '5');
+ok(r.signal === 'SIGTERM' && /^verify: slow pass 1 of 5 PASS in \d+ s$/m.test(r.stdout) && /^verify: slow pass 2 of 5 PASS in \d+ s$/m.test(r.stdout) && !/pass 3 of 5/.test(r.stdout), 'run --repeat (K096): a run stopped after its second pass has already printed both passes');
+r = verify('run', '--id', 'page', '--repeat', '2');
+ok(r.status === 0 && /^verify: page pass 2 of 2 PASS in \d+ s$/m.test(r.stdout) && /page PASS \(2 of 2 passed\)/.test(r.stdout) && / page x2 OK$/m.test(r.stdout), 'run --repeat (K096): per-pass lines, and the final lines as before');
+{
+  const prof = JSON.parse(require_('.harness/profile.json'));
+  prof.verify.checks = prof.verify.checks.filter((c) => c.id !== 'slow');
+  put('.harness/profile.json', JSON.stringify(prof));
+}
 r = verify('map');
 ok(r.status === 1 && /check coin is in no feature map row/.test(r.stdout), 'map: a check no user path explains fails');
 // precheck --run runs verify for what the change touched, and names it in the Ran line

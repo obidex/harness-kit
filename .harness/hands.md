@@ -103,7 +103,7 @@ other case (the setting absent or `true`) fails the run naming that setting. `st
 finished and were not cancelled, so runs created and cancelled behind a stuck one still raise
 "Scheduled run missed".
 
-## A project's auto-merge PRs, kept the same way (K096)
+## A project's auto-merge PRs, kept the same way (K098)
 
 A project opts in with `"keep": { "auto_merge": true }` in its `.github/harness-settings.json` (a reviewed
 change; apply writes nothing for it). `hands-keep` then also looks at its open pull requests with auto-merge
@@ -149,7 +149,7 @@ repositories and K repositories that pin the kit:
 |---|---|---|---|---|
 | `hands-settings` | control repo | daily drift check (which also ticks the alerts and records on the Ops board any scheduled workflow here more than 36 h overdue); dispatch after a settings merge | 1, plus 2 when something drifts | ~30, plus ~3 per settings change |
 | `hands-update` | control repo | weekly; dispatch | 2 + K | ~4.3 × (2 + K) |
-| `hands-keep` | control repo | hourly, only while a kit update PR is open or a repository keeps its auto-merge PRs (K096); dispatch, for one repository or all | 1, plus 1 when it updates a kit PR, asks, fails or turns off | ~2-4 per kit update; at most ~75 for a PR left open 3 days; ~720 while a repository opts in, plus ~1 per dispatch |
+| `hands-keep` | control repo | hourly, only while a kit update PR is open or a repository keeps its auto-merge PRs (K098); dispatch, for one repository or all | 1, plus 1 when it updates a kit PR, asks, fails or turns off | ~2-4 per kit update; at most ~75 for a PR left open 3 days; ~720 while a repository opts in, plus ~1 per dispatch |
 | `hands-report` | control repo | called by the three above | (counted above) | 0 extra |
 | `hands-alerts` | control repo | dispatch; hourly 08:00-22:00 Damascus only with `ALERTS_TICK=on` | 1 | ~1 per dispatch; ~450 with the tick on |
 | `hands-answer` | control repo | dispatch by the panel host, one per owner answer | 1 | ~1 per answer, plus the card's own scrub runs for the answer and wake comments |

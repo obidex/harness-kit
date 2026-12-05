@@ -63,7 +63,7 @@ ok(validate({ ...desired, repository: { ...noBody, allow_squash_merge: false } }
 ok(validate({ ...desired, repository: { allow_auto_merge: false } }, root).length === 0, 'no auto-merge, no squash body needed');
 ok(validate({ ...desired, keep: { auto_merge: true } }, root).length === 0 && validate({ ...desired, keep: { auto_merge: 'yes' } }, root).length > 0 && validate({ ...desired, keep: { other: true } }, root).length > 0
   && validate({ ...desired, repository: { allow_auto_merge: false }, keep: { auto_merge: true } }, root).some((e) => /keep\.auto_merge with allow_auto_merge false/.test(e)),
-  'keep.auto_merge is a boolean the schema knows (K096), refused where the file turns auto-merge off');
+  'keep.auto_merge is a boolean the schema knows (K098), refused where the file turns auto-merge off');
 ok(validate({ ...desired, repository: { ...desired.repository, squash_merge_commit_title: 'COMMIT_OR_PR_TITLE' } }, root).some((e) => e.includes('"PR_TITLE"')), 'a blank squash body with the commit-or-title title is refused: GitHub answers 422 to that pair (K069)');
 ok(validate({ ...desired, repository: { allow_auto_merge: true, squash_merge_commit_message: 'BLANK' } }, root).some((e) => e.includes('"PR_TITLE"')), 'a blank squash body with no title in the file is refused: the live title may be the one GitHub refuses with it');
 ok(validate(desired, root).every((e) => !e.includes('"PR_TITLE"')), 'the pull-request title with a blank body is accepted');
@@ -423,7 +423,7 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   const mf = inboxParse(inboxBody(mr));
   ok(mf.id === 'kit-update/merge-pr-902' && mergeRequestId({ number: 902 }) === mf.id && mf.Source === 'https://github.com/o/r/pull/902' && /not required failed; it does not block the merge/.test(mf.Outcome) && /K075/.test(mf['Covered by']) && mf.State === 'queued',
     'the merge request is a valid inbox request: one stable ID per PR, the PR as its source, the failed optional check named as harmless, K075 as its cover');
-  // K096: an opted-in repository's auto-merge PRs, one at a time
+  // K098: an opted-in repository's auto-merge PRs, one at a time
   const am = (over = {}) => pr({ number: 20, auto_merge: { merge_method: 'squash' }, user: { login: 'obidex', type: 'User' }, head: { ref: 'claude/x', sha: 'h', repo: { full_name: 'o/r' } }, ...over });
   ok(autoCandidate(am()) && !autoCandidate(am({ auto_merge: null })) && !autoCandidate(am({ draft: true })) && !autoCandidate(am({ head: { ref: 'claude/x', sha: 'h', repo: { full_name: 'fork/r' } } }))
     && !autoCandidate(am({ head: { ref: 'claude/x', sha: 'h', repo: null } })) && !autoCandidate(am({ head: { ref: 'harness/kit-0.11.0', sha: 'h', repo: { full_name: 'o/r' } } })),
@@ -527,7 +527,7 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   srv.close();
 }
 
-// K096 end to end: an opted-in repository has its oldest behind auto-merge PR updated, one a run
+// K098 end to end: an opted-in repository has its oldest behind auto-merge PR updated, one a run
 {
   const created = (h) => new Date(Date.now() - h * 3600000).toISOString();
   const mk = (n, h, state, sha, extra = {}) => ({ number: n, state: 'open', draft: false, created_at: created(h), user: { login: 'obidex', type: 'User' }, auto_merge: { merge_method: 'squash' },
@@ -625,9 +625,9 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   r = keepRun('not json', 1);
   ok(r.code === 1 && r.gh === '', 'unreadable output is a failure that keeps the workflow on');
   r = keepRun('{"watched":0,"updated":0,"opted":1}', 0);
-  ok(r.code === 0 && !/idle/.test(r.out) && r.gh === '', 'no PR open but a repository keeps auto-merge PRs: the workflow stays on (K096)');
+  ok(r.code === 0 && !/idle/.test(r.out) && r.gh === '', 'no PR open but a repository keeps auto-merge PRs: the workflow stays on (K098)');
   r = keepRun('{"watched":2,"updated":0,"kept":1,"opted":1}', 0);
-  ok(r.code === 0 && !/wrote/.test(r.out) && !/idle/.test(r.out), 'a routine auto-merge update starts no report job of its own (K096)');
+  ok(r.code === 0 && !/wrote/.test(r.out) && !/idle/.test(r.out), 'a routine auto-merge update starts no report job of its own (K098)');
   r = keepRun('{"watched":0,"updated":0,"opted":0}', 0, { ONLY: 'o/proj' });
   ok(r.code === 0 && !/idle/.test(r.out) && r.gh === '', 'a run for one repository never turns the workflow off');
   r = keepRun('{"watched":0}', 0, { ONLY: 'o/proj; rm -rf' });

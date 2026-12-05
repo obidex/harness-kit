@@ -14,7 +14,7 @@
 //                                            end time lives (the settings file or the Actions variable);
 //                                            with --until it checks a value instead, and whether
 //                                            pull_requests switches the pull-request reviewer alone off
-//                                            (K096). It sets nothing (JSON)
+//                                            (K098). It sets nothing (JSON)
 //
 // The switch (K055). The reviewer is OFF unless its end time is a date and time with its offset that
 // has not passed. Installing the workflow and its identifiers switches nothing on; the end time
@@ -174,7 +174,7 @@ export function switchOf(env, now = Date.now()) {
   return now < t ? { on: true, until } : { on: false, until, why: `the reviewer is switched off (its time ended ${until})` };
 }
 
-/** The pull-request reviewer alone is off (K096): `pull_requests: "off"` in the settings file. The end time still
+/** The pull-request reviewer alone is off (K098): `pull_requests: "off"` in the settings file. The end time still
  *  governs the full check of existing code (sweep.mjs), which never reads this. Turning a review off needs no
  *  owner's command; only switching one on does (K055). */
 export const prReviewOff = (env) => String(env?.REVIEW_PULL_REQUESTS ?? '').trim().toLowerCase() === 'off';

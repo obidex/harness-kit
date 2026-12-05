@@ -292,7 +292,7 @@ const wPast = world(); wPast.clock = Date.parse('2026-12-01T00:00:00Z'); const r
 const wBad = world(); const rBad = await wBad.go({ env: { REVIEW_UNTIL: 'on' } });
 ok(r.status === 'skipped' && /switched off \(no end time is set/.test(r.why) && w.calls.length === 0 && w.asked.length === 0 && rPast.status === 'skipped' && /its time ended/.test(rPast.why) && wPast.calls.length === 0 && wPast.asked.length === 0 && rBad.status === 'skipped' && wBad.asked.length === 0 && wBad.comments.length === 0,
   'switched off (not set, past its end, or unreadable): nothing is read, asked or posted');
-// K096: the pull-request reviewer alone can be switched off; the end time (and so the full check) stays
+// K098: the pull-request reviewer alone can be switched off; the end time (and so the full check) stays
 const offS = settingsOf(JSON.stringify({ ...FILE_ON, pull_requests: 'off' }), {});
 const wOff = world(); const rOff = await wOff.go({ env: { ...wOff.env, ...offS.env, REVIEW_UNTIL: UNTIL } });
 const wOn = world(); const rOn = await wOn.go({ env: { ...wOn.env, REVIEW_UNTIL: UNTIL, REVIEW_PULL_REQUESTS: 'on' } });
