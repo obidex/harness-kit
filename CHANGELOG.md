@@ -14,7 +14,7 @@ project's files but the tool.
   issue by hand got `{"state":null}`.
 - Checks: `test-wake` (the kit#112 cases; they fail on the old tool).
 
-TRIAL_LINE
+Trial: 3 of 3 projects green at ea46160dcc19
 
 ## 0.83.0 · 2026-12-05 · a label start no run took frees the queue when its window ends (K095)
 
