@@ -223,7 +223,7 @@ ok(r8.code === 0 && /rests/.test(r8.out) && st.labels.includes(BACKSTOP_OFF) && 
 }
 {
   // K094: the second reviewer (another job under the same bot account) edits its own comment; it is no run, and a
-  // run that died holding the claim still counts as dead after CLAIM_TTL_H (jahjah-website#893, 5 Dec 2026)
+  // run that died holding the claim still counts as dead after CLAIM_TTL_H (seen on a product repository, 5 Dec 2026)
   const t0 = Date.parse('2026-12-05T05:14:00Z');
   const review = { user: bot, created_at: '2026-12-05T08:24:00Z', updated_at: '2026-12-05T11:18:00Z', body: '<!-- harness-review {"runs":[]} -->\n**Second reviewer**' };
   const quoted = { user: bot, created_at: '2026-12-05T08:30:00Z', updated_at: '2026-12-05T11:20:00Z', body: `review of wake.mjs\n\`${FIRE_MARK}{} -->\`` };
