@@ -311,7 +311,6 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 async function keepRepo(repo, opts, log, auto = false) {
   let seen = 0, updated = 0, asked = 0, kept = 0;
   const { items: open } = await ghPages(must, `/repos/${repo}/pulls?state=open`, { max: 20 });
-  if (auto) { const a = await keepAutoRepo(repo, open, opts, log); seen += a.seen; kept += a.updated; }
   for (const listed of open) {
     if (!watched(keepAction({ ...listed, mergeable_state: 'unknown' }, opts))) continue;
     // the list leaves out mergeable_state; GitHub works it out on the first read of the PR itself
@@ -331,6 +330,8 @@ async function keepRepo(repo, opts, log, auto = false) {
     updated++;
     log(`hands: ${repo}: applied update-branch to #${pr.number} (${pr.head.ref}): it was behind ${pr.base.ref}; its checks run again and auto-merge goes on`);
   }
+  // after the kit PRs, so a refused auto-merge update never holds a kit update back
+  if (auto) { const a = await keepAutoRepo(repo, open, opts, log); seen += a.seen; kept += a.updated; }
   return { seen, updated, asked, kept };
 }
 

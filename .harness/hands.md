@@ -116,7 +116,10 @@ update spoils that), a kit update PR (kept as above), a conflicted one and one w
 (the base branch's required contexts; every check when none is required). The strict up-to-date rule stays.
 `HANDS_PAUSED` leaves a repository's PRs alone too.
 
-While any repository opts in, `hands-keep` stays on and runs hourly; a dispatch with the input `repo`
+While any repository opts in, `hands-keep` stays on and runs hourly (only `hands-update` turns it on, so the
+session that lands a repository's opt-in turns it on once: `PUT .../actions/workflows/hands-keep.yml/enable` on the
+control repository, then a dispatch; a project opts in only once it pins this kit or later, since an older tool
+refuses the key); a dispatch with the input `repo`
 (owner/name) keeps that repository at once, which a project's merge keeper or a session sends after a merge
 so the next PR moves within minutes. A run for one repository never turns the workflow off. A routine
 auto-merge update is a line in the job's log, not a report of its own; a refused one fails the run.
