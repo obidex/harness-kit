@@ -3,6 +3,19 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.82.1 · 2026-12-05 · a review comment's edit no longer counts as a wake run (K094)
+
+From a project's wake queue that stood still for seven hours (card roadmap#259). No always-loaded text changed
+(`core.md`, `owner-defaults.md` and the adapters unchanged), so there is no replay result. Nothing changes in a
+project's files but the tool.
+
+- **`wake.mjs`**: an edited comment by the job's bot account counts as a run only when it starts with a wake mark. The
+  second reviewer's edits to its own comment no longer reset a dead claim's age, use the daily cap or lengthen the
+  hand-off chain; a claim whose run never started is cleared after 6 hours again.
+- Checks: `test-wake` (K094 cases; the review-edit case fails on the old tool).
+
+Trial: 3 of 3 projects green at 584dfda06b96
+
 ## 0.82.0 · 2026-12-05 · the second reviewer's job ends at once while another listed workflow still runs (K093)
 
 From the VPS disk and chore-lane work (infra#378, infra#375). No always-loaded text changed (`core.md`,
