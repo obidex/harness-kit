@@ -355,9 +355,12 @@ ok(r8.code === 0 && /rests/.test(r8.out) && st.labels.includes(BACKSTOP_OFF) && 
         && !startUnanswered({ ledger: led, comments: [sig], now: at + START_WINDOW_MIN * M }) && !startUnanswered({ ledger: [{ ...led[0], via: 'handoff' }], comments: [sig], now })
         && !startUnanswered({ ledger: [], comments: [sig], now }) && !startUnanswered({ ledger: led, comments: [{ ...sig, user: { login: 'o', type: 'User' } }], now }),
       'K095: a start is unanswered only when the job signalled it by label, its window (plus a minute) is over, and no account that may write took it; a hand-off\'s start never is');
-      const d = decide({ event: 'labeled', label: WAKE, issue: woke(), claim: true, ledger: [{ kind: 'fire', at: now - H, issue: 40 }], unanswered: true, now });
-      ok(d.act === 'fire' && d.clearClaim === true && decide({ event: 'labeled', label: WAKE, issue: woke(), claim: true, ledger: [{ kind: 'fire', at: now - H, issue: 40 }], now }).act === 'none',
-        'K095: an unanswered label start\'s claim is a dead run\'s at once: the next wake clears it and starts; without that, the same claim still holds');
+      const L = [{ kind: 'fire', at: now - H, issue: 40 }];
+      const d = decide({ event: 'handoff', issue: woke(), claim: true, ledger: L, unanswered: true, now });
+      ok(d.act === 'fire' && d.clearClaim === true && decide({ event: 'handoff', issue: woke(), claim: true, ledger: L, now }).act === 'none'
+        && decide({ event: 'labeled', label: WAKE, issue: woke(), claim: true, ledger: L, unanswered: true, now }).act === 'none'
+        && decide({ event: 'schedule', claim: true, ledger: L, unanswered: true, queue: [5], now }).act === 'none',
+        'K095: for a hand-off an unanswered label start\'s claim is a dead run\'s at once; the job\'s own wake and backstop still wait CLAIM_TTL_H, so a trigger that never fires does not spend the caps on new dead starts');
     }
     st.labels = []; st.comments = [];
   }
@@ -592,6 +595,15 @@ ok(s.state === st.number && s.emptyStreak === 0 && s.cap === DAILY_CAP && s.clai
     const viaFire = await handoff(['--issue', '21', '--dry']);
     ok(/would START/.test(dead.out) && /QUEUED a run is on/.test(taken.out) && /QUEUED a run is on/.test(young.out) && /QUEUED a run is on/.test(viaFire.out),
       'K095: a label start no run took within its window leaves a dead claim and a hand-off starts at once; one a run took, one still inside its window, and a /fire start still hold the claim');
+    // the job's own path: a wake label while that dead label start's claim is on clears it and signals a new start
+    clean(); st.labels = [CLAIM]; signal(START_WINDOW_MIN + 5); issues.get(21).labels = [WAKE];
+    const LABEL = { WAKE_START: 'label', WAKE_ROUTINE_URL: '', WAKE_ROUTINE_TOKEN: '', WAKE_DAILY_CAP: '' };
+    const receiptsBefore = st.comments.filter((c) => c.body.startsWith(FIRE_MARK)).length;
+    const jobDead = await fire('labeled', 21, WAKE, LABEL);
+    const noNew = st.comments.filter((c) => c.body.startsWith(FIRE_MARK)).length === receiptsBefore && st.labels.includes(CLAIM);
+    const thenHand = await handoff(['--issue', '21', '--dry']);
+    ok(jobDead.code === 0 && noNew && /a run is on/.test(jobDead.out) && /would START/.test(thenHand.out),
+      'K095: the wake job itself starts no new label start over an unanswered one (no dead starts spending the caps), while a hand-off then starts at once');
     st.labels = []; issues.get(21).labels = []; issues.get(22).labels = [STOPPED]; clean();
   }
   {

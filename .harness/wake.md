@@ -239,8 +239,9 @@ What differs from `/fire`:
 - **A start that never comes** leaves the claim in place until its start window ends (K095): with no
   "Run started" comment 16 minutes after the receipt, no run can take that start any more (`started`
   refuses it), so the claim counts as a run that died and the next decision (a wake, a hand-off, the
-  backstop) clears it and starts again. It is not a failed start: no run of label starts that never
-  arrive pauses wakes, so hand-offs keep working while the task's trigger is fixed. Check the trigger
+  backstop) clears it and starts again. It is not a failed start, so the failed-start pause never
+  comes from it and hand-offs keep working while the task's trigger is fixed. The backstop's rule for a
+  run that keeps dying still holds: three backstop days in a row for the same dead claim pause wakes. Check the trigger
   when receipts pile up with no "Run started" after them. Only a label GitHub refused or did not
   confirm is a failed start the job itself sees.
 - **A hand-off** (K056) sets the same claim, so it fires the label trigger too. The hand-off still

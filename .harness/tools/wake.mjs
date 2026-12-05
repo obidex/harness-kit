@@ -42,7 +42,7 @@
 //   before firing; the run removes it as its last step. A claim on any open issue counts, so replacing
 //   the STATE issue never makes room for a second run. Its removal is an event: if issues still carry
 //   `wake`, the next run starts. A claim older than CLAIM_TTL_H hours is a run that died, and is cleared;
-//   so is a label start's claim that no run took within START_WINDOW_MIN (K095).
+//   for a hand-off, so is a label start's claim that no run took within START_WINDOW_MIN (K095).
 // - The STATE issue: opened by this job (github-actions[bot]) with the label `coordinator-state` and
 //   the marker <!-- coordinator-state -->. Its body is the run's state; each run reads it first and
 //   writes it last. It holds no count: nothing about it can reset a cap.
@@ -180,9 +180,11 @@ export function decide({ event, label, issue = null, claim = false, paused = fal
   const fires = led.filter((e) => e.kind === 'fire');
   const lastFire = fires.at(-1);
   const recent = fires.filter((e) => now - e.at < DAY);
-  // K095: a label start no run took within its window can never be taken (`started` refuses it), so its
-  // claim is a dead run's at once, not after CLAIM_TTL_H (`unanswered`, from startUnanswered)
-  const dead = claim && (!lastFire || now - lastFire.at > CLAIM_TTL_H * HOUR || unanswered);
+  // K095: a label start no run took within its window can never be taken (`started` refuses it), so for a
+  // hand-off its claim is a dead run's at once (`unanswered`, from startUnanswered). The job's own events keep
+  // CLAIM_TTL_H: a trigger that never fires must not turn every wake into a new start that spends the caps
+  // hand-offs share; a hand-off starts its run itself, so it does not repeat that dead start.
+  const dead = claim && (!lastFire || now - lastFire.at > CLAIM_TTL_H * HOUR || (unanswered && event === 'handoff'));
   const busy = claim && !dead;
   const total = (n) => fires.filter((e) => e.issue === n).length;
   const issueCapped = (n) => recent.filter((e) => e.issue === n).length >= ISSUE_CAP;
