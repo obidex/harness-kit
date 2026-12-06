@@ -370,7 +370,7 @@ ok(r8.code === 0 && /rests/.test(r8.out) && st.labels.includes(BACKSTOP_OFF) && 
       const stranger = { ...end, author_association: 'CONTRIBUTOR', user: { login: 'x', type: 'User' } };
       const before = { ...end, created_at: iso(at - M) };
       const reader = { ...end, author_association: 'COLLABORATOR', user: { login: 'r', type: 'User' } };
-      ok(runEnded({ ledger: L, comments: [end] }) && !runEnded({ ledger: L, comments: [stranger] }) && !runEnded({ ledger: L, comments: [before] })
+      ok(runEnded({ ledger: L, comments: [end] }) && !runEnded({ ledger: L, comments: [stranger] }) && !runEnded({ ledger: L, comments: [before] }) && !runEnded({ ledger: L, comments: [{ ...end, created_at: iso(at) }] })
         && !runEnded({ ledger: [], comments: [end] }) && !runEnded({ ledger: L, comments: [reader] }) && runEnded({ ledger: L, comments: [reader], writers: new Set(['r']) })
         && !runEnded({ ledger: L, comments: [{ ...end, body: `Run ended.\n${ENDED_MARK}` }] }),
       'K100: a run has ended only when an account that may write posted "Run ended" at or after the newest start; a stranger, a reader, an older comment or a quoted mark never ends it');
@@ -788,7 +788,7 @@ ok(!/pull_request_target/.test(text) && /sparse-checkout: \.harness\/tools/.test
 ok(/created/.test(String(wf.on.issue_comment?.types)) && /issue_comment:\n    types: \[created\]/.test(text) && /github\.event_name == 'issue_comment' && startsWith\(github\.event\.comment\.body, '<!-- wake-run-ended -->'\)/.test(job.if)
   && /github\.event_name == 'issue_comment' && 'ended'/.test(text) && /ISSUE: \$\{\{ github\.event_name != 'issue_comment' &&/.test(text) && '<!-- wake-run-ended -->' === ENDED_MARK,
   'K100: a new comment runs the job only when it starts with the "Run ended" mark, as the `ended` event, with no issue');
-ok(String(wf.on.schedule?.[0]?.cron || wf.on.schedule).includes('* * *') && wf.concurrency?.group === 'harness-wake', 'one daily backstop, one decision at a time');
+ok(String(wf.on.schedule?.[0]?.cron || wf.on.schedule).includes('* * *') && job.concurrency?.group === 'harness-wake' && !wf.concurrency, 'one daily backstop, one decision at a time, the group on the job so a skipped comment displaces no pending decision (K100)');
 
 // its GitHub client, pinned before the clean-up that shares it (0.56.1)
 ok(ghHeads.filter((h) => h['user-agent'] === 'harness-wake').length > 50 && ghHeads.every((h) => h.authorization === 'Bearer t' && ['harness-wake', 'harness-stale'].includes(h['user-agent']) && h.accept === 'application/vnd.github+json'),

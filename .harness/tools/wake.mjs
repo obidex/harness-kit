@@ -259,7 +259,7 @@ export function decide({ event, label, issue = null, claim = false, paused = fal
 export function runEnded({ ledger: led = [], comments = [], writers = new Set() }) {
   const last = led.filter((e) => e.kind === 'fire').at(-1);
   if (!last) return false;
-  return comments.some((c) => writer(c, writers) && String(c.body || '').startsWith(ENDED_MARK) && Date.parse(c.created_at) >= last.at);
+  return comments.some((c) => writer(c, writers) && String(c.body || '').startsWith(ENDED_MARK) && Date.parse(c.created_at) > last.at);
 }
 
 /** K057: does this project start its run by the claim label alone (no /fire call)? Only that one word. */

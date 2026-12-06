@@ -14,6 +14,7 @@ replay result. A project's files change only in the tool and the kit-managed `ha
   skipped at the job's `if`); its event is `ended`. The job clears the ended run's claim and starts the next queued
   wake, or only takes the claim off when nothing waits. Any later wake or the backstop also treats an ended run's
   claim as released. `status` shows `runEnded`.
+  Its concurrency group moves onto the job, so a skipped comment never displaces a pending decision.
 - **`wake.md`**: the run's contract, step 4, names `ended` for a run whose label removal is refused.
 - Checks: `test-wake` (K100 cases; they fail on the old tool and workflow).
 

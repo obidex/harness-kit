@@ -43,12 +43,6 @@ on:
 permissions:
   contents: read
 
-# One decision at a time. GitHub keeps only the newest pending run of a group; a dropped one loses
-# nothing, because its `wake` label stays and the end of the current run, or the backstop, reads it.
-concurrency:
-  group: harness-wake
-  cancel-in-progress: false
-
 jobs:
   wake:
     if: >-
@@ -59,6 +53,12 @@ jobs:
       (github.event_name == 'issue_comment' && startsWith(github.event.comment.body, '<!-- wake-run-ended -->')) ||
       github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ${{ vars.CHORE_RUNNER || vars.RUNNER || 'ubuntu-latest' }}
+    # One decision at a time. GitHub keeps only the newest pending run of a group; a dropped one loses
+    # nothing, because its `wake` label stays and the end of the current run, or the backstop, reads it.
+    # On the job, not the workflow (K100): a comment skipped at `if` never enters it, so it displaces nothing.
+    concurrency:
+      group: harness-wake
+      cancel-in-progress: false
     timeout-minutes: 3
     permissions:
       contents: read
