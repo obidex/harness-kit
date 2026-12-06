@@ -3,6 +3,16 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.87.1 · 2026-12-06 · K100 withdrawn until the owner rules on it (K101)
+
+The second reviewer found that K100 had the job do a step a session's safety check had refused (C14). Every file
+K100 changed is back to its 0.86.1 text; a claim a run could not remove ages out after 6 hours as before. No
+always-loaded text changed, so there is no replay result.
+
+- Checks: `test-wake` and `check-kit` as in 0.86.1.
+
+Trial: 3 of 3 projects green at 5c2412ab1623
+
 ## 0.87.0 · 2026-12-06 · a run that cannot remove its claim ends with "Run ended"; the job releases it (K100)
 
 From a product project whose runs' claim removal was refused, so every queued wake waited 6 hours for the claim to
