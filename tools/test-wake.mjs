@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { askFor, mayWrite, writer as writes, writersOf, capOf, keepsStart, jobBacksOff, BACKOFF_MARK, HANDOFF_RULE, HANDOFF_SETTLE_MS, HANDOFF_READ_MS, handoffPlan, runTaskOf, HANDOFF_MARK, HANDOFF_FAIL_MARK, RUN_TASK_FILE, decide, ledger, capFrom, fireUrlOk, isState, payload, signature, failStreak, chainLength, MOVABLE, WAKE, CLAIM, STOPPED, PAUSED, BACKSTOP_OFF, CHAIN_STOP, STATE, STATE_MARK, FIRE_MARK, FAIL_MARK, STUCK_MARK, EMPTY_MARK, START_MARK, USED_MARK, CLAIM_TTL_H, startByLabel, startOk, startUnanswered, usedSince, START_WINDOW_MIN, DAILY_CAP, ISSUE_CAP, ISSUE_TOTAL, EMPTY_STOP, STUCK_STOP } from '../.harness/tools/wake.mjs';
+import { askFor, mayWrite, writer as writes, writersOf, capOf, keepsStart, jobBacksOff, BACKOFF_MARK, HANDOFF_RULE, HANDOFF_SETTLE_MS, HANDOFF_READ_MS, handoffPlan, runTaskOf, HANDOFF_MARK, HANDOFF_FAIL_MARK, RUN_TASK_FILE, decide, ledger, capFrom, fireUrlOk, isState, payload, signature, failStreak, chainLength, MOVABLE, WAKE, CLAIM, STOPPED, PAUSED, BACKSTOP_OFF, CHAIN_STOP, STATE, STATE_MARK, FIRE_MARK, FAIL_MARK, STUCK_MARK, EMPTY_MARK, START_MARK, USED_MARK, ENDED_MARK, runEnded, CLAIM_TTL_H, startByLabel, startOk, startUnanswered, usedSince, START_WINDOW_MIN, DAILY_CAP, ISSUE_CAP, ISSUE_TOTAL, EMPTY_STOP, STUCK_STOP } from '../.harness/tools/wake.mjs';
 import { parseYaml } from '../.harness/tools/lib.mjs';
 
 let n = 0;
@@ -361,6 +361,30 @@ ok(r8.code === 0 && /rests/.test(r8.out) && st.labels.includes(BACKSTOP_OFF) && 
         && decide({ event: 'labeled', label: WAKE, issue: woke(), claim: true, ledger: L, unanswered: true, now }).act === 'none'
         && decide({ event: 'schedule', claim: true, ledger: L, unanswered: true, queue: [5], now }).act === 'none',
         'K095: for a hand-off an unanswered label start\'s claim is a dead run\'s at once; the job\'s own wake and backstop still wait CLAIM_TTL_H, so a trigger that never fires does not spend the caps on new dead starts');
+    }
+    {
+      // K100: runEnded and the `ended` event, pure
+      const at = now - H, iso = (t) => new Date(t).toISOString();
+      const L = [{ kind: 'fire', at, issue: 40, via: 'label' }];
+      const end = { id: 9, author_association: 'OWNER', user: { login: 'o', type: 'User' }, body: `${ENDED_MARK}\nRun ended.`, created_at: iso(at + M) };
+      const stranger = { ...end, author_association: 'CONTRIBUTOR', user: { login: 'x', type: 'User' } };
+      const before = { ...end, created_at: iso(at - M) };
+      const reader = { ...end, author_association: 'COLLABORATOR', user: { login: 'r', type: 'User' } };
+      ok(runEnded({ ledger: L, comments: [end] }) && !runEnded({ ledger: L, comments: [stranger] }) && !runEnded({ ledger: L, comments: [before] }) && !runEnded({ ledger: L, comments: [{ ...end, created_at: iso(at) }] })
+        && !runEnded({ ledger: [], comments: [end] }) && !runEnded({ ledger: L, comments: [reader] }) && runEnded({ ledger: L, comments: [reader], writers: new Set(['r']) })
+        && !runEnded({ ledger: L, comments: [{ ...end, body: `Run ended.\n${ENDED_MARK}` }] }),
+      'K100: a run has ended only when an account that may write posted "Run ended" at or after the newest start; a stranger, a reader, an older comment or a quoted mark never ends it');
+      ok(askFor([end, reader]).join() === 'r', 'K100: a collaborator\'s "Run ended" has its real permission read first');
+      const q = decide({ event: 'ended', claim: true, ledger: L, queue: [5], ended: true, now });
+      ok(q.act === 'fire' && q.clearClaim === true && q.target === 5 && q.via === 'queue', 'K100: "Run ended" with a queued wake clears the claim and starts the next run for it');
+      const r = decide({ event: 'ended', claim: true, ledger: L, queue: [], ended: true, now });
+      ok(r.act === 'release' && r.clearClaim === true && decide({ event: 'ended', claim: false, ledger: L, queue: [], ended: true, now }).act === 'none',
+        'K100: "Run ended" with nothing queued only takes the claim off (and does nothing when it is already off)');
+      ok(decide({ event: 'ended', claim: true, ledger: L, queue: [5], ended: false, now }).act === 'none'
+        && decide({ event: 'labeled', label: WAKE, issue: woke(), claim: true, ledger: L, now }).act === 'none'
+        && decide({ event: 'labeled', label: WAKE, issue: woke(), claim: true, ledger: L, ended: true, now }).clearClaim === true
+        && decide({ event: 'schedule', claim: true, ledger: L, queue: [5], ended: true, now }).act === 'fire',
+      'K100: with no "Run ended" since the newest start the claim holds; with one, any later wake or the backstop treats it as released');
     }
     st.labels = []; st.comments = [];
   }
@@ -727,6 +751,31 @@ ok(s.state === st.number && s.emptyStreak === 0 && s.cap === DAILY_CAP && s.clai
   ok(j.state === own[0]?.number && j.stateBy === 'job', 'and the job\'s own state issue is still the one it reads first');
   issues.delete(98); issues.delete(99);
 }
+{
+  // K100: `wake.mjs ended`, then the job's `ended` event, against the stand-in GitHub
+  const sti = [...issues.values()].find((i) => isState(view(i)) && i.state === 'open');
+  for (const i of issues.values()) { i.comments = []; i.labels = i.labels.filter((l) => l !== WAKE && l !== CLAIM && l !== PAUSED && l !== STOPPED); }
+  sti.labels.push(CLAIM);
+  sti.comments.push({ id: ++commentId, user: bot, body: `${FIRE_MARK}${JSON.stringify({ issue: null, via: 'label' })} -->\nStarting a run.`, created_at: new Date(Date.now() - 60e3).toISOString() });
+  add({ number: 120, labels: [WAKE] });
+  const before = fires.length;
+  const busy = await fire('ended');
+  ok(busy.code === 0 && fires.length === before && sti.labels.includes(CLAIM) && /no "Run ended"/.test(busy.out), 'K100: the event with no "Run ended" posted starts nothing and leaves the claim');
+  const e = await run(['ended', '--repo', 'o/r']);
+  ok(e.code === 0 && /^WAKE-END: OK/m.test(e.out) && sti.comments.at(-1).body.startsWith(ENDED_MARK) && sti.labels.includes(CLAIM), 'K100: `ended` posts "Run ended" on the STATE issue and touches no label');
+  const f = await fire('ended');
+  ok(f.code === 0 && fires.length === before + 1 && /#120/.test(fires.at(-1).body.text) && sti.labels.includes(CLAIM), 'K100: the job then clears the ended run\'s claim and starts the next run for the queued wake, under a new claim');
+  const again = await fire('ended');
+  ok(again.code === 0 && fires.length === before + 1 && sti.labels.includes(CLAIM), 'K100: the same "Run ended" does not release the new run\'s claim');
+  issues.get(120).labels = [];
+  await run(['ended', '--repo', 'o/r']);
+  const rel = await fire('ended');
+  ok(rel.code === 0 && fires.length === before + 1 && !sti.labels.includes(CLAIM) && /released the claim/.test(rel.out), 'K100: with nothing queued the job only takes the claim off');
+  postAs = { user: { login: 'x', type: 'User' }, author_association: 'CONTRIBUTOR' };
+  const no = await run(['ended', '--repo', 'o/r']);
+  postAs = null;
+  ok(no.code === 4 && /^WAKE-END: REFUSED/m.test(no.out), 'K100: `ended` posted by an account that may not write is refused: it releases nothing');
+}
 srv.close();
 
 // --- the installed workflow ---------------------------------------------------------------------
@@ -736,7 +785,10 @@ const job = wf.jobs.wake, p = job.permissions;
 ok(/\(vars\.WAKE_ROUTINE_URL != '' \|\| vars\.WAKE_START == 'label'\) &&/.test(job.if) && /label\.name == 'wake'/.test(job.if) && /label\.name == 'coordinator-running'/.test(job.if) && /WAKE_START: \$\{\{ vars\.WAKE_START \}\}/.test(text), 'the job is skipped with neither the routine URL nor the label start, and runs only for the wake label or the claim leaving');
 ok(job['timeout-minutes'] <= 3 && Object.entries(p).filter(([, v]) => v === 'write').map(([k]) => k).join() === 'issues' && p.contents === 'read', 'it is short and writes only issues (labels and comments), never code');
 ok(!/pull_request_target/.test(text) && /sparse-checkout: \.harness\/tools/.test(text) && /default_branch/.test(text) && /secrets\.WAKE_ROUTINE_TOKEN/.test(text), 'it never runs PR code: only the default branch\'s tools, and the token comes from a secret');
-ok(String(wf.on.schedule?.[0]?.cron || wf.on.schedule).includes('* * *') && wf.concurrency?.group === 'harness-wake', 'one daily backstop, one decision at a time');
+ok(/created/.test(String(wf.on.issue_comment?.types)) && /issue_comment:\n    types: \[created\]/.test(text) && /github\.event_name == 'issue_comment' && startsWith\(github\.event\.comment\.body, '<!-- wake-run-ended -->'\)/.test(job.if)
+  && /github\.event_name == 'issue_comment' && 'ended'/.test(text) && /ISSUE: \$\{\{ github\.event_name != 'issue_comment' &&/.test(text) && '<!-- wake-run-ended -->' === ENDED_MARK,
+  'K100: a new comment runs the job only when it starts with the "Run ended" mark, as the `ended` event, with no issue');
+ok(String(wf.on.schedule?.[0]?.cron || wf.on.schedule).includes('* * *') && job.concurrency?.group === 'harness-wake' && !wf.concurrency, 'one daily backstop, one decision at a time, the group on the job so a skipped comment displaces no pending decision (K100)');
 
 // its GitHub client, pinned before the clean-up that shares it (0.56.1)
 ok(ghHeads.filter((h) => h['user-agent'] === 'harness-wake').length > 50 && ghHeads.every((h) => h.authorization === 'Bearer t' && ['harness-wake', 'harness-stale'].includes(h['user-agent']) && h.accept === 'application/vnd.github+json'),
