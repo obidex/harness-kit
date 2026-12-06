@@ -17,7 +17,7 @@ replay result. A project's files change only in the tool and the kit-managed `ha
 - **`wake.md`**: the run's contract, step 4, names `ended` for a run whose label removal is refused.
 - Checks: `test-wake` (K100 cases; they fail on the old tool and workflow).
 
-TRIAL_LINE
+Trial: 3 of 3 projects green at 0a13de5a7a46
 
 ## 0.86.1 · 2026-12-05 · `wake.mjs status` reads a state issue kept by hand (K099)
 
