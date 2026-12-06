@@ -3,6 +3,33 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.87.1 · 2026-12-06 · K100 withdrawn until the owner rules on it (K101)
+
+The second reviewer found that K100 had the job do a step a session's safety check had refused (C14). Every file
+K100 changed is back to its 0.86.1 text; a claim a run could not remove ages out after 6 hours as before. No
+always-loaded text changed, so there is no replay result.
+
+- Checks: `test-wake` and `check-kit` as in 0.86.1.
+
+TRIAL_LINE
+
+## 0.87.0 · 2026-12-06 · a run that cannot remove its claim ends with "Run ended"; the job releases it (K100)
+
+From a product project whose runs' claim removal was refused, so every queued wake waited 6 hours for the claim to
+age out. No always-loaded text changed (`core.md`, `owner-defaults.md` and the adapters unchanged), so there is no
+replay result. A project's files change only in the tool and the kit-managed `harness-wake.yml`.
+
+- **`wake.mjs ended`**: posts "Run ended" on the STATE issue; prints `WAKE-END: OK` or `REFUSED`. It touches no label.
+- **`harness-wake.yml`**: also runs on a new comment, only one that starts with the "Run ended" mark (others are
+  skipped at the job's `if`); its event is `ended`. The job clears the ended run's claim and starts the next queued
+  wake, or only takes the claim off when nothing waits. Any later wake or the backstop also treats an ended run's
+  claim as released. `status` shows `runEnded`.
+  Its concurrency group moves onto the job, so a skipped comment never displaces a pending decision.
+- **`wake.md`**: the run's contract, step 4, names `ended` for a run whose label removal is refused.
+- Checks: `test-wake` (K100 cases; they fail on the old tool and workflow).
+
+Trial: 3 of 3 projects green at 0eeb34b85b2a
+
 ## 0.86.1 · 2026-12-05 · `wake.mjs status` reads a state issue kept by hand (K099)
 
 From the papercut digest (harness-kit#112), folded into Platform's card roadmap#261. No always-loaded text changed
