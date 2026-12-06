@@ -125,7 +125,8 @@ for (const f of wfFiles) {
   const called = /^on:\n\s+workflow_call:/m.test(text) && !/^\s+(schedule|workflow_dispatch|push|pull_request):/m.test(text);
   if (!jobs.length) fail(`${f} has no jobs (unparsable?)`);
   for (const [k, j] of jobs) if (!j['timeout-minutes'] && !j.uses) fail(`${f}#${k} has no timeout-minutes`);
-  if (!wf.concurrency && !called) fail(`${f} has no concurrency group`);
+  // K100: a group on every job counts too (a job skipped at `if` then never enters it)
+  if (!wf.concurrency && !called && !(jobs.length && jobs.every(([, j]) => j.concurrency?.group))) fail(`${f} has no concurrency group`);
   if (!wf.permissions) fail(`${f} does not declare permissions`);
   if (!f.startsWith('.harness/templates/hands/')) for (const p of plainValueProblems(text)) fail(`${f}: ${p}`); // GitHub's strict YAML (control workflows: controlProblems)
   // a mutable tag hands the job's token (and a self-hosted runner) to whoever moves it: pin full SHAs
