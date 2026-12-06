@@ -15,7 +15,7 @@ files change only in the tool and the kit-managed `harness-wake.yml`.
   or only takes the claim off. Worst case after "Run ended": the job's queue time plus seconds.
 - Checks: `test-wake` (K100 cases), `check-kit` (a group on every job counts).
 
-TRIAL_LINE
+Trial: 3 of 3 projects green at 173e16962432
 
 ## 0.87.1 · 2026-12-06 · K100 withdrawn until the owner rules on it (K101)
 
