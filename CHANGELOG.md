@@ -3,6 +3,20 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.88.0 · 2026-12-06 · K100 back on the owner's word: a run ends with "Run ended" and the job releases its claim (K102)
+
+The owner ruled on the refused action K101 withdrew (his tap, 6 Dec 2026). The files K100 changed carry its 0.87.0
+text again, with both review points fixed. No always-loaded text changed, so there is no replay result. A project's
+files change only in the tool and the kit-managed `harness-wake.yml`.
+
+- **`wake.mjs ended`**: a run's last step where removing its claim is refused; posts "Run ended" on the STATE issue.
+- **`harness-wake.yml`**: runs on a new comment that starts with the "Run ended" mark (others are skipped at the
+  job's `if`; the concurrency group sits on the job), clears the ended run's claim and starts the next queued wake,
+  or only takes the claim off. Worst case after "Run ended": the job's queue time plus seconds.
+- Checks: `test-wake` (K100 cases), `check-kit` (a group on every job counts).
+
+Trial: 3 of 3 projects green at 173e16962432
+
 ## 0.87.1 · 2026-12-06 · K100 withdrawn until the owner rules on it (K101)
 
 The second reviewer found that K100 had the job do a step a session's safety check had refused (C14). Every file
