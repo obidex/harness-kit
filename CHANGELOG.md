@@ -11,7 +11,7 @@ always-loaded text changed, so there is no replay result.
 
 - Checks: `test-wake` and `check-kit` as in 0.86.1.
 
-TRIAL_LINE
+Trial: 3 of 3 projects green at 5c2412ab1623
 
 ## 0.87.0 · 2026-12-06 · a run that cannot remove its claim ends with "Run ended"; the job releases it (K100)
 
