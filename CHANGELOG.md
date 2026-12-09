@@ -14,7 +14,7 @@ changed, so there is no replay result. A project's files change only in the tool
   `QUEUED`; the receiver's `harness-wake` job then claims and starts. Without the key, nothing changes.
 - Checks: `test-wake` (K103 cases).
 
-TRIAL_LINE
+Trial: 3 of 3 projects green at aabe217135a3
 
 ## 0.88.0 · 2026-12-06 · K100 back on the owner's word: a run ends with "Run ended" and the job releases its claim (K102)
 
