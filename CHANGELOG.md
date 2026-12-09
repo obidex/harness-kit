@@ -3,6 +3,19 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.89.0 · 2026-12-09 · a hand-off to a project that starts by label wakes its item, never calls its task (K103)
+
+A project whose run task a session may not fire (saved by the owner by hand) got every hand-off refused. Its runs
+start by label (K057), so the hand-off now leaves the start to that project's own job. No always-loaded text
+changed, so there is no replay result. A project's files change only in the tool and `.harness/wake.md`.
+
+- **`wake.mjs handoff`**: when the receiver's `.github/wake.json` says `"start": "label"`, a decision to start sets
+  no claim, writes no receipt and names no task: it sets `wake` on the item again (removed, then added) and answers
+  `QUEUED`; the receiver's `harness-wake` job then claims and starts. Without the key, nothing changes.
+- Checks: `test-wake` (K103 cases).
+
+Trial: 3 of 3 projects green at aabe217135a3
+
 ## 0.88.0 · 2026-12-06 · K100 back on the owner's word: a run ends with "Run ended" and the job releases its claim (K102)
 
 The owner ruled on the refused action K101 withdrew (his tap, 6 Dec 2026). The files K100 changed carry its 0.87.0

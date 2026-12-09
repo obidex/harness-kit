@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { askFor, mayWrite, writer as writes, writersOf, capOf, keepsStart, jobBacksOff, BACKOFF_MARK, HANDOFF_RULE, HANDOFF_SETTLE_MS, HANDOFF_READ_MS, handoffPlan, runTaskOf, HANDOFF_MARK, HANDOFF_FAIL_MARK, RUN_TASK_FILE, decide, ledger, capFrom, fireUrlOk, isState, payload, signature, failStreak, chainLength, MOVABLE, WAKE, CLAIM, STOPPED, PAUSED, BACKSTOP_OFF, CHAIN_STOP, STATE, STATE_MARK, FIRE_MARK, FAIL_MARK, STUCK_MARK, EMPTY_MARK, START_MARK, USED_MARK, ENDED_MARK, runEnded, CLAIM_TTL_H, startByLabel, startOk, startUnanswered, usedSince, START_WINDOW_MIN, DAILY_CAP, ISSUE_CAP, ISSUE_TOTAL, EMPTY_STOP, STUCK_STOP } from '../.harness/tools/wake.mjs';
+import { askFor, mayWrite, writer as writes, writersOf, capOf, keepsStart, jobBacksOff, BACKOFF_MARK, HANDOFF_RULE, HANDOFF_SETTLE_MS, HANDOFF_READ_MS, handoffPlan, runTaskOf, labelStartOf, HANDOFF_MARK, HANDOFF_FAIL_MARK, RUN_TASK_FILE, decide, ledger, capFrom, fireUrlOk, isState, payload, signature, failStreak, chainLength, MOVABLE, WAKE, CLAIM, STOPPED, PAUSED, BACKSTOP_OFF, CHAIN_STOP, STATE, STATE_MARK, FIRE_MARK, FAIL_MARK, STUCK_MARK, EMPTY_MARK, START_MARK, USED_MARK, ENDED_MARK, runEnded, CLAIM_TTL_H, startByLabel, startOk, startUnanswered, usedSince, START_WINDOW_MIN, DAILY_CAP, ISSUE_CAP, ISSUE_TOTAL, EMPTY_STOP, STUCK_STOP } from '../.harness/tools/wake.mjs';
 import { parseYaml } from '../.harness/tools/lib.mjs';
 
 let n = 0;
@@ -629,6 +629,31 @@ ok(s.state === st.number && s.emptyStreak === 0 && s.cap === DAILY_CAP && s.clai
     ok(jobDead.code === 0 && noNew && /a run is on/.test(jobDead.out) && /would START/.test(thenHand.out),
       'K095: the wake job itself starts no new label start over an unanswered one (no dead starts spending the caps), while a hand-off then starts at once');
     st.labels = []; issues.get(21).labels = []; issues.get(22).labels = [STOPPED]; clean();
+  }
+  {
+    // K103: a receiver that starts by label: a hand-off calls no task, sets no claim and writes no receipt; it wakes the item again and the job starts
+    const strip = () => { for (const i of issues.values()) i.comments = i.comments.filter((c) => ![HANDOFF_MARK, HANDOFF_FAIL_MARK, FIRE_MARK, USED_MARK, START_MARK].some((m) => c.body.startsWith(m))); };
+    strip(); st.labels = []; issues.get(21).labels = [WAKE];
+    const fileBefore = taskFile;
+    taskFile = '{"runTask":"trig_01RECV","start":"label"}';
+    ok(labelStartOf(taskFile) && !labelStartOf('{"runTask":"trig_01RECV"}') && !labelStartOf('{"start":"LABEL"}') && !labelStartOf('nope'), 'K103: only "start": "label" in the receiver\'s own file marks a label start');
+    const fireD2 = { act: 'fire', why: 'w', target: 21 }, open21 = { number: 21, open: true, isState: false, labels: [] };
+    ok(handoffPlan(fireD2, { task: 'trig_1', issue: open21, byLabel: true }).rewake === true && handoffPlan(fireD2, { task: 'trig_1', issue: open21, byLabel: true }).claim === false && handoffPlan(fireD2, { task: 'trig_1', byLabel: true }).say === 'NOTHING'
+      && handoffPlan({ act: 'none', why: 'a run is on' }, { task: 'trig_1', issue: open21, byLabel: true }).rewake === undefined, 'K103: a label-start receiver is woken again, never claimed; with no issue named nothing; a run that is on still only queues');
+    const evDry = labelEvents.length;
+    const dryL = await handoff(['--issue', '21', '--task', 'trig_01SENDER', '--dry']);
+    ok(/HANDOFF: DRY would wake #21 again/.test(dryL.out) && !/START/.test(dryL.out) && issues.get(21).labels.includes(WAKE) && labelEvents.length === evDry, 'K103: --dry says it would wake, names no task, writes nothing');
+    const evBefore = labelEvents.filter((e) => e === `21:${WAKE}`).length;
+    const hl = await handoff(['--issue', '21', '--from', 'o/sender', '--task', 'trig_01SENDER']);
+    ok(hl.code === 0 && /HANDOFF: QUEUED .*starts by label/.test(hl.out.trim().split('\n').at(-1)) && !/START/.test(hl.out) && !st.labels.includes(CLAIM) && marks(HANDOFF_MARK) === 0
+      && issues.get(21).labels.includes(WAKE) && labelEvents.filter((e) => e === `21:${WAKE}`).length === evBefore + 1,
+      'K103: the hand-off removes and sets `wake` again (one labeled event for the job), with no claim, no receipt and no task to call, even when the sender names one');
+    const LBL = { WAKE_START: 'label', WAKE_ROUTINE_URL: '', WAKE_ROUTINE_TOKEN: '', WAKE_DAILY_CAP: '' };
+    const job = await fire('labeled', 21, WAKE, LBL);
+    const took = await run(['started', '--repo', 'o/r'], { GITHUB_ACTIONS: '', WAKE_REREAD_MS: '1' });
+    ok(job.code === 0 && st.labels.includes(CLAIM) && st.comments.some((c) => c.body.startsWith(FIRE_MARK)) && took.code === 0 && /^WAKE-START: OK/m.test(took.out),
+      'K103: the job that event wakes claims, writes its receipt, and the run its claim label starts is accepted');
+    taskFile = fileBefore; strip(); st.labels = []; issues.get(21).labels = [];
   }
   {
     // the wake job writes its own receipt in the same moment: the hand-off yields and starts nothing
