@@ -19,7 +19,7 @@ gains one copied workflow.
 - **`hands.mjs control-check`**: also checks the list, so `hands-check` fails a bad one.
 - Checks: `test-start` (new).
 
-Trial: TRIAL
+Trial: 3 of 3 projects green at 999674938966
 
 ## 0.89.1 · 2026-12-10 · hands-keep reads an auto-merge PR's check results with a token of its own (K098 fix)
 
