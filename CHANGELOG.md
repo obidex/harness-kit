@@ -15,7 +15,7 @@ change only in `.harness/ci.md`, a lookup file.
   built from the files by a script and checked before filing, with one forward comment on the old record and a new
   pull request naming it; no agent edits that record's body, and no job, bot or tool edits it for one.
 
-TRIAL_LINE
+Trial: 3 of 3 projects green at 3a7cbc0248b8
 
 ## 0.89.1 · 2026-12-10 · hands-keep reads an auto-merge PR's check results with a token of its own (K098 fix)
 
