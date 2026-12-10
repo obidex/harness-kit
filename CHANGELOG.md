@@ -3,6 +3,20 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.91.3 · 2026-12-10 · two stall rules say their part once (#167)
+
+The owner chose to trim repeated always-loaded text now. Of the six overlaps asked about, two were true repeats and
+are cut; the rest stay, because each part carries meaning the other does not (named on #167). No rule means less:
+an independent reviewer was asked exactly that, and blocked a third cut (O07's "on Fable (O06)" is the only loaded
+line that makes independent review run on Fable), which was kept. `core.md` is 13 bytes smaller; the caps only hold.
+
+- **C15**: titled "Stale work"; "never stall silently" is C04's alone. The listing rule itself is unchanged.
+- **C25**: opens "Each wait on CI, a review or another thread sets one self-reminder (or watcher) at the expected
+  finish (C04)"; the turn-end ban is C04's, which already names C25's wake.
+- Checks: `test-harness` pins the new C25 opening; replay result for this version.
+
+Trial: 4 of 4 projects green at 05d49d4254f3
+
 ## 0.91.2 · 2026-12-10 · start decisions read the STATE issue; two audit gaps closed (#98, #102)
 
 A start decision after a receipt read the repository-wide comment listing, which can lag a comment written seconds
