@@ -19,7 +19,8 @@ gains one copied workflow.
 - **`hands.mjs control-check`**: also checks the list, so `hands-check` fails a bad one.
 - Checks: `test-start` (new).
 
-Trial: 3 of 3 projects green at 6660dd6a807d
+Trial: 3 of 3 projects green at a425c6d9c683
+
 ## 0.89.2 · 2026-12-10 · a green hands-keep run closes the alert a failed one opened
 
 hands-keep failed twice and then ran green, yet its alert stayed open: a quiet green run starts no report job, and
