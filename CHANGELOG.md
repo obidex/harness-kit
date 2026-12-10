@@ -14,7 +14,7 @@ repository's copied `hands-keep.yml` changes; no project's files change.
   result resolves the alert through `hands-report`. An unreadable list is no alert and never fails the run.
 - Checks: `test-hands` (alert step cases).
 
-TRIAL_LINE
+Trial: 3 of 3 projects green at a26b9315c1c6
 
 ## 0.89.1 · 2026-12-10 · hands-keep reads an auto-merge PR's check results with a token of its own (K098 fix)
 
