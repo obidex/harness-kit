@@ -19,7 +19,7 @@ gains one copied workflow.
 - **`hands.mjs control-check`**: also checks the list, so `hands-check` fails a bad one.
 - Checks: `test-start` (new).
 
-Trial: 3 of 3 projects green at a425c6d9c683
+Trial: 3 of 3 projects green at 2b8043aba537
 
 ## 0.90.0 · 2026-12-10 · a record a check reads is superseded by a new one, never rewritten (K104)
 
