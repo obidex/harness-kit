@@ -170,6 +170,44 @@ rmSync(d, { recursive: true, force: true });
   rmSync(a, { recursive: true, force: true }); rmSync(out, { force: true });
 }
 
+// #105: a known commit is skipped by its record only: U+001E and a listed SHA planted in a commit's diff or message never
+// open a record of their own, so the lines after them are still judged (each case passed before the fix)
+{
+  const prof = JSON.parse(readFileSync(join(kit, 'examples/profile.example.json'), 'utf8'));
+  const main = prof.branches?.default || 'main';
+  const a = mkdtempSync(join(tmpdir(), 'decisions-plant-'));
+  const out = join(a, '..', `${a.split('/').pop()}.json`);
+  const put = (p, text) => { mkdirSync(join(a, p, '..'), { recursive: true }); writeFileSync(join(a, p), text); };
+  const g = (...x) => spawnSync('git', ['-C', a, ...x], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+  const commit = (m) => { g('add', '-A'); g('commit', '-qm', m); return g('rev-parse', 'HEAD').stdout.trim(); };
+  const closed = '# d\n\n## K001 · first\n\ntext\n';
+  put('CLAUDE.md', '# x\n'); put(prof.canon.decisions, closed);
+  put('.harness/profile.json', JSON.stringify({ ...prof, canon: { ...prof.canon, caps: {}, generated: [] } }));
+  g('init', '-q', '-b', main);
+  const known = commit('fixture');
+  const result = (id) => {
+    spawnSync(process.execPath, [join(kit, '.harness/tools/audit.mjs'), a, '--json', out], { encoding: 'utf8' });
+    return JSON.parse(readFileSync(out, 'utf8')).results.find((y) => y.id === id);
+  };
+  writeFileSync(join(a, '.harness/audit-baseline.json'), JSON.stringify({ results: [{ id: 'C17', commits: [known.slice(0, 7)], why: 'a known move' }, { id: 'A10', commits: [known.slice(0, 7)], why: 'a known trailer' }, { id: 'O09', commits: [known.slice(0, 7)], why: 'a known trailer' }] }));
+  commit('baseline');
+  // one commit adds U+001E and the known SHA near the top of the closed log, and removes a line further down
+  put(prof.canon.decisions, `# d\n\x1e${known}\n\n## K001 · first\n\ntext, rewritten\n`);
+  const plant = commit('a planted record mark');
+  ok(g('show', '--format=', plant).stdout.includes(`+\x1e${known}`), 'the fixture plants U+001E and the known SHA in the diff, ahead of the removed line');
+  let r = result('C17');
+  ok(r.result === 'FAIL' && r.evidence.includes(`lost lines in 1 recent commit(s) (${plant.slice(0, 7)})`), `a planted U+001E and known SHA in the diff do not skip the lines the commit removes below them (fails without #105: ${r.evidence})`);
+  // a commit message that plants the same mark ahead of a Claude trailer
+  g('commit', '-q', '--allow-empty', '-m', `a planted mark\n\n\x1e${known}\nCo-authored-by: Claude <noreply@anthropic.com>`);
+  const msg = g('rev-parse', 'HEAD').stdout.trim();
+  ok(g('log', '-1', '--format=%b', msg).stdout.includes(`\x1e${known}`), 'the fixture plants U+001E and the known SHA in the message body, ahead of the trailer');
+  r = result('A10');
+  ok(r.result === 'FAIL' && r.evidence.includes(msg.slice(0, 10)), `a planted U+001E and known SHA in a message do not skip the trailer after them (fails without #105: ${r.evidence})`);
+  r = result('O09');
+  ok(/1 of the last 200 commits carry Claude attribution/.test(r.evidence), `O09 counts that commit too (fails without #105: ${r.evidence})`);
+  rmSync(a, { recursive: true, force: true }); rmSync(out, { force: true });
+}
+
 // K079: a word-for-word move out of the closed log is proved by the audit itself; a past edit of a written decision is
 // answered by a newer decision that names it and its commit; `new --supersedes` writes that decision
 {
