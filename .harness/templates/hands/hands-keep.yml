@@ -77,10 +77,23 @@ jobs:
           permission-pull-requests: write
           permission-workflows: write
           permission-issues: write   # the merge request and its wake (K075)
+      # an auto-merge PR's check results (K098) need Checks and Commit statuses read: a token of its own, so an
+      # App installation without them fails only the auto-merge part, never the kit update PRs
+      - id: checks
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.HARNESS_APP_ID }}
+          private-key: ${{ secrets.HARNESS_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-metadata: read
+          permission-checks: read
+          permission-statuses: read
       - id: keep
         name: Bring every behind kit update PR (and an opted-in repository's oldest behind auto-merge PR) up to date; ask for the merge of a ready kit PR
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
+          GH_CHECKS_TOKEN: ${{ steps.checks.outputs.token }}
           SLUG: ${{ steps.token.outputs.app-slug }}
           HANDS_KEEP_HOURS: ${{ vars.HANDS_KEEP_HOURS }}
           ACTIONS_TOKEN: ${{ github.token }}
