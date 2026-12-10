@@ -15,7 +15,7 @@ change only in `.harness/ci.md`, a lookup file.
   built from the files by a script and checked before filing, with one forward comment on the old record and a new
   pull request naming it; no agent edits that record's body, and no job, bot or tool edits it for one.
 
-Trial: 3 of 3 projects green at 0075933a784c
+Trial: 3 of 3 projects green at 3cd73b221103
 ## 0.89.2 · 2026-12-10 · a green hands-keep run closes the alert a failed one opened
 
 hands-keep failed twice and then ran green, yet its alert stayed open: a quiet green run starts no report job, and
