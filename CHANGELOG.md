@@ -3,6 +3,21 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.89.1 · 2026-12-10 · hands-keep reads an auto-merge PR's check results with a token of its own (K098 fix)
+
+The first keep run for an opted-in project failed: its App token asked for no access to check results, so GitHub
+answered 403 on the head's check runs. No always-loaded text changed, so there is no replay result. Only the
+control repository's copied `hands-keep.yml` changes; no project's files change.
+
+- **`hands-keep.yml`**: a second App token, `Checks: read` and `Commit statuses: read` only, in a step that may fail
+  alone (`continue-on-error`), passed as `GH_CHECKS_TOKEN`; the main token is unchanged, so kit update PRs are kept
+  even where the App installation lacks those permissions.
+- **`hands.mjs keep`**: reads check runs and commit statuses with `GH_CHECKS_TOKEN`; a 403 fails the run with a line
+  naming the two App permissions.
+- Checks: `test-hands` (checks token cases).
+
+Trial: 3 of 3 projects green at 5a8f78ec0de9
+
 ## 0.89.0 · 2026-12-09 · a hand-off to a project that starts by label wakes its item, never calls its task (K103)
 
 A project whose run task a session may not fire (saved by the owner by hand) got every hand-off refused. Its runs

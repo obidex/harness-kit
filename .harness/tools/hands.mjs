@@ -409,8 +409,8 @@ async function keepAutoRepo(repo, open, opts, log) {
     if (!required.has(base)) required.set(base, await requiredOf(repo, base));
     const [cmp, runs, st] = await Promise.all([
       must('GET', `/repos/${repo}/compare/${encodeURIComponent(base)}...${pr.head.sha}`),
-      must('GET', `/repos/${repo}/commits/${pr.head.sha}/check-runs?per_page=100`),
-      must('GET', `/repos/${repo}/commits/${pr.head.sha}/status?per_page=100`),
+      checksRead('GET', `/repos/${repo}/commits/${pr.head.sha}/check-runs?per_page=100`),
+      checksRead('GET', `/repos/${repo}/commits/${pr.head.sha}/status?per_page=100`),
     ]);
     const item = { pr, behind: Number(cmp?.behind_by ?? 0), checks: checksState(runs?.check_runs, st?.statuses, required.get(base)) };
     list.push(item);
@@ -439,6 +439,15 @@ export async function api(method, path, body) {
 const client = ghClient('harness-hands');
 /** One call that must succeed: its data, or it throws. */
 const must = async (method, path, body) => { writable(method, path); return client(method, path, body); };
+// A head's check runs and commit statuses need the App's Checks and Commit statuses read, which the keep
+// workflow asks for in a token of its own (GH_CHECKS_TOKEN), so an App without them never stops the rest.
+const checksClient = ghClient('harness-hands', {
+  token: () => process.env.GH_CHECKS_TOKEN || process.env.GH_TOKEN,
+  hint: (status) => status === 403 ? (process.env.GH_CHECKS_TOKEN
+    ? ' (the hands App cannot read this repository\'s check results: its installation needs "Checks: read" and "Commit statuses: read")'
+    : ' (no GH_CHECKS_TOKEN: the keep workflow could not mint a token that reads check results; the hands App needs "Checks: read" and "Commit statuses: read")') : '',
+});
+const checksRead = async (method, path) => checksClient(method, path);
 
 async function liveState(repo, { interaction = true } = {}) {
   const repository = await must('GET', `/repos/${repo}`);

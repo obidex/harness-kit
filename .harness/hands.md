@@ -114,7 +114,9 @@ through the App (`update-branch`, pinned to the head it saw), and the App's push
 alone, and never holding the queue: a draft, a fork's PR, a Dependabot PR (its own bot rebases it, and an
 update spoils that), a kit update PR (kept as above), a conflicted one and one whose required checks failed
 (the base branch's required contexts; every check when none is required). The strict up-to-date rule stays.
-`HANDS_PAUSED` leaves a repository's PRs alone too.
+`HANDS_PAUSED` leaves a repository's PRs alone too. A head's check results are read with a token of their own
+(`Checks: read` and `Commit statuses: read` on the App; the step may fail alone), so an App installation without
+them fails only this part, with a line naming both permissions, and kit update PRs are kept as before.
 
 While any repository opts in, `hands-keep` stays on and runs hourly (only `hands-update` turns it on, so the
 session that lands a repository's opt-in turns it on once: `PUT .../actions/workflows/hands-keep.yml/enable` on the

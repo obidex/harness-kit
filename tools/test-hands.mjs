@@ -566,6 +566,8 @@ const run = (srv, args, env = {}) => new Promise((done) => {
         if (rest === '/rules/branches/main') return send(200, [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'ci-ok' }] } }]);
         const cmp = rest.match(/^\/compare\/main\.\.\.(\w+)$/);
         if (cmp) return send(200, { behind_by: W.behind[cmp[1]] ?? 0 });
+        // the App's main token cannot read check results; only the checks token can (live 10 Dec 2026: 403)
+        if (/^\/commits\/\w+\/(check-runs|status)$/.test(rest) && req.headers.authorization !== 'Bearer chk') return send(403, { message: 'Resource not accessible by integration' });
         const cr = rest.match(/^\/commits\/(\w+)\/check-runs$/);
         if (cr) return send(200, { check_runs: W.runs[cr[1]] || [{ id: 1, name: 'ci-ok', status: 'completed', conclusion: 'success' }] });
         if (/^\/commits\/\w+\/status$/.test(rest)) return send(200, { statuses: [] });
@@ -576,7 +578,7 @@ const run = (srv, args, env = {}) => new Promise((done) => {
     });
     s.listen(0, '127.0.0.1', () => done(s));
   });
-  const k = await run(srv, ['keep'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10' });
+  const k = await run(srv, ['keep'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', GH_CHECKS_TOKEN: 'chk' });
   const out = JSON.parse(k.stdout || '{}');
   ok(k.code === 0 && updates.length === 1 && updates[0].repo === 'o/auto' && updates[0].n === '31' && updates[0].body.expected_head_sha === 's31' && out.kept === 1 && out.opted === 1 && out.updated === 0,
     `keep updates only the oldest behind green auto-merge PR of the opted-in repository, pinned to its head; none in a repository that did not opt in (${JSON.stringify(updates)} ${k.stdout.trim()})`);
@@ -585,12 +587,17 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   // #31 now up to date with its checks running: the queue waits for it
   W.behind.s31 = 0; W.pulls['o/auto'][1].mergeable_state = 'blocked'; W.runs.s31 = [{ id: 2, name: 'ci-ok', status: 'in_progress', conclusion: null }];
   updates.length = 0;
-  const k2 = await run(srv, ['keep'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10' });
+  const k2 = await run(srv, ['keep'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', GH_CHECKS_TOKEN: 'chk' });
   ok(k2.code === 0 && updates.length === 0 && /o\/auto: auto-merge #31 .* is up to date and its checks run or it merges; the others wait/.test(k2.stderr), 'while the updated PR runs its checks, no other is updated');
   // HANDS_PAUSED leaves the repository's auto-merge PRs alone
   W.behind.s31 = 4; W.pulls['o/auto'][1].mergeable_state = 'behind'; delete W.runs.s31;
-  const k3 = await run(srv, ['keep'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', HANDS_PAUSED: 'o/auto' });
+  const k3 = await run(srv, ['keep'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', HANDS_PAUSED: 'o/auto', GH_CHECKS_TOKEN: 'chk' });
   ok(k3.code === 0 && updates.length === 0 && JSON.parse(k3.stdout).opted === 0, 'a paused repository\'s auto-merge PRs are left alone');
+  // no checks token (the App lacks Checks or Commit statuses read): the run fails and names the permissions
+  const k5 = await run(srv, ['keep', '--only', 'o/auto'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', GH_CHECKS_TOKEN: '' });
+  ok(k5.code === 1 && updates.length === 0 && /(check-runs|status) answered 403.*no GH_CHECKS_TOKEN.*"Checks: read" and "Commit statuses: read"/.test(k5.stderr), `without a token that reads check results the run fails, names the missing App permissions and updates nothing (${k5.stderr.trim().slice(-300)})`);
+  const k6 = await run(srv, ['keep', '--only', 'o/auto'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', GH_CHECKS_TOKEN: 'other' });
+  ok(k6.code === 1 && updates.length === 0 && /answered 403.*installation needs "Checks: read"/.test(k6.stderr), 'a checks token the App could not give read access fails the run with the installation hint');
   const k4 = await run(srv, ['keep', '--only', 'o/nowhere'], { SLUG: 'hands' });
   ok(k4.code === 1 && /not a repository the App keeps/.test(k4.stderr) && updates.length === 0, 'a dispatch for a repository the App does not keep fails, never passes as kept');
   srv.close();
@@ -603,6 +610,10 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   ok(hk.jobs.keep.permissions.actions === 'write' && /needs\.keep\.outputs\.wrote == '1'/.test(hk.jobs.report.if) && /needs\.keep\.outputs\.idle == '1'/.test(hk.jobs.report.if) && /needs\.keep\.result == 'failure'/.test(hk.jobs.report.if),
     'a quiet run starts no report job; a write, a failure or turning off does');
   ok(hk.jobs.keep.steps.find((x) => x.id === 'token').with['permission-issues'] === 'write', 'hands-keep\'s App token may write issues: the merge request and its wake label (K075)');
+  const chk = hk.jobs.keep.steps.find((x) => x.id === 'checks');
+  ok(chk && String(chk['continue-on-error']) === 'true' && chk.with['permission-checks'] === 'read' && chk.with['permission-statuses'] === 'read' && !Object.keys(chk.with).some((x) => x.startsWith('permission-') && chk.with[x] !== 'read')
+    && hk.jobs.keep.steps.find((x) => x.id === 'keep').env.GH_CHECKS_TOKEN === '${{ steps.checks.outputs.token }}' && !hk.jobs.keep.steps.find((x) => x.id === 'token').with['permission-checks'],
+    'hands-keep reads check results with a read-only token of its own that may fail alone; the main token asks for no checks access (K098)');
   const step = hk.jobs.keep.steps.find((x) => x.id === 'keep');
   const dir = mkdtempSync(join(tmpdir(), 'hands-keep-'));
   mkdirSync(join(dir, 'kit/.harness/tools'), { recursive: true }); mkdirSync(join(dir, 'bin'));
