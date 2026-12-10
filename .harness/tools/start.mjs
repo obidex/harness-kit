@@ -31,10 +31,14 @@ import { ghClient } from './lib.mjs';
 export const LIST = 'hands-start.json';
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const INPUT = /^[A-Za-z_][A-Za-z0-9_-]{0,39}$/;
-const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const REPO = /^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/;
 const WORKFLOW = /^[A-Za-z0-9_.-]{1,80}\.ya?ml$/;
 const REF = /^(?!.*\.\.)(?!\/)(?!.*\/$)[A-Za-z0-9._/-]{1,100}$/;
 export const MAX_INPUTS = 10, MAX_VALUE = 200, MAX_ARG = 2000;
+
+/** A list pattern as matched: its own ^…$ plus the tool's own anchors around the whole, so a top-level alternation
+ *  (`^a|b$`) still matches only a whole value, never a value that merely starts or ends with one branch. */
+export const whole = (p) => new RegExp(`^(?:${p})$`);
 
 /** The problems of a parsed list (an empty array when it is valid). */
 export function listProblems(list) {
@@ -55,7 +59,7 @@ export function listProblems(list) {
     for (const [k, p] of Object.entries(inputs)) {
       if (!INPUT.test(k)) out.push(`${at}: input ${JSON.stringify(k.slice(0, 40))} is not an input name`);
       if (typeof p !== 'string' || !p.startsWith('^') || !p.endsWith('$') || p.endsWith('\\$')) { out.push(`${at}: input ${k}: the pattern must be a string anchored ^…$`); continue; }
-      try { new RegExp(p); } catch { out.push(`${at}: input ${k}: the pattern does not compile`); }
+      try { whole(p); } catch { out.push(`${at}: input ${k}: the pattern does not compile`); }
     }
   }
   return out;
@@ -86,7 +90,7 @@ export function plan(list, { name, inputs = {}, owner }) {
     if (!Object.hasOwn(allowed, k)) return { refused: `${name} takes no input ${INPUT.test(k) ? k : JSON.stringify(k.slice(0, 40))}` };
     if (!['string', 'number', 'boolean'].includes(typeof v)) return { refused: `${name}: input ${k} must be a plain value` };
     const s = String(v);
-    if (s.length > MAX_VALUE || !new RegExp(allowed[k]).test(s)) return { refused: `${name}: input ${k} does not match ${allowed[k]}` };
+    if (s.length > MAX_VALUE || !whole(allowed[k]).test(s)) return { refused: `${name}: input ${k} does not match ${allowed[k]}` };
     sent[k] = s;
   }
   return { call: { repo: e.repo, workflow: e.workflow, body: { ref: e.ref, inputs: sent } } };

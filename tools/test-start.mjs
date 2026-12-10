@@ -33,6 +33,7 @@ bad({ inputs: { release: '^([0-9]$' } }, /does not compile/, 'a pattern that doe
 bad({ inputs: { 'a b': '^x$' } }, /not an input name/, 'an input name with a space is refused');
 bad({ inputs: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`i${i}`, '^x$'])) }, /more than 10 inputs/, 'more than ten inputs are refused');
 bad({ secret: 'x' }, /unknown key/, 'an unknown key in an entry is refused');
+bad({ repo: 'o/..' }, /repo must be owner\/name/, 'a repo of . or .. is refused');
 ok(listProblems({ 'Bad Name': L['site-back'] }).some((x) => /entry's name/.test(x)), 'an entry name with capitals or spaces is refused');
 
 // --- what a caller may ask --------------------------------------------------------------------------
@@ -45,6 +46,10 @@ ok(/not on hands-start.json/.test(P({ name: 'other' }).refused), 'an entry that 
 ok(/not a name/.test(P({ name: '../x' }).refused) && /not a name/.test(P({ name: undefined }).refused), 'an entry name that is not a name is refused');
 ok(/takes no input ref/.test(P({ name: 'site-back', inputs: { ref: 'main' } }).refused), 'an input the entry does not name is refused (no ref, repository or workflow from the caller)');
 ok(/does not match/.test(P({ name: 'site-back', inputs: { release: '12; rm' } }).refused) && /does not match/.test(P({ name: 'site-back', inputs: { release: '0' } }).refused) && /does not match/.test(P({ name: 'site-back', inputs: { wide: 'yes' } }).refused), 'a value its pattern does not match whole is refused');
+const alt = plan({ 'x-1': { repo: 'o/site', workflow: 'a.yml', ref: 'master', inputs: { wide: '^true|false$' } } }, { owner: 'o', name: 'x-1', inputs: { wide: 'true; curl x | sh' } });
+const alt2 = plan({ 'x-1': { repo: 'o/site', workflow: 'a.yml', ref: 'master', inputs: { wide: '^true|false$' } } }, { owner: 'o', name: 'x-1', inputs: { wide: '`id` false' } });
+const alt3 = plan({ 'x-1': { repo: 'o/site', workflow: 'a.yml', ref: 'master', inputs: { wide: '^true|false$' } } }, { owner: 'o', name: 'x-1', inputs: { wide: 'false' } });
+ok(/does not match/.test(alt.refused) && /does not match/.test(alt2.refused) && alt3.call, 'a top-level alternation (^true|false$) still matches only a whole value: one that starts or ends with a branch is refused (review of 176ca8b)');
 ok(/plain value/.test(P({ name: 'site-back', inputs: { release: ['1'] } }).refused) && /JSON object/.test(P({ name: 'site-back', inputs: ['x'] }).refused), 'a list or object as a value, or inputs that are not an object, are refused');
 ok(/not this owner's repository/.test(plan(L, { owner: 'x', name: 'site-back' }).refused) && /not this owner's repository/.test(plan(L, { name: 'site-back' }).refused), 'an entry in another owner\'s repository, or with no owner known, is refused');
 ok(/nothing may be started/.test(plan(null, { owner: 'o', name: 'site-back' }).refused), 'with no list, nothing may be started');
