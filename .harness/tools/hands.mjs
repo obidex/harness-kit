@@ -12,7 +12,8 @@
 //                                                           the live settings are read back and must match
 //   node .harness/tools/hands.mjs export --repo owner/name  the live settings as a settings file (to enroll)
 //   node .harness/tools/hands.mjs control-check [root]      the control repository's workflows keep the App key on main
-//                                                           and are byte copies of the pinned kit's templates (K053)
+//                                                           and are byte copies of the pinned kit's templates (K053);
+//                                                           its hands-start.json, if any, is a valid list (K104)
 //   node .harness/tools/hands.mjs control-update --root <control> --kit <kit checkout at the target version>
 //                                 [--was <the kit it pins now>]   move the control repository's pin AND its workflow
 //                                                           copies to that kit; prints each path to stage (K053)
@@ -41,6 +42,7 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateSchema, parseYaml, triggers, plainValueProblems, ghCall, ghClient, ghPages } from './lib.mjs';
 import { body as inboxBody, parse as inboxParse, trusted as inboxTrusted, deliver as inboxDeliver, LABEL as INBOX_LABEL } from './inbox.mjs';
+import { readList as readStartList, LIST as START_LIST } from './start.mjs';
 
 export const SETTINGS_PATH = '.github/harness-settings.json';
 /** True when HANDS_PAUSED names the repository or is `*`. */
@@ -526,9 +528,12 @@ async function main() {
     const pin = existsSync(join(root, 'HANDS_KIT_VERSION')) ? readFileSync(join(root, 'HANDS_KIT_VERSION'), 'utf8').trim() : null;
     const copies = pin !== null && pin === readFileSync(join(kitDir, 'VERSION'), 'utf8').trim() && existsSync(join(kitDir, 'templates/hands'));
     if (copies) problems.push(...controlCopyProblems(Object.fromEntries(readdirSync(dir).filter((x) => /\.ya?ml$/.test(x)).map((x) => [x, readFileSync(join(dir, x))])), kit));
+    // the list of workflows hands-start may start, when the repository has one (K104)
+    const started = readStartList(root);
+    problems.push(...started.problems);
     for (const p of problems) console.log(`hands: FAIL ${p}`);
     if (problems.length) process.exit(1);
-    console.log(`hands: ${Object.keys(files).length} control workflows keep the App key on main${copies ? `, and each kit workflow is the pinned kit's template (${pin})` : ''}`);
+    console.log(`hands: ${Object.keys(files).length} control workflows keep the App key on main${copies ? `, and each kit workflow is the pinned kit's template (${pin})` : ''}${started.list ? `; ${START_LIST} lists ${Object.keys(started.list).length} workflow(s)` : ''}`);
     return;
   }
   if (cmd === 'control-update') {

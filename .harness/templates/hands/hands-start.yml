@@ -1,0 +1,86 @@
+# Harness Kit control repository (K104): copied into the owner's control repository, never into a project.
+# Action group: approval (a step a person's press or a session dispatches by hand, from main only; .harness/tools/actions.mjs)
+# Start a listed workflow in one of the owner's repositories AS THE HANDS APP, for a repository whose workflow
+# runs only when the App started it (its job checks the sender), so that it never starts from the owner's
+# account, which agents also act through. The control repository's own `hands-start.json` lists each workflow
+# that may be started this way: its repository, file, branch and a pattern for each input (tools/start.mjs).
+# A caller names an entry, its input values as one JSON object, and an id of its own that this run's name
+# carries ("hands-start <entry> <id>"), so it can find this run and read how it ended. This job only starts
+# the workflow; what that workflow did is read where it ran. The token is minted for that one repository,
+# with only Actions to write. Nothing runs on a schedule.
+# It runs the kit at HANDS_KIT_VERSION, which must be 0.90.0 or later (the first with start.mjs).
+# Cost (O13): one job of about half a minute (one GitHub-hosted minute) per start.
+name: hands-start
+run-name: hands-start ${{ inputs.name }} ${{ inputs.id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: The entry of hands-start.json to start
+        required: true
+      inputs:
+        description: Its input values, one JSON object (only the inputs the entry names)
+        required: false
+        default: '{}'
+      id:
+        description: The caller's own id for this start, carried in the run's name
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  # a group of its own per run: a shared group would let GitHub cancel a start waiting behind another
+  group: hands-start-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  start:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: hands
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: kit
+        run: |
+          set -euo pipefail
+          v="$(tr -d '[:space:]' < HANDS_KIT_VERSION)"
+          [ "$(printf '%s\n0.90.0\n' "$v" | sort -V | head -1)" = "0.90.0" ] || { echo "hands-start: HANDS_KIT_VERSION $v is older than 0.90.0, the first with start.mjs"; exit 1; }
+          echo "ref=v$v" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.HARNESS_KIT_REPO || 'obidex/harness-kit' }}
+          ref: ${{ steps.kit.outputs.ref }}
+          path: kit
+          persist-credentials: false
+      # The entry's repository, read from the reviewed list before any token exists; an unknown entry stops here.
+      - id: entry
+        env:
+          NAME: ${{ inputs.name }}
+        run: |
+          set -euo pipefail
+          node kit/.harness/tools/start.mjs check .
+          [[ "$NAME" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] || { echo "RESULT: REFUSED the entry name is not a name; nothing was started"; exit 1; }
+          repo="$(jq -r --arg n "$NAME" 'if has($n) then .[$n].repo else "" end' hands-start.json)"
+          [ -n "$repo" ] || { echo "RESULT: REFUSED $NAME is not on hands-start.json; nothing was started"; exit 1; }
+          echo "name=${repo#*/}" >> "$GITHUB_OUTPUT"
+      - id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.HARNESS_APP_ID }}
+          private-key: ${{ secrets.HARNESS_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.entry.outputs.name }}
+          permission-metadata: read
+          permission-actions: write
+      - name: Start the listed workflow as the App
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          NAME: ${{ inputs.name }}
+          INPUTS: ${{ inputs.inputs }}
+        run: node kit/.harness/tools/start.mjs run --name "$NAME" --inputs "$INPUTS"

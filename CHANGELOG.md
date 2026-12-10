@@ -3,6 +3,24 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.90.0 · 2026-12-10 · the hands App starts a workflow its control repository lists (K104)
+
+A repository whose workflow may run only when the hands App started it (never from the owner's account, which agents
+also act through) had no way in: no control workflow starts another repository's workflow. No always-loaded text
+changed, so there is no replay result. A project's files change only in the tools folder; the control repository
+gains one copied workflow.
+
+- **`hands-start.yml`** (control repository): dispatched on main with an entry of the control repository's own
+  `hands-start.json`, its input values as one JSON object and the caller's id (in the run's name); mints a token
+  for that entry's one repository with `Actions: write` only, after the list is checked, and starts the listed
+  workflow on the listed branch.
+- **`start.mjs`**: `check` (the list's shape: this owner's repository, a workflow file name, a branch, an anchored
+  pattern per input) and `run` (one dispatch with only the named inputs, each value matched whole; one RESULT line).
+- **`hands.mjs control-check`**: also checks the list, so `hands-check` fails a bad one.
+- Checks: `test-start` (new).
+
+Trial: TRIAL
+
 ## 0.89.1 · 2026-12-10 · hands-keep reads an auto-merge PR's check results with a token of its own (K098 fix)
 
 The first keep run for an opted-in project failed: its App token asked for no access to check results, so GitHub
