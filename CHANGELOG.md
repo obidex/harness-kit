@@ -24,7 +24,7 @@ replay result. A project's files change only in the tools folder and the wake an
 - Checks: `test-wake` (#98 lagging listing, `--failed` race, #102 failed read-back and released claim, deleted
   record) and `test-decisions` (removed bullet, two commits sharing a 7-character prefix); each fails on 0.91.1.
 
-Trial: 4 of 4 projects green at 6564ba0ec323
+Trial: 4 of 4 projects green at 497940f15b98 (later commits touch CHANGELOG only)
 
 ## 0.91.1 · 2026-12-10 · a planted record mark never skips a change the audit judges (#105)
 
