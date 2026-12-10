@@ -14,6 +14,8 @@ change only in the tools folder.
 - **`audit.mjs`**: C17 (lost lines, never-edited decisions), A10, O09 and DB01 read their logs by that record mark.
 - Checks: `test-decisions` plants the mark in a diff and in a message; C17, A10 and O09 still FAIL (each passed before).
 
+Trial: 4 of 4 projects green at dbf8cec8325a
+
 ## 0.91.0 · 2026-12-10 · the hands App starts a workflow its control repository lists (K105)
 
 A repository whose workflow may run only when the hands App started it (never from the owner's account, which agents
