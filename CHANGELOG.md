@@ -16,8 +16,8 @@ replay result. A project's files change only in the tools folder and the wake an
   whole repository. `--failed` reads after the 10-second read wait, so a job whose receipt is still landing keeps
   its claim. Tests shorten that wait with `HANDOFF_READ_MS` (was `HANDOFF_SETTLE_MS`).
 - **`wake.mjs`** (#102): a hand-off whose read-back fails writes its fail mark naming its own receipt, queues the
-  item and leaves the claim; while that released receipt is the newest start, the next decision treats the claim
-  as released. A `started` record whose author's permission cannot be read is deleted with the refusal.
+  item and leaves the claim; while that released receipt is the newest start and no start it had not read sits
+  beside it, the next decision treats the claim as released. A `started` record whose author's permission cannot be read is deleted with the refusal.
 - **`audit.mjs`**: C17's lost-lines test reads removed lines inside a hunk, so a removed Markdown bullet counts;
   a baseline `commits` entry is resolved to the one commit it names and matched on the full SHA, so a commit made
   to share a listed short prefix is never skipped with it.

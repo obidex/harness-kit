@@ -192,8 +192,11 @@ export function decide({ event, label, issue = null, claim = false, paused = fal
   // hand-offs share; a hand-off starts its run itself, so it does not repeat that dead start.
   // K100: a run that posted "Run ended" (`ended`, from runEnded) holds no claim, whatever its label says.
   // #102: the newest start is a hand-off released by its own fail mark (a failed fire_trigger, or a read-back that
-  // failed after its receipt): no run is behind it, so its claim is released too
-  const released = lastFire?.via === 'handoff' && lastFire.id != null && led.some((e) => e.kind === 'fail' && e.via === 'handoff' && e.released === lastFire.id);
+  // failed after its receipt), and no other start was written that it had not read (`seen`): no run is behind it,
+  // so its claim is released too. A start beside it that it never read may keep the run, so that claim stays
+  const released = lastFire?.via === 'handoff' && lastFire.id != null && Number.isInteger(lastFire.seen)
+    && led.some((e) => e.kind === 'fail' && e.via === 'handoff' && e.released === lastFire.id)
+    && !fires.some((e) => e !== lastFire && (e.id == null || e.id > lastFire.seen));
   const dead = claim && (!lastFire || now - lastFire.at > CLAIM_TTL_H * HOUR || (unanswered && event === 'handoff') || ended || released);
   const busy = claim && !dead;
   const total = (n) => fires.filter((e) => e.issue === n).length;

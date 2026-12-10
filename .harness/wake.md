@@ -172,8 +172,8 @@ a receipt reads the STATE issue's own comments: the hand-off's read-back, the jo
 (after the same 10-second wait, so a job whose receipt is still landing keeps its claim) and `started`.
 The caps still count the whole repository. A hand-off whose read-back fails three times starts nothing:
 it writes its fail mark naming its own receipt and queues the item, and leaves the claim (it may be
-another start's); while that released receipt is the newest start, the next decision treats the claim
-as released. A `started` record whose author's permission cannot be read is deleted with the refusal,
+another start's); while that released receipt is the newest start and no start it had not read sits
+beside it, the next decision treats the claim as released. A `started` record whose author's permission cannot be read is deleted with the refusal,
 so it never spends the start later.
 
 **Where the job's outside call is refused**, a queued label or a released claim still starts the

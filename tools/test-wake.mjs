@@ -776,7 +776,7 @@ ok(s.state === st.number && s.emptyStreak === 0 && s.cap === DAILY_CAP && s.clai
     const next = await handoff(['--issue', '21']);
     ok(/HANDOFF: START/.test(next.out) && st.labels.includes(CLAIM),
       '#102: the next decision treats the claim of that released start as released: the item starts, not 6 hours later');
-    const now = Date.now(), H = { kind: 'fire', via: 'handoff', id: 500, at: now - 60e3 };
+    const now = Date.now(), H = { kind: 'fire', via: 'handoff', id: 500, at: now - 60e3, seen: 499 };
     const F = { kind: 'fail', via: 'handoff', id: 501, at: now - 50e3, released: 500 }, J = { kind: 'fire', via: 'label', id: 502, at: now - 40e3 };
     const woke = { number: 9, open: true, labels: [WAKE], isState: false };
     ok(decide({ event: 'labeled', label: WAKE, issue: woke, claim: true, ledger: [H, F], now }).act === 'fire'
@@ -784,6 +784,14 @@ ok(s.state === st.number && s.emptyStreak === 0 && s.cap === DAILY_CAP && s.clai
       && decide({ event: 'labeled', label: WAKE, issue: woke, claim: true, ledger: [H, F, J], now }).act !== 'fire'
       && decide({ event: 'labeled', label: WAKE, issue: woke, claim: true, ledger: [H, { ...F, released: 499 }], now }).act !== 'fire',
     '#102: a claim is released when the newest start is a hand-off its own fail mark released, and only then (a start after it, or a mark naming another receipt, keeps it)');
+    // independent review: a start written before the released receipt but after its decision read (unread by it) may keep
+    // the run, whether the job's or another hand-off's; and a receipt with no `seen` proves nothing: the claim stays
+    const Jb = { kind: 'fire', via: 'label', id: 499.5, at: now - 61e3, seen: 499 }, H1 = { kind: 'fire', via: 'handoff', id: 499.5, at: now - 61e3, seen: 499 };
+    ok(decide({ event: 'labeled', label: WAKE, issue: woke, claim: true, ledger: [Jb, H, F], now }).act !== 'fire'
+      && decide({ event: 'labeled', label: WAKE, issue: woke, claim: true, ledger: [H1, H, F], now }).act !== 'fire'
+      && decide({ event: 'labeled', label: WAKE, issue: woke, claim: true, ledger: [{ ...H, seen: null }, F], now }).act !== 'fire'
+      && decide({ event: 'labeled', label: WAKE, issue: woke, claim: true, ledger: [{ ...Jb, id: 498 }, H, F], now }).act === 'fire',
+    '#102: a released hand-off frees no claim while a start it never read sits beside it (the job\'s or another hand-off\'s), nor without `seen`; a start it read before deciding does not keep the claim');
     strip(); st.labels = []; issues.get(21).labels = [];
   }
   {
