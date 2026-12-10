@@ -12,7 +12,7 @@ check code changed. No always-loaded text and no adapter changed, so there is no
 change only in `.harness/ci.md`, a lookup file.
 
 - **`.harness/ci.md` §7**: a record a check compares bytes against is written once; a later change files a new one
-  built from the files by a script and checked before filing, with one forward comment on the old record and a new
+  built from the files by a script and checked as filed, with one forward comment on the old record and a new
   pull request naming it, whose head is reviewed again; a second failed record stops; no agent edits that record's body,
   and no job, bot or tool edits it for one.
 
