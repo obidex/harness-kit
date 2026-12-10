@@ -81,6 +81,9 @@ answer = 403;
 let thrown = null;
 try { await run(ghClient('t'), L, { owner: 'o', name: 'site-back' }); } catch (e) { thrown = e; }
 ok(thrown && /answered 403/.test(thrown.message) && posts.length === 1, 'a refused dispatch (a token without Actions write) throws, sent once, never retried');
+answer = 502; posts.length = 0; thrown = null;
+try { await run(ghClient('t'), L, { owner: 'o', name: 'site-back' }); } catch (e) { thrown = e; }
+ok(thrown && /answered 502/.test(thrown.message) && posts.length === 1, 'a dispatch GitHub answers 502 is not sent again: a second start could start the workflow twice (second review of 176ca8b)');
 
 // --- the command line, as the job runs it -----------------------------------------------------------
 const cli = (args, cwd, env = {}) => new Promise((done) => execFile('node', [join(ROOT, '.harness/tools/start.mjs'), ...args], { cwd, env: { ...process.env, GITHUB_REPOSITORY_OWNER: 'o', ...env } }, (err, out) => done({ code: err ? err.code : 0, out })));
