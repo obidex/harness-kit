@@ -3,6 +3,19 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.89.2 · 2026-12-10 · a green hands-keep run closes the alert a failed one opened
+
+hands-keep failed twice and then ran green, yet its alert stayed open: a quiet green run starts no report job, and
+only the report job resolves an alert. No always-loaded text changed, so there is no replay result. Only the control
+repository's copied `hands-keep.yml` changes; no project's files change.
+
+- **`hands-keep.yml`**: a first step reads the control repository's open issues (`issues: read`, its own token) and
+  outputs `alert=1` when this job's own alert (`hands/hands-keep`) is open; the report job then also runs, and a green
+  result resolves the alert through `hands-report`. An unreadable list is no alert and never fails the run.
+- Checks: `test-hands` (alert step cases).
+
+TRIAL_LINE
+
 ## 0.89.1 · 2026-12-10 · hands-keep reads an auto-merge PR's check results with a token of its own (K098 fix)
 
 The first keep run for an opted-in project failed: its App token asked for no access to check results, so GitHub

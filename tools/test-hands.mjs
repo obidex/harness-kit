@@ -614,6 +614,32 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   ok(chk && String(chk['continue-on-error']) === 'true' && chk.with['permission-checks'] === 'read' && chk.with['permission-statuses'] === 'read' && !Object.keys(chk.with).some((x) => x.startsWith('permission-') && chk.with[x] !== 'read')
     && hk.jobs.keep.steps.find((x) => x.id === 'keep').env.GH_CHECKS_TOKEN === '${{ steps.checks.outputs.token }}' && !hk.jobs.keep.steps.find((x) => x.id === 'token').with['permission-checks'],
     'hands-keep reads check results with a read-only token of its own that may fail alone; the main token asks for no checks access (K098)');
+  // a quiet green run after a failure closes the alert the failure opened (hands-keep failed, then stayed green with its alert open)
+  {
+    const al = hk.jobs.keep.steps.find((x) => x.id === 'alert');
+    ok(al && hk.jobs.keep.permissions.issues === 'read' && al.env.GH_TOKEN === '${{ github.token }}' && hk.jobs.keep.outputs.alert === '${{ steps.alert.outputs.alert }}'
+      && /needs\.keep\.outputs\.alert == '1'/.test(hk.jobs.report.if) && hk.jobs.keep.steps.indexOf(al) < hk.jobs.keep.steps.findIndex((x) => x.id === 'keep'),
+      'hands-keep: a run that finds its own alert open starts the report job, so its green result closes the alert');
+    const ad = mkdtempSync(join(tmpdir(), 'hands-keep-alert-'));
+    mkdirSync(join(ad, 'bin'));
+    writeFileSync(join(ad, 'step.sh'), al.run);
+    const body = (key) => `Alert\n<!-- harness-alert: ${JSON.stringify({ key, kind: 'ops', open: true })} -->`;
+    const alertRun = (issues, fail = false) => {
+      writeFileSync(join(ad, 'issues.json'), JSON.stringify(issues));
+      writeFileSync(join(ad, 'bin/gh'), fail ? '#!/bin/sh\necho "HTTP 500" >&2; exit 1\n'
+        : `#!/bin/sh\n[ "$1 $2" = "api repos/o/control/issues?state=open&per_page=100" ] || exit 9\njq "$4" "${join(ad, 'issues.json')}"\n`, { mode: 0o755 });
+      writeFileSync(join(ad, 'out'), '');
+      const r = spawnSync('bash', ['-e', join(ad, 'step.sh')], { cwd: ad, encoding: 'utf8', env: { ...process.env, PATH: `${join(ad, 'bin')}:${process.env.PATH}`, GITHUB_OUTPUT: join(ad, 'out'), GITHUB_REPOSITORY: 'o/control', GH_TOKEN: 'own' } });
+      return { code: r.status, out: readFileSync(join(ad, 'out'), 'utf8') };
+    };
+    let a = alertRun([{ number: 92, body: body('hands/hands-keep') }]);
+    ok(a.code === 0 && /^alert=1$/m.test(a.out), 'its own open alert: the run reports, and a green result resolves it');
+    a = alertRun([{ number: 7, body: body('hands/hands-keep/o/proj') }, { number: 8, body: body('hands/hands-settings') }, { number: 9, body: null }]);
+    ok(a.code === 0 && a.out === '', 'another job\'s alert, a per-repository key or an empty body starts no report');
+    a = alertRun([], true);
+    ok(a.code === 0 && a.out === '', 'an unreadable issue list is no alert and never fails the run');
+    rmSync(ad, { recursive: true, force: true });
+  }
   const step = hk.jobs.keep.steps.find((x) => x.id === 'keep');
   const dir = mkdtempSync(join(tmpdir(), 'hands-keep-'));
   mkdirSync(join(dir, 'kit/.harness/tools'), { recursive: true }); mkdirSync(join(dir, 'bin'));

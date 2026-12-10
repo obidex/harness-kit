@@ -16,7 +16,7 @@
 # way is not a missed schedule (stale.mjs schedules). A dispatch with `repo` keeps that one repository only
 # (a project's merge keeper, or a session, sends it after a merge so the next PR moves within minutes).
 # Cost (O13): one one-minute job an hour while on, plus one report job when it updates a kit PR, asks,
-# fails or turns itself off: about 2-4 GitHub-hosted minutes per kit update, at most about 75 for a PR left
+# fails, turns itself off or is green with its own alert still open (so that run closes it): about 2-4 GitHub-hosted minutes per kit update, at most about 75 for a PR left
 # open 3 days; while a repository opts in, about 720 a month (24 a day), plus one a dispatch.
 name: hands-keep
 
@@ -49,10 +49,20 @@ jobs:
     permissions:
       actions: write
       contents: read
+      issues: read   # only to see this job's own open alert
     outputs:
       wrote: ${{ steps.keep.outputs.wrote }}
       idle: ${{ steps.keep.outputs.idle }}
+      alert: ${{ steps.alert.outputs.alert }}
     steps:
+      # a quiet green run starts no report job, so an alert a failure opened would stay open for good: a run that
+      # finds this job's own alert open reports, and its green result closes it (hands-report)
+      - id: alert
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n="$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '[.[] | select((.body // "") | contains("\"key\":\"hands/hands-keep\","))] | length' 2>/dev/null || echo 0)"
+          case "$n" in ''|0|*[!0-9]*) ;; *) echo "alert=1" >> "$GITHUB_OUTPUT" ;; esac
       # only code from the kit tag this repository pins runs here (K007.7)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -132,8 +142,8 @@ jobs:
 
   report:
     needs: keep
-    # a quiet run (nothing behind, nothing failed, still watching) starts no second job
-    if: always() && github.ref == 'refs/heads/main' && (needs.keep.result == 'failure' || needs.keep.outputs.wrote == '1' || needs.keep.outputs.idle == '1')
+    # a quiet run (nothing behind, nothing failed, still watching, no open alert of its own) starts no second job
+    if: always() && github.ref == 'refs/heads/main' && (needs.keep.result == 'failure' || needs.keep.outputs.wrote == '1' || needs.keep.outputs.idle == '1' || needs.keep.outputs.alert == '1')
     permissions:
       actions: read
       contents: read
