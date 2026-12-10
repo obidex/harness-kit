@@ -220,7 +220,9 @@ shows the reviewed code and its hash. Such a record is written once, when it is 
 
 - **A later change files a new record.** A script builds it from the files themselves (the code
   block, the hash line, nothing else the check reads), and the check is run on it as filed, before any
-  pull request names it; a record that fails is left and another is filed. The old record gets one
+  pull request names it. A record that fails is left; one more may be filed, and a second failure is
+  STOPPED (C14). The record shows code; it never stands in for review: the changed code gets the
+  review its tier needs again, on the new pull request's head. The old record gets one
   comment that points to the new one and is otherwise left as it is.
 - **The pull request that names the record is replaced, not edited.** A new pull request names the
   new record; the old one is closed with a pointer. The line naming the record is never edited after
