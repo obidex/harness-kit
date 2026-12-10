@@ -16,7 +16,7 @@ change only in `.harness/ci.md`, a lookup file.
   pull request naming it, whose head is reviewed again; a second failed record stops; no agent edits that record's body,
   and no job, bot or tool edits it for one.
 
-Trial: 3 of 3 projects green at 3cd73b221103
+Trial: 3 of 3 projects green at f0f80658747b
 ## 0.89.2 · 2026-12-10 · a green hands-keep run closes the alert a failed one opened
 
 hands-keep failed twice and then ran green, yet its alert stayed open: a quiet green run starts no report job, and
