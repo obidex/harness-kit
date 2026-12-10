@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// test-start — a listed workflow started by the hands App (K104): the list's shape, what a caller may ask, the one
+// test-start — a listed workflow started by the hands App (K105): the list's shape, what a caller may ask, the one
 // dispatch, the control-check that reads the list, and the hands-start template; offline against a stand-in GitHub API.
 //
 //   node tools/test-start.mjs        exit 0 = every case held
@@ -138,5 +138,5 @@ const entry = steps.findIndex((s) => s.id === 'entry'), mint = steps.findIndex((
 ok(entry >= 0 && entry < mint && /start\.mjs check \./.test(steps[entry].run) && /not on hands-start.json/.test(steps[entry].run), 'the list is checked and the entry found before any token exists');
 ok(!/\$\{\{\s*inputs\./.test(steps.map((s) => s.run || '').join('\n')) && steps.at(-1).env.INPUTS === '${{ inputs.inputs }}' && steps.at(-1).env.NAME === '${{ inputs.name }}', 'no input is written into a script: each reaches it as an environment value');
 ok(wf['run-name'] === 'hands-start ${{ inputs.name }} ${{ inputs.id }}', 'the run\'s name carries the entry and the caller\'s id, so the caller can find its run');
-ok(/0\.90\.0/.test(steps.find((s) => s.id === 'kit').run), 'the pinned kit must hold start.mjs (0.90.0 or later)');
+ok(/0\.91\.0/.test(steps.find((s) => s.id === 'kit').run), 'the pinned kit must hold start.mjs (0.91.0 or later)');
 console.log(`test-start: all ${n} checks passed`);

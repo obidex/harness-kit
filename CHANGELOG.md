@@ -3,7 +3,7 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
-## 0.90.0 · 2026-12-10 · the hands App starts a workflow its control repository lists (K104)
+## 0.91.0 · 2026-12-10 · the hands App starts a workflow its control repository lists (K105)
 
 A repository whose workflow may run only when the hands App started it (never from the owner's account, which agents
 also act through) had no way in: no control workflow starts another repository's workflow. No always-loaded text
@@ -21,6 +21,20 @@ gains one copied workflow.
 
 Trial: 3 of 3 projects green at a425c6d9c683
 
+## 0.90.0 · 2026-12-10 · a record a check reads is superseded by a new one, never rewritten (K104)
+
+A product project's migration check compares each migration with the code block and hash line on a card; agents'
+edits of those card bodies were refused, so changed migrations could not pass. The check already reads whichever
+card the pull request names, so a new card built from the files, and a new pull request naming it, passes with no
+check code changed. No always-loaded text and no adapter changed, so there is no replay result. A project's files
+change only in `.harness/ci.md`, a lookup file.
+
+- **`.harness/ci.md` §7**: a record a check compares bytes against is written once; a later change files a new one
+  built from the files by a script and checked as filed, with one forward comment on the old record and a new
+  pull request naming it, whose head is reviewed again; a second failed record stops; no agent edits that record's body,
+  and no job, bot or tool edits it for one.
+
+Trial: 3 of 3 projects green at f0f80658747b
 ## 0.89.2 · 2026-12-10 · a green hands-keep run closes the alert a failed one opened
 
 hands-keep failed twice and then ran green, yet its alert stayed open: a quiet green run starts no report job, and

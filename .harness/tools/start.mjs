@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// start — a listed workflow in one of the owner's repositories, started by the hands App (K104). No dependencies.
+// start — a listed workflow in one of the owner's repositories, started by the hands App (K105). No dependencies.
 //
 //   node .harness/tools/start.mjs check [root]          root/hands-start.json is a valid list (hands-check runs it
 //                                                       through `hands.mjs control-check`); no file passes

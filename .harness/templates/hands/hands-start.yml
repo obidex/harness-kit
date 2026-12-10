@@ -1,4 +1,4 @@
-# Harness Kit control repository (K104): copied into the owner's control repository, never into a project.
+# Harness Kit control repository (K105): copied into the owner's control repository, never into a project.
 # Action group: approval (a step a person's press or a session dispatches by hand, from main only; .harness/tools/actions.mjs)
 # Start a listed workflow in one of the owner's repositories AS THE HANDS APP, for a repository whose workflow
 # runs only when the App started it (its job checks the sender), so that it never starts from the owner's
@@ -8,7 +8,7 @@
 # carries ("hands-start <entry> <id>"), so it can find this run and read how it ended. This job only starts
 # the workflow; what that workflow did is read where it ran. The token is minted for that one repository,
 # with only Actions to write. Nothing runs on a schedule.
-# It runs the kit at HANDS_KIT_VERSION, which must be 0.90.0 or later (the first with start.mjs).
+# It runs the kit at HANDS_KIT_VERSION, which must be 0.91.0 or later (the first with start.mjs).
 # Cost (O13): one job of about half a minute (one GitHub-hosted minute) per start.
 name: hands-start
 run-name: hands-start ${{ inputs.name }} ${{ inputs.id }}
@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           v="$(tr -d '[:space:]' < HANDS_KIT_VERSION)"
-          [ "$(printf '%s\n0.90.0\n' "$v" | sort -V | head -1)" = "0.90.0" ] || { echo "hands-start: HANDS_KIT_VERSION $v is older than 0.90.0, the first with start.mjs"; exit 1; }
+          [ "$(printf '%s\n0.91.0\n' "$v" | sort -V | head -1)" = "0.91.0" ] || { echo "hands-start: HANDS_KIT_VERSION $v is older than 0.91.0, the first with start.mjs"; exit 1; }
           echo "ref=v$v" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

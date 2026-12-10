@@ -126,7 +126,7 @@ refuses the key); a dispatch with the input `repo`
 so the next PR moves within minutes. A run for one repository never turns the workflow off. A routine
 auto-merge update is a line in the job's log, not a report of its own; a refused one fails the run.
 
-## Starting a listed workflow as the App (K104)
+## Starting a listed workflow as the App (K105)
 
 A repository can let a workflow run only when the hands App started it (its job checks `github.event.sender`), for a
 step that must never start from the owner's account, which agents also act through. `hands-start` is that start: the
@@ -171,7 +171,7 @@ repositories and K repositories that pin the kit:
 | `hands-alerts` | control repo | dispatch; hourly 08:00-22:00 Damascus only with `ALERTS_TICK=on` | 1 | ~1 per dispatch; ~450 with the tick on |
 | `hands-answer` | control repo | dispatch by the panel host, one per owner answer | 1 | ~1 per answer, plus the card's own scrub runs for the answer and wake comments |
 | `hands-explain` | control repo | dispatch by the panel host, one per Explain press; at most 3 requests a day per wake channel | 1 | ~1 per press, at most ~90 |
-| `hands-start` | control repo | dispatch by a caller allowed to start it (a host's own login), one per start of a workflow listed in `hands-start.json` (K104) | 1 | ~1 per start |
+| `hands-start` | control repo | dispatch by a caller allowed to start it (a host's own login), one per start of a workflow listed in `hands-start.json` (K105) | 1 | ~1 per start |
 | `hands-check` | control repo | each PR push there; each merge to main | 1 | ~1 per PR push, ~1 per merge |
 | `harness-audit` | each project | PR opened, pushed, reopened or edited; weekly | 1 | ~1 per PR event + 4 (a fork's PR always hosted) |
 | `harness-inbox` | each project | an issue labelled `inbox` or reopened | 1, only for a queued request | ~1 per request; 0 with a self-hosted `RUNNER` |

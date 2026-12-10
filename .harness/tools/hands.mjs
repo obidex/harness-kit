@@ -13,7 +13,7 @@
 //   node .harness/tools/hands.mjs export --repo owner/name  the live settings as a settings file (to enroll)
 //   node .harness/tools/hands.mjs control-check [root]      the control repository's workflows keep the App key on main
 //                                                           and are byte copies of the pinned kit's templates (K053);
-//                                                           its hands-start.json, if any, is a valid list (K104)
+//                                                           its hands-start.json, if any, is a valid list (K105)
 //   node .harness/tools/hands.mjs control-update --root <control> --kit <kit checkout at the target version>
 //                                 [--was <the kit it pins now>]   move the control repository's pin AND its workflow
 //                                                           copies to that kit; prints each path to stage (K053)
@@ -528,7 +528,7 @@ async function main() {
     const pin = existsSync(join(root, 'HANDS_KIT_VERSION')) ? readFileSync(join(root, 'HANDS_KIT_VERSION'), 'utf8').trim() : null;
     const copies = pin !== null && pin === readFileSync(join(kitDir, 'VERSION'), 'utf8').trim() && existsSync(join(kitDir, 'templates/hands'));
     if (copies) problems.push(...controlCopyProblems(Object.fromEntries(readdirSync(dir).filter((x) => /\.ya?ml$/.test(x)).map((x) => [x, readFileSync(join(dir, x))])), kit));
-    // the list of workflows hands-start may start, when the repository has one (K104)
+    // the list of workflows hands-start may start, when the repository has one (K105)
     const started = readStartList(root);
     problems.push(...started.problems);
     for (const p of problems) console.log(`hands: FAIL ${p}`);
