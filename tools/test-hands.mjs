@@ -618,7 +618,7 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   {
     const al = hk.jobs.keep.steps.find((x) => x.id === 'alert');
     ok(al && hk.jobs.keep.permissions.issues === 'read' && al.env.GH_TOKEN === '${{ github.token }}' && hk.jobs.keep.outputs.alert === '${{ steps.alert.outputs.alert }}'
-      && /needs\.keep\.outputs\.alert == '1'/.test(hk.jobs.report.if) && hk.jobs.keep.steps.indexOf(al) < hk.jobs.keep.steps.findIndex((x) => x.id === 'keep'),
+      && /needs\.keep\.outputs\.alert == '1' && needs\.keep\.result == 'success'/.test(hk.jobs.report.if) && hk.jobs.keep.steps.indexOf(al) < hk.jobs.keep.steps.findIndex((x) => x.id === 'keep'),
       'hands-keep: a run that finds its own alert open starts the report job, so its green result closes the alert');
     const ad = mkdtempSync(join(tmpdir(), 'hands-keep-alert-'));
     mkdirSync(join(ad, 'bin'));

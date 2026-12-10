@@ -11,7 +11,7 @@ repository's copied `hands-keep.yml` changes; no project's files change.
 
 - **`hands-keep.yml`**: a first step reads the control repository's open issues (`issues: read`, its own token) and
   outputs `alert=1` when this job's own alert (`hands/hands-keep`) is open; the report job then also runs, and a green
-  result resolves the alert through `hands-report`. An unreadable list is no alert and never fails the run.
+  result resolves the alert through `hands-report` (a cancelled run never does). An unreadable list is no alert and never fails the run.
 - Checks: `test-hands` (alert step cases).
 
 Trial: 3 of 3 projects green at a26b9315c1c6

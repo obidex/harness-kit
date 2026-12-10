@@ -143,7 +143,7 @@ jobs:
   report:
     needs: keep
     # a quiet run (nothing behind, nothing failed, still watching, no open alert of its own) starts no second job
-    if: always() && github.ref == 'refs/heads/main' && (needs.keep.result == 'failure' || needs.keep.outputs.wrote == '1' || needs.keep.outputs.idle == '1' || needs.keep.outputs.alert == '1')
+    if: always() && github.ref == 'refs/heads/main' && (needs.keep.result == 'failure' || needs.keep.outputs.wrote == '1' || needs.keep.outputs.idle == '1' || (needs.keep.outputs.alert == '1' && needs.keep.result == 'success'))
     permissions:
       actions: read
       contents: read
