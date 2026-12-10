@@ -8,6 +8,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, cpSync, ex
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { problems, nextId, logIds, fileId, folderFor, load, verifiedMove, recordedEdit } from '../.harness/tools/decisions.mjs';
 
 let n = 0;
@@ -205,6 +206,51 @@ rmSync(d, { recursive: true, force: true });
   ok(r.result === 'FAIL' && r.evidence.includes(msg.slice(0, 10)), `a planted U+001E and known SHA in a message do not skip the trailer after them (fails without #105: ${r.evidence})`);
   r = result('O09');
   ok(/1 of the last 200 commits carry Claude attribution/.test(r.evidence), `O09 counts that commit too (fails without #105: ${r.evidence})`);
+  rmSync(a, { recursive: true, force: true }); rmSync(out, { force: true });
+}
+
+// kit#166 findings: C17's lost-lines test reads removed lines inside a hunk, so a removed Markdown bullet (`-- point` in
+// the diff) is a lost line; and a known-commit entry skips a record only on the full SHA it resolves to, so a commit
+// made to share a listed short prefix is never skipped with it (each case passed before the fix)
+{
+  const prof = JSON.parse(readFileSync(join(kit, 'examples/profile.example.json'), 'utf8'));
+  const main = prof.branches?.default || 'main';
+  const a = mkdtempSync(join(tmpdir(), 'decisions-166-'));
+  const out = join(a, '..', `${a.split('/').pop()}.json`);
+  const put = (p, text) => { mkdirSync(join(a, p, '..'), { recursive: true }); writeFileSync(join(a, p), text); };
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', GIT_AUTHOR_DATE: '1700000000 +0000', GIT_COMMITTER_DATE: '1700000000 +0000' };
+  const g = (...x) => spawnSync('git', ['-C', a, ...x], { encoding: 'utf8', env });
+  const commit = (m) => { g('add', '-A'); g('commit', '-qm', m); return g('rev-parse', 'HEAD').stdout.trim(); };
+  put('CLAUDE.md', '# x\n'); put(prof.canon.decisions, '# d\n\n## K001 · first\n\n- a point\n- another point\n');
+  put('.harness/profile.json', JSON.stringify({ ...prof, canon: { ...prof.canon, caps: {}, generated: [] } }));
+  g('init', '-q', '-b', main);
+  commit('fixture');
+  const result = (id) => {
+    spawnSync(process.execPath, [join(kit, '.harness/tools/audit.mjs'), a, '--json', out], { encoding: 'utf8' });
+    return JSON.parse(readFileSync(out, 'utf8')).results.find((y) => y.id === id);
+  };
+  put(prof.canon.decisions, '# d\n\n## K001 · first\n\n- a point\n');
+  const bullet = commit('drop a bullet');
+  ok(g('show', '--format=', bullet).stdout.includes('\n-- another point'), 'the fixture removes a Markdown bullet, which the diff shows as `-- another point`');
+  let r = result('C17');
+  ok(r.result === 'FAIL' && r.evidence.includes(`lost lines in 1 recent commit(s) (${bullet.slice(0, 7)})`), `a removed line that starts with "-" is a lost line (fails without kit#166 finding 1: ${r.evidence})`);
+  // two sibling commits whose SHAs share their first 7 characters (found by hashing candidate messages), merged
+  const tree = g('rev-parse', 'HEAD^{tree}').stdout.trim(), parent = g('rev-parse', 'HEAD').stdout.trim();
+  const msg = (i) => `fixture ${i}\n\nCo-authored-by: Claude <noreply@anthropic.com>\n`;
+  const sha = (i) => { const body = `tree ${tree}\nparent ${parent}\nauthor t <t@t> 1700000000 +0000\ncommitter t <t@t> 1700000000 +0000\n\n${msg(i)}`; return createHash('sha1').update(`commit ${Buffer.byteLength(body)}\0${body}`).digest('hex'); };
+  const byPrefix = new Map();
+  let pair = null;
+  for (let i = 0; !pair && i < 2e6; i++) { const h = sha(i), p = h.slice(0, 7); if (byPrefix.has(p)) pair = [byPrefix.get(p), i]; else byPrefix.set(p, i); }
+  const make = (i) => spawnSync('git', ['-C', a, 'commit-tree', tree, '-p', parent, '-F', '-'], { input: msg(i), encoding: 'utf8', env }).stdout.trim();
+  const [known, twin] = pair.map(make);
+  ok(known === sha(pair[0]) && twin === sha(pair[1]) && known !== twin && known.slice(0, 7) === twin.slice(0, 7), `the fixture makes two commits that share a 7-character prefix (${known.slice(0, 7)})`);
+  g('merge', '-q', '--no-ff', '-m', 'merge', known); g('merge', '-q', '--no-ff', '-m', 'merge 2', twin);
+  writeFileSync(join(a, '.harness/audit-baseline.json'), JSON.stringify({ results: [{ id: 'A10', commits: [known.slice(0, 7)], why: 'a known trailer' }] }));
+  r = result('A10');
+  ok(r.result === 'FAIL' && r.evidence.includes(twin.slice(0, 10)), `a commit that shares a listed short prefix is not skipped with the listed one (fails without kit#166 finding 2: ${r.evidence})`);
+  writeFileSync(join(a, '.harness/audit-baseline.json'), JSON.stringify({ results: [{ id: 'A10', commits: [known], why: 'a known trailer' }] }));
+  r = result('A10');
+  ok(r.result === 'FAIL' && r.evidence.includes(twin.slice(0, 10)) && !r.evidence.includes(known.slice(0, 10)) && /1 known exception/.test(r.evidence), `listed by its full SHA, only the known commit is skipped (${r.evidence})`);
   rmSync(a, { recursive: true, force: true }); rmSync(out, { force: true });
 }
 
