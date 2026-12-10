@@ -3,6 +3,20 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.90.0 · 2026-12-10 · a record a check reads is superseded by a new one, never rewritten (K104)
+
+A product project's migration check compares each migration with the code block and hash line on a card; agents'
+edits of those card bodies were refused, so changed migrations could not pass. The check already reads whichever
+card the pull request names, so a new card built from the files, and a new pull request naming it, passes with no
+check code changed. No always-loaded text and no adapter changed, so there is no replay result. A project's files
+change only in `.harness/ci.md`, a lookup file.
+
+- **`.harness/ci.md` §7**: a record a check compares bytes against is written once; a later change files a new one
+  built from the files by a script and checked before filing, with one forward comment on the old record and a new
+  pull request naming it; no agent edits that record's body, and no job, bot or tool edits it for one.
+
+TRIAL_LINE
+
 ## 0.89.1 · 2026-12-10 · hands-keep reads an auto-merge PR's check results with a token of its own (K098 fix)
 
 The first keep run for an opted-in project failed: its App token asked for no access to check results, so GitHub
