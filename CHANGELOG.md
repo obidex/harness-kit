@@ -3,6 +3,20 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.91.1 · 2026-12-10 · a planted record mark never skips a change the audit judges (#105)
+
+The audit split each `git log` it reads on U+001E, so a commit that put U+001E and a SHA the baseline lists into the
+closed decisions log (or into its own message) opened a fake record there, and the known-commit skip left out the lines
+removed (or the trailer written) after it. Each record now opens with U+001E and a nonce drawn for the run, which no
+commit's text can know. No always-loaded text and no adapter changed, so there is no replay result. A project's files
+change only in the tools folder.
+
+- **`audit.mjs`**: C17 (lost lines, never-edited decisions), A10, O09 and DB01 read their logs by that record mark.
+- Checks: `test-decisions` plants the mark in a diff and in a message; C17 and A10 still FAIL and O09 still counts the
+  trailer (each was skipped before).
+
+Trial: 4 of 4 projects green at dbf8cec8325a
+
 ## 0.91.0 · 2026-12-10 · the hands App starts a workflow its control repository lists (K105)
 
 A repository whose workflow may run only when the hands App started it (never from the owner's account, which agents
