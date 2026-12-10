@@ -119,6 +119,9 @@ let rival = null, rivalBefore = false, rivalShift = 0;   // rival: a second star
 let lateHandoff = null, lateFailed = false;   // K064: ms: a hand-off's claim and receipt, dated this long before the job's next receipt, land while the job decides (lateFailed: and its start is released with --failed before the job's receipt)
 let listDown = 0, listAll = false;   // 1: the repository comment listing fails from the job's next receipt on; 2: failing now (listAll: every comment listing, the STATE issue's own too)
 let taskFile = null;   // the receiving repository's .github/wake.json, when it has one
+let listDownAtHandoff = false;   // #102: every comment listing fails from the next hand-off receipt on (listDown 2, listAll)
+let repoListAsks = 0;   // #98: how often the repository-wide comment listing was read
+const deleted = [];   // #102: ids of comments taken back (DELETE /issues/comments/<id>)
 let fireStatus = 200;
 const labelEvents = [];   // `<issue>:<label>` for each label GitHub would send a `labeled` event for
 let labelsRefused = false;
@@ -146,6 +149,9 @@ const srv = createServer((q, res) => {
     }
     if (u.pathname === '/repos/o/r/issues' && q.method === 'POST') { const j = JSON.parse(data); const i = add({ number: Math.max(0, ...issues.keys()) + 1, body: j.body, labels: j.labels, user: bot }); return send(201, view(i)); }
     if (listDown === 2 && q.method === 'GET' && (u.pathname === '/repos/o/r/issues/comments' || (listAll && /\/comments$/.test(u.pathname)))) return send(500, { message: 'listing down' });
+    if (u.pathname === '/repos/o/r/issues/comments') repoListAsks++;
+    const dm = q.method === 'DELETE' && u.pathname.match(/^\/repos\/o\/r\/issues\/comments\/(\d+)$/);
+    if (dm) { const id = Number(dm[1]); for (const x of issues.values()) x.comments = x.comments.filter((c) => c.id !== id); deleted.push(id); return send(204, {}); }
     if (u.pathname === '/repos/o/r/issues/comments') return send(200, u.searchParams.get('page') === '1' && u.searchParams.get('since') ? [...issues.values()].flatMap((i) => i.comments).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).slice(0, hideNewest ? -1 : undefined).filter((c) => { if (hideUsedOnce !== 2) return true; return !c.body.startsWith(USED_MARK); }).concat((hideUsedOnce === 2 ? (hideUsedOnce = 0, []) : [])) : []);
     const pm = u.pathname.match(/^\/repos\/o\/r\/collaborators\/([^/]+)\/permission$/);
     if (pm) { const login = decodeURIComponent(pm[1]); permAsks.push(login); return perms[login] === 'down' ? send(500, { message: 'down' }) : perms[login] ? send(200, { ...perms[login], user: { login } }) : send(404, { message: 'Not Found' }); }
@@ -155,7 +161,7 @@ const srv = createServer((q, res) => {
     const i = m && issues.get(Number(m[1]));
     if (!i) return send(404, {});
     if (m[2] === '/comments' && q.method === 'GET') return send(200, u.searchParams.get('page') === '1' ? i.comments : []);
-    if (m[2] === '/comments') { const body = JSON.parse(data).body; if (listDown === 1 && body.startsWith(FIRE_MARK)) listDown = 2; if (lateHandoff != null && body.startsWith(FIRE_MARK)) { const seen = Math.max(0, ...[...issues.values()].flatMap((x) => x.comments).filter((x) => x.body.startsWith(FIRE_MARK) || x.body.startsWith(HANDOFF_MARK)).map((x) => x.id)); i.labels = [...new Set([...i.labels, CLAIM])]; i.comments.push({ id: ++commentId, user: { login: 'owner', type: 'User' }, author_association: 'OWNER', body: `${HANDOFF_MARK}${JSON.stringify({ issue: 41, via: 'handoff', from: 'o/sender', seen, rule: HANDOFF_RULE })} -->\nStarting a run from inside.`, created_at: new Date(Date.now() - lateHandoff).toISOString() }); if (lateFailed) { const hid = commentId; i.comments.push({ id: ++commentId, user: { login: 'owner', type: 'User' }, author_association: 'OWNER', body: `${HANDOFF_FAIL_MARK}<!-- released ${JSON.stringify({ id: hid })} -->\nNot started from inside.`, created_at: new Date(Date.now() - 1000).toISOString() }); } lateHandoff = null; lateFailed = false; } if (raceUsed && body.startsWith(USED_MARK)) i.comments.push({ id: ++commentId, user: bot, body, created_at: new Date(Date.now() - 1).toISOString() }); const c = { id: ++commentId, user: bot, author_association: 'OWNER', ...(postAs || {}), body, created_at: new Date().toISOString() }; i.comments.push(c); if (hideUsedOnce === 1 && body.startsWith(USED_MARK)) hideUsedOnce = 2; if (rival && body.startsWith(HANDOFF_MARK)) { i.comments.push({ ...c, id: ++commentId, body: typeof rival === 'function' ? rival(c) : rival, ...(rivalBefore ? { created_at: new Date(Date.parse(c.created_at) - 1).toISOString() } : rivalShift ? { created_at: new Date(Date.parse(c.created_at) + rivalShift).toISOString() } : {}) }); rival = null; } return send(201, c); }
+    if (m[2] === '/comments') { const body = JSON.parse(data).body; if (listDownAtHandoff && body.startsWith(HANDOFF_MARK)) { listDown = 2; listAll = true; listDownAtHandoff = false; } if (listDown === 1 && body.startsWith(FIRE_MARK)) listDown = 2; if (lateHandoff != null && body.startsWith(FIRE_MARK)) { const seen = Math.max(0, ...[...issues.values()].flatMap((x) => x.comments).filter((x) => x.body.startsWith(FIRE_MARK) || x.body.startsWith(HANDOFF_MARK)).map((x) => x.id)); i.labels = [...new Set([...i.labels, CLAIM])]; i.comments.push({ id: ++commentId, user: { login: 'owner', type: 'User' }, author_association: 'OWNER', body: `${HANDOFF_MARK}${JSON.stringify({ issue: 41, via: 'handoff', from: 'o/sender', seen, rule: HANDOFF_RULE })} -->\nStarting a run from inside.`, created_at: new Date(Date.now() - lateHandoff).toISOString() }); if (lateFailed) { const hid = commentId; i.comments.push({ id: ++commentId, user: { login: 'owner', type: 'User' }, author_association: 'OWNER', body: `${HANDOFF_FAIL_MARK}<!-- released ${JSON.stringify({ id: hid })} -->\nNot started from inside.`, created_at: new Date(Date.now() - 1000).toISOString() }); } lateHandoff = null; lateFailed = false; } if (raceUsed && body.startsWith(USED_MARK)) i.comments.push({ id: ++commentId, user: bot, body, created_at: new Date(Date.now() - 1).toISOString() }); const c = { id: ++commentId, user: bot, author_association: 'OWNER', ...(postAs || {}), body, created_at: new Date().toISOString() }; i.comments.push(c); if (hideUsedOnce === 1 && body.startsWith(USED_MARK)) hideUsedOnce = 2; if (rival && body.startsWith(HANDOFF_MARK)) { i.comments.push({ ...c, id: ++commentId, body: typeof rival === 'function' ? rival(c) : rival, ...(rivalBefore ? { created_at: new Date(Date.parse(c.created_at) - 1).toISOString() } : rivalShift ? { created_at: new Date(Date.parse(c.created_at) + rivalShift).toISOString() } : {}) }); rival = null; } return send(201, c); }
     if (m[2]?.startsWith('/labels') && q.method === 'DELETE') { if (!i.labels.includes(m[3])) return send(404, {}); if (m[3] === CLAIM) failAtUnclaim = i.comments.some((c) => c.body.startsWith(FAIL_MARK)); i.labels = i.labels.filter((x) => x !== m[3]); return send(200, []); }
     if (m[2]?.startsWith('/labels')) { if (labelsRefused === 'error') return send(500, {}); if (labelsRefused === 'lost') { i.labels = [...new Set([...i.labels, ...JSON.parse(data).labels])]; return send(500, {}); } if (labelsRefused) return send(200, []); const add = JSON.parse(data).labels; labelEvents.push(...add.filter((x) => !i.labels.includes(x)).map((x) => `${i.number}:${x}`)); if (add.includes(CLAIM)) receiptAtClaim = i.comments.filter((c) => c.body.startsWith(FIRE_MARK)).length; i.labels = [...new Set([...i.labels, ...add])]; return send(200, i.labels.map((name) => ({ name }))); }
     if (q.method === 'PATCH') { const j = JSON.parse(data); if (j.state) i.state = j.state; if (j.labels) i.labels = j.labels; return send(200, view(i)); }
@@ -389,6 +395,21 @@ ok(r8.code === 0 && /rests/.test(r8.out) && st.labels.includes(BACKSTOP_OFF) && 
     st.labels = []; st.comments = [];
   }
   {
+    // #102: a run whose own "started" record cannot be checked (its author's permission read fails) is refused, and the
+    // record is taken back, so the start is not spent when the same read works a moment later
+    st.labels = []; st.comments = []; issues.get(40).comments = []; issues.get(40).labels = [WAKE];
+    const signalled = await fire('labeled', 40, WAKE, LABEL), del0 = deleted.length;
+    postAs = { user: { login: 'run-member', type: 'User' }, author_association: 'MEMBER' }; perms['run-member'] = 'down';
+    const unread = await started();
+    perms['run-member'] = { permission: 'write', role_name: 'write' };
+    const works = await started();
+    postAs = null; delete perms['run-member'];
+    ok(signalled.code === 0 && unread.code === 4 && /by an account that may write/.test(unread.out) && deleted.length === del0 + 1 && works.code === 0 && /^WAKE-START: OK/m.test(works.out)
+      && st.comments.filter((c) => c.body.startsWith(USED_MARK)).length === 1,
+    '#102: a "started" record whose author\'s permission cannot be read is taken back with the refusal, so the start stays for a run that can be checked');
+    st.labels = []; st.comments = []; issues.get(40).comments = []; issues.get(40).labels = [WAKE];
+  }
+  {
     // K064 (harness-kit#90): the job decided with no claim on; before its receipt landed, a hand-off decided too,
     // claimed, wrote its receipt, kept its start after its settle time and started its run. The job's receipt
     // lands more than the settle time later: the job backs off, so only the hand-off's run works.
@@ -414,7 +435,9 @@ ok(r8.code === 0 && /rests/.test(r8.out) && st.labels.includes(BACKSTOP_OFF) && 
     st.labels = []; st.comments = []; issues.get(40).comments = [];
     const before = fires.length;
     lateHandoff = HANDOFF_SETTLE_MS + 2000;
+    const asks0 = repoListAsks;
     const lateFire = await fire('labeled', 40, WAKE);
+    ok(repoListAsks - asks0 === 1, '#98: the job reads the repository-wide listing once, for its decision and caps; its back-off reads the STATE issue\'s own comments');
     ok(lateFire.code === 0 && /backed off/.test(lateFire.out) && fires.length === before && st.labels.includes(CLAIM) && st.comments.some((c) => c.body.startsWith(BACKOFF_MARK)),
       '/fire (K064): the job backs off the same way: no call to the task, and the claim stays with the hand-off\'s run');
     // the hand-off's start failed and was released before the job's receipt: the job must start (in /fire mode
@@ -565,7 +588,7 @@ ok(s.state === st.number && s.emptyStreak === 0 && s.cap === DAILY_CAP && s.clai
   'refused, a hand-off leaves the wake label for the run that is on or the next start; it never sets a stop and never labels a stopped issue');
 }
 {
-  const handoff = (args, env) => run(['handoff', '--repo', 'o/r', ...args], { GITHUB_ACTIONS: '', HANDOFF_SETTLE_MS: '0', ...env });
+  const handoff = (args, env) => run(['handoff', '--repo', 'o/r', ...args], { GITHUB_ACTIONS: '', HANDOFF_READ_MS: '0', ...env });
   const before = fires.length, marks = (m) => st.comments.filter((c) => c.body.startsWith(m)).length;
   add({ number: 21, body: 'answered: the sender waits on this' });
   const n0 = await handoff(['--issue', '21', '--from', 'o/sender']);
@@ -718,9 +741,63 @@ ok(s.state === st.number && s.emptyStreak === 0 && s.cap === DAILY_CAP && s.clai
     for (const i of issues.values()) i.comments = i.comments.filter((c) => !c.body.startsWith(HANDOFF_MARK) && !c.body.startsWith(FIRE_MARK) && !c.body.startsWith(USED_MARK));
   }
   {
+    // #98: the repository-wide listing lags one comment behind. A job receipt that did not read this hand-off lands
+    // inside its settle time; only the STATE issue's own comments show it, and the hand-off must yield to it
+    const strip = () => { for (const i of issues.values()) i.comments = i.comments.filter((c) => ![HANDOFF_MARK, HANDOFF_FAIL_MARK, FIRE_MARK, USED_MARK].some((m) => c.body.startsWith(m))); };
+    strip(); st.labels = []; issues.get(21).labels = [];
+    rivalShift = 3000; hideNewest = true;
+    rival = (c) => `${FIRE_MARK}${JSON.stringify({ issue: 9, via: 'label', sig: '', seen: c.id - 1 })} -->\nStarting a run (wake label).`;
+    const lag = await handoff(['--issue', '21']);
+    rivalShift = 0; hideNewest = false;
+    ok(/HANDOFF: QUEUED another start/.test(lag.out) && !/HANDOFF: START/.test(lag.out) && issues.get(21).labels.includes(WAKE),
+      '#98: a hand-off reads its read-back from the STATE issue\'s own comments: a job receipt inside its settle time that the repository-wide listing does not show yet still makes it yield');
+    strip(); st.labels = []; issues.get(21).labels = [];
+    // #98 (from #99's review): --failed after a job claimed and wrote its receipt, which the repository-wide listing
+    // does not show yet: the claim is the job's run's, so nothing is released
+    const h = await handoff(['--issue', '21']);
+    const hid = st.comments.find((c) => c.body.startsWith(HANDOFF_MARK))?.id;
+    st.comments.push({ id: ++commentId, user: bot, author_association: 'OWNER', body: `${FIRE_MARK}${JSON.stringify({ issue: 9, via: 'label', sig: '', seen: hid })} -->\nStarting a run (wake label).`, created_at: new Date(Date.now() + 1000).toISOString() });
+    hideNewest = true;
+    const rel = await handoff(['--issue', '21', '--failed', 'refused']);
+    hideNewest = false;
+    ok(/HANDOFF: START/.test(h.out) && /HANDOFF: NOTHING no hand-off start is open/.test(rel.out) && st.labels.includes(CLAIM) && !st.comments.some((c) => c.body.startsWith(HANDOFF_FAIL_MARK)),
+      '#98: --failed reads the STATE issue\'s own comments after the read wait: a job start written after the hand-off\'s keeps its claim, unseen in the repository-wide listing or not');
+    strip(); st.labels = []; issues.get(21).labels = [];
+    // #102: the read-back after the receipt fails (every listing down): the start is released by a fail mark naming its
+    // own receipt and the item queued; the claim stays (it may be another start's) and the next decision releases it
+    listDownAtHandoff = true;
+    const blind = await handoff(['--issue', '21'], { WAKE_REREAD_MS: '1' });
+    listDown = 0; listAll = false; listDownAtHandoff = false;
+    const ledB = ledger(st.comments), mineB = ledB.find((e) => e.via === 'handoff' && e.kind === 'fire');
+    ok(blind.code === 0 && /HANDOFF: QUEUED the receipts could not be read back/.test(blind.out) && st.labels.includes(CLAIM) && issues.get(21).labels.includes(WAKE)
+      && ledB.at(-1).kind === 'fail' && ledB.at(-1).released === mineB.id,
+    '#102: a hand-off whose read-back fails starts nothing, marks its own start failed (naming its receipt), queues the item and leaves the claim');
+    issues.get(21).labels = [];
+    const next = await handoff(['--issue', '21']);
+    ok(/HANDOFF: START/.test(next.out) && st.labels.includes(CLAIM),
+      '#102: the next decision treats the claim of that released start as released: the item starts, not 6 hours later');
+    const now = Date.now(), H = { kind: 'fire', via: 'handoff', id: 500, at: now - 60e3, seen: 499 };
+    const F = { kind: 'fail', via: 'handoff', id: 501, at: now - 50e3, released: 500 }, J = { kind: 'fire', via: 'label', id: 502, at: now - 40e3 };
+    const woke = { number: 9, open: true, labels: [WAKE], isState: false };
+    ok(decide({ event: 'labeled', label: WAKE, issue: woke, claim: true, ledger: [H, F], now }).act === 'fire'
+      && decide({ event: 'labeled', label: WAKE, issue: woke, claim: true, ledger: [H], now }).act !== 'fire'
+      && decide({ event: 'labeled', label: WAKE, issue: woke, claim: true, ledger: [H, F, J], now }).act !== 'fire'
+      && decide({ event: 'labeled', label: WAKE, issue: woke, claim: true, ledger: [H, { ...F, released: 499 }], now }).act !== 'fire',
+    '#102: a claim is released when the newest start is a hand-off its own fail mark released, and only then (a start after it, or a mark naming another receipt, keeps it)');
+    // independent review: a start written before the released receipt but after its decision read (unread by it) may keep
+    // the run, whether the job's or another hand-off's; and a receipt with no `seen` proves nothing: the claim stays
+    const Jb = { kind: 'fire', via: 'label', id: 499.5, at: now - 61e3, seen: 499 }, H1 = { kind: 'fire', via: 'handoff', id: 499.5, at: now - 61e3, seen: 499 };
+    ok(decide({ event: 'labeled', label: WAKE, issue: woke, claim: true, ledger: [Jb, H, F], now }).act !== 'fire'
+      && decide({ event: 'labeled', label: WAKE, issue: woke, claim: true, ledger: [H1, H, F], now }).act !== 'fire'
+      && decide({ event: 'labeled', label: WAKE, issue: woke, claim: true, ledger: [{ ...H, seen: null }, F], now }).act !== 'fire'
+      && decide({ event: 'labeled', label: WAKE, issue: woke, claim: true, ledger: [{ ...Jb, id: 498 }, H, F], now }).act === 'fire',
+    '#102: a released hand-off frees no claim while a start it never read sits beside it (the job\'s or another hand-off\'s), nor without `seen`; a start it read before deciding does not keep the claim');
+    strip(); st.labels = []; issues.get(21).labels = [];
+  }
+  {
     // two senders hand off to the same project in the same moment: exactly one of them starts the run
     add({ number: 23 }); add({ number: 24 });
-    const both = await Promise.all([handoff(['--issue', '23'], { HANDOFF_SETTLE_MS: '400' }), handoff(['--issue', '24'], { HANDOFF_SETTLE_MS: '400' })]);
+    const both = await Promise.all([handoff(['--issue', '23'], { HANDOFF_READ_MS: '400' }), handoff(['--issue', '24'], { HANDOFF_READ_MS: '400' })]);
     const starts = both.filter((r) => /HANDOFF: START/.test(r.out)).length, queued = both.filter((r) => /HANDOFF: QUEUED/.test(r.out)).length;
     ok(starts === 1 && queued === 1 && st.labels.includes(CLAIM), 'two hand-offs at the same moment start exactly one run; the other queues its item (one run at a time)');
     // the one that kept the run could not start it: its release works whichever receipt is the newer
@@ -756,10 +833,10 @@ ok(s.state === st.number && s.emptyStreak === 0 && s.cap === DAILY_CAP && s.clai
   add({ number: 26 }); st.labels = []; taskFile = JSON.stringify({ runTask: 'trig_01K065' });
   postAs = { user: { login: 'org-reader', type: 'User' }, author_association: 'MEMBER' };
   perms['org-reader'] = { permission: 'read', role_name: 'read' };
-  const ro = await run(['handoff', '--repo', 'o/r', '--issue', '26'], { GITHUB_ACTIONS: '', HANDOFF_SETTLE_MS: '0' });
+  const ro = await run(['handoff', '--repo', 'o/r', '--issue', '26'], { GITHUB_ACTIONS: '', HANDOFF_READ_MS: '0' });
   perms['org-reader'] = { permission: 'write', role_name: 'write' };
   st.labels = []; issues.get(26).labels = []; st.comments = keep;
-  const rw = await run(['handoff', '--repo', 'o/r', '--issue', '26'], { GITHUB_ACTIONS: '', HANDOFF_SETTLE_MS: '0' });
+  const rw = await run(['handoff', '--repo', 'o/r', '--issue', '26'], { GITHUB_ACTIONS: '', HANDOFF_READ_MS: '0' });
   postAs = null; delete perms['org-reader'];
   ok(/HANDOFF: QUEUED this account's receipt does not count/.test(ro.out) && /HANDOFF: START trig_01K065/.test(rw.out), 'K065: a hand-off by a member who may only read starts nothing; with write it starts the run');
   st.labels = []; issues.get(26).labels = []; st.comments = keep; taskFile = null;

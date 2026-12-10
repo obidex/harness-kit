@@ -27,7 +27,7 @@ import { parseYaml, triggers, gh, validateSchema, fileHash, renderLane, unrender
 import { scrub } from './scrub.mjs';
 import { plan as settingsPlan, validate as settingsValidate, SETTINGS_PATH } from './hands.mjs';
 import { loadSet, DEFAULT_BUDGET } from './load.mjs';
-import { problems as decisionProblems, load as loadDecisions, folderFor, verifiedMove, recordedEdit } from './decisions.mjs';
+import { problems as decisionProblems, load as loadDecisions, folderFor, verifiedMove, recordedEdit, diffParts } from './decisions.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
@@ -162,16 +162,22 @@ const records = (log) => (log || '').split(`\x1e${NONCE}`).filter((c) => c.trim(
 const commitLog = (n) => git('log', `-${n}`, `--format=${REC}%H%x1f%an%x1f%s%x1f%b`) || '';
 // --- the baseline: the project's accepted FAILs (whole rules) and known commit exceptions -------------
 // An entry with `commits` (each a SHA of 7+ characters) is a known exception, not an accepted rule: the
-// rule skips exactly those commits (history that is never rewritten) and still FAILs on any other.
+// rule skips exactly those commits (history that is never rewritten) and still FAILs on any other. A short entry
+// is first resolved to the one commit it names in this clone, and a record is skipped only on its full SHA: a
+// commit made to share a listed prefix makes that entry ambiguous, so it skips nothing (kit#166 finding 2).
 // Honoured by A10, O09, C17's lost-lines test (K067) and C17's never-edited test (K073).
 const basePath = opt('--baseline') ? resolve(opt('--baseline')) : join(root, '.harness/audit-baseline.json');
 let baseline = [];
 try { baseline = existsSync(basePath) ? JSON.parse(readFileSync(basePath, 'utf8')).results || [] : []; } catch (e) { if (flags.has('--strict')) throw e; }
-const knownCommits = (id) => baseline.filter((r) => r.id === id && Array.isArray(r.commits)).flatMap((r) => r.commits).filter((c) => /^[0-9a-f]{7,40}$/.test(c));
+const fullSha = (k) => (k.length === 40 ? k : (git('rev-parse', '--verify', '--quiet', `${k}^{commit}`) || '').trim());
+const knownCommits = (id) => [...new Set(baseline.filter((r) => r.id === id && Array.isArray(r.commits)).flatMap((r) => r.commits)
+  .map((c) => String(c).toLowerCase()).filter((c) => /^[0-9a-f]{7,40}$/.test(c)).map(fullSha).filter((c) => /^[0-9a-f]{40}$/.test(c)))];
+/** A record's commit: its first field, the full `%H` every log a baseline entry is matched against opens with. */
+const shaOf = (c) => c.trim().split(/[\x1f\s]/)[0].toLowerCase();
 /** The commits of a log, less the rule's known exceptions; `skipped` is how many were left out. */
 const exceptCommits = (id, log) => {
   const known = knownCommits(id), all = records(log);
-  const kept = all.filter((c) => !known.some((k) => c.trim().startsWith(k)));
+  const kept = all.filter((c) => !known.includes(shaOf(c)));
   return { kept, skipped: all.length - kept.length, note: all.length - kept.length ? `; ${all.length - kept.length} known exception(s) in the baseline skipped` : '' };
 };
 
@@ -435,7 +441,9 @@ const checks = {
       // lost still FAILs
       const diff = git('log', '-50', '-p', `--format=${REC}%H`, '--', d) || '';
       const { kept, note } = exceptCommits('C17', diff);
-      const losing = kept.filter((c) => c.split('\n').some((l) => /^-[^-]/.test(l) && l.trim() !== '-')).map((c) => c.trim().slice(0, 40));
+      // a removed line is read inside a hunk only (diffParts), so a removed Markdown bullet (`-- point`) counts too,
+      // never mistaken for a `---` header (kit#166 finding 1)
+      const losing = kept.filter((c) => diffParts(c, d, folderFor(d)).removed.length).map(shaOf);
       const moves = losing.filter((sha) => verifiedMove(git('show', '--format=', '-p', sha, '--', d, folderFor(d)) || '', d, folderFor(d)));
       const removing = losing.filter((sha) => !moves.includes(sha)).map((sha) => sha.slice(0, 7));
       const moveNote = moves.length ? `; ${moves.length} verified move(s) out of the closed log (${moves.map((x) => x.slice(0, 7)).join(', ')})` : '';

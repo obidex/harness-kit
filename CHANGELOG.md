@@ -3,6 +3,29 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.91.2 · 2026-12-10 · start decisions read the STATE issue; two audit gaps closed (#98, #102)
+
+A start decision after a receipt read the repository-wide comment listing, which can lag a comment written seconds
+ago, so a hand-off could keep its start beside a job receipt it did not see yet. A hand-off whose read-back failed
+left its claim for 6 hours with no fail mark, and a refused "started" record could spend a start later. Two audit
+findings from the review of 0.91.1 are closed too. No always-loaded text and no adapter changed, so there is no
+replay result. A project's files change only in the tools folder and the wake and decisions guides.
+
+- **`wake.mjs`** (#98): the hand-off's read-back, the job's back-off, `--failed` and `started` read the STATE
+  issue's own comments (three tries; the job falls back to the repository listing); the caps still count the
+  whole repository. `--failed` reads after the 10-second read wait, so a job whose receipt is still landing keeps
+  its claim. Tests shorten that wait with `HANDOFF_READ_MS` (was `HANDOFF_SETTLE_MS`).
+- **`wake.mjs`** (#102): a hand-off whose read-back fails writes its fail mark naming its own receipt, queues the
+  item and leaves the claim; while that released receipt is the newest start and no start it had not read sits
+  beside it, the next decision treats the claim as released. A `started` record whose author's permission cannot be read is deleted with the refusal.
+- **`audit.mjs`**: C17's lost-lines test reads removed lines inside a hunk, so a removed Markdown bullet counts;
+  a baseline `commits` entry is resolved to the one commit it names and matched on the full SHA, so a commit made
+  to share a listed short prefix is never skipped with it.
+- Checks: `test-wake` (#98 lagging listing, `--failed` race, #102 failed read-back and released claim, deleted
+  record) and `test-decisions` (removed bullet, two commits sharing a 7-character prefix); each fails on 0.91.1.
+
+Trial: 4 of 4 projects green at 497940f15b98
+
 ## 0.91.1 · 2026-12-10 · a planted record mark never skips a change the audit judges (#105)
 
 The audit split each `git log` it reads on U+001E, so a commit that put U+001E and a SHA the baseline lists into the
