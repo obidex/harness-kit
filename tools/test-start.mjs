@@ -30,6 +30,7 @@ bad({ ref: '' }, /ref must be a branch name/, 'an empty ref is refused');
 bad({ inputs: { release: '[0-9]+' } }, /anchored/, 'an unanchored pattern is refused');
 bad({ inputs: { release: '^[0-9]+\\$' } }, /anchored/, 'a pattern whose last $ is escaped is not anchored');
 bad({ inputs: { release: '^([0-9]$' } }, /does not compile/, 'a pattern that does not compile is refused');
+bad({ inputs: { release: '^a)|(b$' } }, /does not compile/, 'a pattern that compiles only inside the wrapper (an unbalanced parenthesis) is refused');
 bad({ inputs: { 'a b': '^x$' } }, /not an input name/, 'an input name with a space is refused');
 bad({ inputs: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`i${i}`, '^x$'])) }, /more than 10 inputs/, 'more than ten inputs are refused');
 bad({ secret: 'x' }, /unknown key/, 'an unknown key in an entry is refused');

@@ -59,7 +59,8 @@ export function listProblems(list) {
     for (const [k, p] of Object.entries(inputs)) {
       if (!INPUT.test(k)) out.push(`${at}: input ${JSON.stringify(k.slice(0, 40))} is not an input name`);
       if (typeof p !== 'string' || !p.startsWith('^') || !p.endsWith('$') || p.endsWith('\\$')) { out.push(`${at}: input ${k}: the pattern must be a string anchored ^…$`); continue; }
-      try { whole(p); } catch { out.push(`${at}: input ${k}: the pattern does not compile`); }
+      // compiled alone too: an unbalanced ")" could otherwise close the tool's own wrapper group (^a)|(b$)
+      try { new RegExp(p); whole(p); } catch { out.push(`${at}: input ${k}: the pattern does not compile`); }
     }
   }
   return out;
