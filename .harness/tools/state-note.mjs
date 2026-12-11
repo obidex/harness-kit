@@ -94,7 +94,7 @@ export function read(body) {
   }
   // An ask written anywhere else in the note is never counted, so it is refused, not passed (K082 review).
   lines.forEach((l, i) => { if (LOOSE_ITEM.test(l) && !(heads.length && i > heads[0] && i < end)) problems.push({ line: i + 1, why: `an owner ask outside ${HEADING}: move it there, or reword it under ${REMARKS}` }); });
-  // K106: a line that reports a merge carries its landing, or says it was not checked (C13; proof, not receipts)
+  // K107: a line that reports a merge carries its landing, or says it was not checked (C13; proof, not receipts)
   for (const u of unproven(body)) problems.push({ line: u.line, why: 'reports a merge with no landing (C13: merged is not landed): add the merge commit\'s result on the default branch (landed.mjs prints it), or "main CI not checked"' });
   const seen = new Set();
   for (const a of asks) { const key = `${a.do.toLowerCase()}|${a.answer}`; if (seen.has(key)) problems.push({ line: 0, why: `the same ask twice: "${a.do.slice(0, 60)}"` }); seen.add(key); }

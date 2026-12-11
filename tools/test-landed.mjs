@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// test-landed — merged is not landed (C13, K106), offline: the merge commit's own push runs decide, and a note
+// test-landed — merged is not landed (C13, K107), offline: the merge commit's own push runs decide, and a note
 // that reports a merge carries its landing.
 //
 //   node tools/test-landed.mjs        exit 0 = every case held

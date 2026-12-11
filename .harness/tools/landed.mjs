@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// landed — a merge is not the outcome: did the merge commit's own checks pass on the default branch (C13, K106)?
+// landed — a merge is not the outcome: did the merge commit's own checks pass on the default branch (C13, K107)?
 // No dependencies.
 //
 //   node .harness/tools/landed.mjs <owner/name#N> [<owner/name#N> …]     reads only; GH_TOKEN

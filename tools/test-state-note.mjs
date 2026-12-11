@@ -93,7 +93,7 @@ r = await run(['check', '--issue', '55', '--repo', 'o/r'], { GITHUB_API_URL: api
 ok(r.code === 2 && /answered 404/.test(r.err), 'a note that cannot be read fails the check, never passes it');
 srv.close();
 
-// --- K106: merged is not landed ---------------------------------------------------------------------
+// --- K107: merged is not landed ---------------------------------------------------------------------
 const bareMerge = read(note(NONE, '- app#411 merged a341688\n- app#412 merged b2, main CI green\n- app#413 merged c3 (main CI not checked)\n'));
 ok(bareMerge.problems.length === 1 && /merged is not landed/.test(bareMerge.problems[0].why) && bareMerge.problems[0].line === 12,
   'a state note line that reports a merge with no landing fails with its line; one with its result or "not checked" passes');

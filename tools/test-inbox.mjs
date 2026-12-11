@@ -315,7 +315,7 @@ const bad = await run(['wake', '--repo', 'o/r', '--issue', '1'], { ...wired, INB
 ok(bad.code === 1 && fires.length === 1, 'wake refuses a URL that is not a routine fire endpoint (the token goes nowhere else)');
 
 ok((await run(['state', '--repo', 'o/r', '--issue', '1', '--to', 'done'])).code === 1, 'done without evidence is refused');
-{ // K106: a done note that reports a merge says what landed, or that it was not checked; nothing is written before
+{ // K107: a done note that reports a merge says what landed, or that it was not checked; nothing is written before
   const before = JSON.stringify(issues[0]);
   const bare = await run(['state', '--repo', 'o/r', '--issue', '1', '--to', 'done', '--note', 'PR #9 merged']);
   ok(bare.code === 1 && /merged is not landed/.test(bare.out) && /landed\.mjs/.test(bare.out) && JSON.stringify(issues[0]) === before, 'done whose note reports a merge with no landing is refused, naming the fix, and writes nothing');
@@ -456,7 +456,7 @@ const failure = async (f) => { try { await f(); return null; } catch (e) { retur
   ok(e?.message === 'GET /repos/o/no/issues answered 422: {"message":"no"}' && e.status === 422, 'a refused call throws with its status, naming the method, the path without its query and the status, with the start of the answer');
   { const landed = await import('../.harness/tools/landed.mjs');
     ok(['unproven', 'claimProblem'].every((k) => String(inboxLib[k]) === String(landed[k])) && ['MERGED', 'NOT_A_CLAIM', 'LANDING'].every((k) => String(inboxLib[k]) === String(landed[k])),
-      'its done-note merge check is an exact copy of landed.mjs\'s (K106), so a host that fetches this file alone runs the same check'); }
+      'its done-note merge check is an exact copy of landed.mjs\'s (K107), so a host that fetches this file alone runs the same check'); }
   ok(['ghCall', 'ghClient', 'ghPages'].every((k) => typeof inboxLib[k] === 'function' && String(inboxLib[k]) === String(kitLib[k])),
     'its GitHub client is an exact copy of lib.mjs\'s: the files a host fetches alone (this one, ask.mjs, explain.mjs) need no lib.mjs');
   // what hosts fetch by pin, without the rest of the folder: each set imports only from itself

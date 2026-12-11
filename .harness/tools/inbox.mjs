@@ -59,7 +59,7 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// The done note's merge check (C13, K106): an exact copy of landed.mjs's, which test-inbox compares, since a host
+// The done note's merge check (C13, K107): an exact copy of landed.mjs's, which test-inbox compares, since a host
 // may fetch this file alone.
 // A line that says something merged. Not: "not merged", "unmerged", "once/when/after/until/if merged", "auto-merge".
 export const MERGED = /\bmerged\b/i;
@@ -535,7 +535,7 @@ async function main() {
     const n = Number(opt('--issue')), to = opt('--to'), note = opt('--note');
     if (!STATES.includes(to) || to === 'queued') throw new Error(`--to must be working, blocked or done`);
     if ((to === 'done' || to === 'blocked') && !note) throw new Error(`--to ${to} needs --note (${to === 'done' ? 'the completion evidence' : 'the reason'})`);
-    // K106: a done note that reports a merge says what landed, or says it was not checked
+    // K107: a done note that reports a merge says what landed, or says it was not checked
     if (to === 'done' && claimProblem(note)) throw new Error(`--note: ${claimProblem(note)}`);
     // K083: validated before any read, so a bad option writes nothing
     const given = (flag) => (argv.includes(flag) ? (opt(flag) ?? '') : undefined);
