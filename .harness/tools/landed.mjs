@@ -33,17 +33,20 @@ const OK = new Set(['success', 'skipped', 'neutral']);
 
 // A line that says something merged. Not: "not merged", "unmerged", "once/when/after/until/if merged", "auto-merge".
 export const MERGED = /\bmerged\b/i;
-export const NOT_A_CLAIM = /\b(?:not|never|un|isn't|wasn't|hasn't|haven't|nothing|none|no|0)\s*[- ]?(?:yet\s+|been\s+|PRs?\s+)?merged\b|\b(?:once|when|after|until|before|if|to be|can be|will be|gets?|be)\b[^.;,\n]{0,30}?\bmerged\b|\bauto-merged\b|\bmerged\?|\bmerged[- ](?:PRs?|list)\b|\bmerged\s*(?:PRs?)?\s*:\s*(?:none|0)\b/i;
+export const NOT_A_CLAIM = /(?:\b(?:not|never|un|isn't|wasn't|hasn't|haven't|nothing|none|no)|(?:^|\s)0)\s*[- ]?(?:yet\s+|been\s+|PRs?\s+)?merged\b|\b(?:once|when|after|until|before|if|to be|can be|will be|gets?|be)\b[^.;,\n]{0,30}?\bmerged\b|\bauto-merged\b|\bmerged\?|\bmerged[- ](?:PRs?|list)\b|\bmerged\s*(?:PRs?)?\s*:\s*(?:none|0)\b/i;
 // The landing, said: this tool's word, a result of the default branch's checks, or "not checked" on purpose.
-export const LANDING = /\blanded\b|\bLANDED:|\bnot checked\b|\bunchecked\b|\b(?:main|master|default[- ]branch|merge commit(?:'s)?)\b[^\n]{0,60}?\b(?:green|red|passed|failed|success|failure|running|queued|cancelled)\b|\b(?:green|red|passed|failed|success|failure|running)\b[^\n]{0,40}\b(?:on|at)\s+(?:main|master|the default branch)\b/i;
+export const LANDING = /\blanded\s+(?:GREEN|RED|RUNNING|NONE)\b|\bLANDED:|\bnot checked\b|\bunchecked\b|\b(?:main|master|default[- ]branch|merge commit(?:'s)?)\b[^\n]{0,60}?\b(?:green|red|passed|failed|success|failure|running|queued|cancelled)\b|\b(?:green|red|passed|failed|success|failure|running)\b[^\n]{0,40}\b(?:on|at)\s+(?:main|master|the default branch)\b/i;
 
 /** The lines of `text` that report a merge without its landing: `[{ line, text }]` (1-based). */
 export function unproven(text) {
   return String(text ?? '').split(/\r?\n/).flatMap((l, i) => {
-    if (!MERGED.test(l) || LANDING.test(l)) return [];
-    // every "merged" on the line is negated or conditional: no claim
-    const claims = [...l.matchAll(/\bmerged\b/gi)].filter((m) => { const from = Math.max(0, m.index - 30); const cut = l.slice(from, m.index).search(/[.;,][^.;,]*$/); return !NOT_A_CLAIM.test(l.slice(cut < 0 ? from : from + cut + 1, m.index + 12)); });
-    return claims.length ? [{ line: i + 1, text: l.trim().slice(0, 160) }] : [];
+    if (!MERGED.test(l)) return [];
+    // A line is judged part by part (split at ";" and " · "): a part that reports a merge carries its landing, or the
+    // next part does when that part reports no merge of its own. A negated or conditional "merged" is no claim.
+    const parts = l.split(/;|\s·\s/);
+    const claims = (s) => [...s.matchAll(/\bmerged\b/gi)].some((m) => { const from = Math.max(0, m.index - 30); const cut = s.slice(from, m.index).search(/[.,]\s(?!.*[.,]\s)/); return !NOT_A_CLAIM.test(s.slice(cut < 0 ? from : from + cut + 2, m.index + 12)); });
+    const bad = parts.some((p, k) => claims(p) && !LANDING.test(p) && !(k + 1 < parts.length && !claims(parts[k + 1]) && LANDING.test(parts[k + 1])));
+    return bad ? [{ line: i + 1, text: l.trim().slice(0, 160) }] : [];
   });
 }
 

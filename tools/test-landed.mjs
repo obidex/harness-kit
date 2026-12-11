@@ -15,9 +15,9 @@ let n = 0;
 const ok = (cond, what) => { n++; if (!cond) { console.log(`test-landed: FAIL ${n}. ${what}`); process.exit(1); } console.log(`test-landed: ok ${n}. ${what}`); };
 
 // --- the note check ---------------------------------------------------------------------------------
-const claims = ['PR #12 merged.', 'infra#411 merged a341688', 'kit 0.91.3 MERGED ae9b7a6, tag v0.91.3', 'merged as abc123', 'Both PRs were merged this morning', 'PR #5 was merged', 'PR #12 merged, CI green', 'checks passed, merged #12', '#4 not merged; #5 merged'];
+const claims = ['PR #12 merged.', 'app#411 merged a341688', 'kit 0.91.3 MERGED ae9b7a6, tag v0.91.3', 'merged as abc123', 'Both PRs were merged this morning', 'PR #5 was merged', 'PR #12 merged, CI green', 'checks passed, merged #12', '#4 not merged; #5 merged', '#4 not merged yet, #5 merged abc', 'PR #9 merged after CI passed', '#5 merged abc; #6 merged def, main CI green', '#5 merged abc, not landed yet', '#5 merged abc, will run landed.mjs later', 'kit 0.92.0 merged'];
 for (const c of claims) ok(unproven(c).length === 1, `a merge reported with no landing is caught: "${c}"`);
-const proven = ['PR #12 merged, main CI green (run 48455407285)', 'infra#411 merged a341688; ci-ok success on main', 'PR #5 merged; merge commit ci-ok passed', 'merged ae9b7a6, LANDED: GREEN obidex/x#1',
+const proven = ['PR #12 merged, main CI green (run 48455407285)', 'app#411 merged a341688; ci-ok success on main', 'PR #5 merged; merge commit ci-ok passed', 'merged ae9b7a6, LANDED: GREEN o/x#1',
   'merged 37d9a7f (main CI not checked)', 'merged; landed RED, fix card #5 open', 'merged 89ef82b, checks on main still running', 'merged abc, green on main'];
 for (const c of proven) ok(unproven(c).length === 0, `a merge reported with its landing (or "not checked") passes: "${c}"`);
 const notClaims = ['not merged yet', 'unmerged branch left', 'auto-merge is on; it will be merged when checks pass', 'close #5 once merged', 'nothing merged today', 'the update PR, after it is merged, lands the tools', 'Is it merged?', 'blocked until #7 is merged', 'hasn\'t merged', 'Merged: none', 'no PR merged', '0 merged', 'the merged-PR list', 'will be auto-merged once checks pass', 'once the review passes it is merged by the gate'];
@@ -38,7 +38,7 @@ ok(verdict([run('ci', 'success', { event: 'pull_request' })], 'main').word === '
 ok(verdict([run('ci', 'success', { head_branch: 'other' })], 'main').word === 'NONE', 'a push run on another branch does not count');
 ok(verdict([run('ci', 'failure', { created_at: '2026-12-11T00:00:00Z' }), run('ci', 'success', { created_at: '2026-12-11T01:00:00Z' })], 'main').word === 'GREEN', 'the newest run of each workflow counts: a re-run that passed turns it GREEN');
 ok(verdict([run('ci', 'failure', { id: 9 }), run('ci', 'success', { id: 3 })], 'main').word === 'RED', 'two runs of one workflow at the same time: the higher id (the newer) counts, whatever the order GitHub lists them in');
-ok(refOf('obidex/infra#411')?.pr === 411 && refOf('obidex/infra#411')?.repo === 'obidex/infra' && refOf('#411') === null && refOf('infra 411') === null, 'a reference is owner/name#N');
+ok(refOf('o/app#411')?.pr === 411 && refOf('o/app#411')?.repo === 'o/app' && refOf('#411') === null && refOf('app 411') === null, 'a reference is owner/name#N');
 
 // --- reading GitHub, through the command line -------------------------------------------------------
 const state = { prs: {}, runs: {}, down: false };
@@ -80,6 +80,11 @@ state.total = 250;
 state.prs['5'] = { state: 'closed', merged_at: 'x', merge_commit_sha: 'ddddddd4444', base: {} };
 const nob = await cli(['o/r#5']);
 ok(nob.code === 1 && /LANDED: UNKNOWN o\/r#5: GitHub gave no base branch/.test(nob.out), 'no base branch: UNKNOWN, never a reading of every branch');
+state.total = 0;
+state.prs['6'] = { state: 'closed', merged_at: 'x', merge_commit_sha: 'ddddddd4444', base: { ref: 'main' } };
+state.total = 250;
+const cut = await cli(['o/r#6']);
+ok(cut.code === 1 && /LANDED: UNKNOWN o\/r#6: 250 runs on that commit, more than one page read/.test(cut.out) && !/GREEN/.test(cut.out), 'more runs on the commit than one page: UNKNOWN, never green on a page that may hide a red run');
 state.total = 0;
 ok((await cli(['infra 4'])).code === 2 && (await cli([])).code === 2 && (await cli(['--repo', 'o/r', '--pr', 'x'])).code === 2, 'a bad reference is a usage error, exit 2');
 state.down = true;

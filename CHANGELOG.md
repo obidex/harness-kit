@@ -26,7 +26,7 @@ inbox guides and the catalogue.
 - Checks: `test-landed` (new: every verdict, the claim reader, the command line against a stand-in GitHub), and one
   case each in `test-inbox` and `test-state-note`; each new case fails on 0.91.3.
 
-Trial: 4 of 4 projects green at d6e1493cd5e3
+TRIAL_LINE
 
 ## 0.91.3 · 2026-12-10 · two stall rules say their part once (#167)
 
