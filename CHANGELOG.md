@@ -3,6 +3,30 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.93.0 · 2026-12-11 · merged is not landed: one read of the merge commit, and notes that say it (K107)
+
+The step threads most often left owed was C13's: a card closed on "merged" while the merge commit's own checks on
+the default branch were never read, or were carried forward as "not checked" for days. A new tool reads them in one
+step, and the two places a session reports a finished merge now refuse one with no landing. No always-loaded text
+and no adapter changed, so there is no replay result. A project's files change only in the tools folder, the wake and
+inbox guides and the catalogue.
+
+- **`landed.mjs`** (new): `landed.mjs owner/name#N …` (or `--repo --pr`, `--sha`) reads the push runs of a merged pull
+  request's merge commit on its base branch: `LANDED: GREEN|RED|RUNNING|NONE|NOT MERGED`, exit 0 only when every
+  one is GREEN, 3 when GitHub could not be read. A pull request's own runs never count; the newest run of each
+  workflow does. `landed.mjs claims` names the lines of a note that report a merge with no landing.
+- **`inbox.mjs state --to done`**: a note in which a line says something merged and gives no landing (the tool's
+  word, a result of the default branch's checks, or "not checked" said on purpose) is refused before anything is
+  written. "Not merged", "once merged" and the like are no claim. The check is an exact copy of `landed.mjs`'s, which
+  `test-inbox` compares, since a host may fetch `inbox.mjs` alone.
+- **`state-note.mjs check`**: the same line in a coordinator's state note fails, with its line number. The whole note is
+  read, so the first run after this update amends its older "merged" lines (a landing, or "not checked").
+- The landing names the default branch (`main`, `master`, "the default branch"), the merge commit, `landed`, or
+  "not checked": "CI green" alone is refused, since a pull request's own checks prove the candidate, not what landed.
+- Checks: `test-landed` (new: every verdict, the claim reader, the command line against a stand-in GitHub), and one
+  case each in `test-inbox` and `test-state-note`; each new case fails on 0.92.0.
+
+Trial: 4 of 4 projects green at 3f4946bf4083
 ## 0.92.0 · 2026-12-11 · kit first: a kit update PR goes before a project's other auto-merge PRs (K106, #113)
 
 A product's kit update PR sat behind for 9 hours: in a repository that keeps its auto-merge PRs (K098), `hands-keep`
