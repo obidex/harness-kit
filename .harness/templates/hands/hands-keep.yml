@@ -10,6 +10,8 @@
 # A repository whose .github/harness-settings.json says keep.auto_merge true has its other auto-merge PRs
 # kept as well (K098): one at a time, the oldest behind one whose required checks did not fail, never while
 # another is up to date with its checks running; never a draft, a fork's, a Dependabot one or a conflicted one.
+# Kit first (K106): while a kit update PR with auto-merge on is open there and not red, none of them is updated, so
+# no product PR merges ahead of it and sends it behind again; a project's own keeper puts it first the same way.
 # It runs only while such a PR is open or a repository opts in: hands-update turns this workflow on, and
 # runs it once, when it opens or finds a kit PR; the first run that finds none (younger than
 # HANDS_KEEP_HOURS, default 72) and no repository opted in turns it off again. A workflow turned off this

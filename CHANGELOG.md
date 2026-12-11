@@ -3,6 +3,24 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.92.0 · 2026-12-11 · kit first: a kit update PR goes before a project's other auto-merge PRs (K106, #113)
+
+A product's kit update PR sat behind for 9 hours: in a repository that keeps its auto-merge PRs (K098), `hands-keep`
+updated a product PR beside the kit PR, or while the kit PR's checks ran, and the product PR merged first each time.
+Now the kit PR goes first. A project's own files change in the tools folder, `hands.md` and the adapter (A26, a
+lookup line); no always-loaded text changed.
+
+- **`hands.mjs keep`** (K106): in an opted-in repository, a kit update PR with auto-merge on holds every other
+  auto-merge update while it is updated this run, or in flight by K098's rule (checks running, or green with
+  nothing else holding it). A red, review-held, conflicted, draft or coordinator-merged (K075) kit PR holds nothing. The control repository's `hands-keep` copy
+  changes only in its header.
+- **Fallback for a dropped schedule**: a project's own keeper, which moves on its merges, picks the kit PR first
+  (`hands.md` "Kit first"); asked of the one project that opts in today.
+- **A26** (#113): post comments and PR bodies with `gh api` or the tool set that adds no footer (O09).
+- Checks: `test-hands` (kit first, unit and end to end; each fails without the hold); replay result for this version.
+
+Trial: 4 of 4 projects green at 92437b771772
+
 ## 0.91.3 · 2026-12-10 · two stall rules say their part once (#167)
 
 The owner chose to trim repeated always-loaded text now. Of the six overlaps asked about, two were true repeats and
