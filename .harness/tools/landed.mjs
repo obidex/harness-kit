@@ -2,7 +2,7 @@
 // landed — a merge is not the outcome: did the merge commit's own checks pass on the default branch (C13, K106)?
 // No dependencies.
 //
-//   node .harness/tools/landed.mjs <owner/name#N> [<owner/name#N> …]     reads only; GH_TOKEN or GITHUB_TOKEN
+//   node .harness/tools/landed.mjs <owner/name#N> [<owner/name#N> …]     reads only; GH_TOKEN
 //   node .harness/tools/landed.mjs --repo owner/name --pr N
 //   node .harness/tools/landed.mjs --repo owner/name --sha <commit>      a commit pushed to the default branch
 //   node .harness/tools/landed.mjs claims (--file <path> | --note "<text>")
@@ -15,6 +15,7 @@
 //   LANDED: RUNNING … a run on that commit has not finished: read it again when it ends (C25), never "green"
 //   LANDED: NONE   … no run on that commit yet (GitHub can start a push run late): read again, never "green"
 //   LANDED: NOT MERGED owner/name#N   still open or closed unmerged
+//   LANDED: UNKNOWN …  no base branch, or more runs on the commit than one page: read it on GitHub
 // Only push runs on the merge commit, on the default branch, count: a pull request's own runs prove the candidate,
 // not what landed. A run GitHub skipped or marked neutral counts as passed, as audit.mjs C13 reads it.
 // Exit 1 when any line is not GREEN, 2 on usage, 3 when GitHub could not be read.
@@ -32,16 +33,16 @@ const OK = new Set(['success', 'skipped', 'neutral']);
 
 // A line that says something merged. Not: "not merged", "unmerged", "once/when/after/until/if merged", "auto-merge".
 export const MERGED = /\bmerged\b/i;
-export const NOT_A_CLAIM = /\b(?:not|never|un|isn't|wasn't|nothing|none)\s*[- ]?(?:yet\s+|been\s+)?merged\b|\b(?:once|when|after|until|before|if|to be|can be|will be|gets?|be)\s+(?:(?:it|is|it's|they|are|was|were|been|has|have)\s+){0,3}merged\b|\bmerged\?/i;
+export const NOT_A_CLAIM = /\b(?:not|never|un|isn't|wasn't|hasn't|haven't|nothing|none|no|0)\s*[- ]?(?:yet\s+|been\s+|PRs?\s+)?merged\b|\b(?:once|when|after|until|before|if|to be|can be|will be|gets?|be)\b[^.;,\n]{0,30}?\bmerged\b|\bauto-merged\b|\bmerged\?|\bmerged[- ](?:PRs?|list)\b|\bmerged\s*(?:PRs?)?\s*:\s*(?:none|0)\b/i;
 // The landing, said: this tool's word, a result of the default branch's checks, or "not checked" on purpose.
-export const LANDING = /\blanded\b|\bLANDED:|\bnot checked\b|\bunchecked\b|\b(?:main|master|default[- ]branch|ci(?:-ok)?|checks?|push run|merge commit(?:'s)? (?:ci|checks?|run))\b[^\n]{0,60}?\b(?:green|red|passed|failed|success|failure|running|queued|cancelled)\b|\b(?:green|red)\b[^\n]{0,30}\b(?:on|at)\s+(?:main|master)\b/i;
+export const LANDING = /\blanded\b|\bLANDED:|\bnot checked\b|\bunchecked\b|\b(?:main|master|default[- ]branch|merge commit(?:'s)?)\b[^\n]{0,60}?\b(?:green|red|passed|failed|success|failure|running|queued|cancelled)\b|\b(?:green|red|passed|failed|success|failure|running)\b[^\n]{0,40}\b(?:on|at)\s+(?:main|master|the default branch)\b/i;
 
 /** The lines of `text` that report a merge without its landing: `[{ line, text }]` (1-based). */
 export function unproven(text) {
   return String(text ?? '').split(/\r?\n/).flatMap((l, i) => {
     if (!MERGED.test(l) || LANDING.test(l)) return [];
     // every "merged" on the line is negated or conditional: no claim
-    const claims = [...l.matchAll(/\bmerged\b/gi)].filter((m) => !NOT_A_CLAIM.test(l.slice(Math.max(0, m.index - 30), m.index + 8)));
+    const claims = [...l.matchAll(/\bmerged\b/gi)].filter((m) => { const from = Math.max(0, m.index - 30); const cut = l.slice(from, m.index).search(/[.;,][^.;,]*$/); return !NOT_A_CLAIM.test(l.slice(cut < 0 ? from : from + cut + 1, m.index + 12)); });
     return claims.length ? [{ line: i + 1, text: l.trim().slice(0, 160) }] : [];
   });
 }
@@ -60,12 +61,12 @@ export function refOf(s) {
 }
 
 /** The verdict for one commit's runs: { word, detail }. `runs` are workflow runs for that head_sha. */
-export function verdict(runs, branch) {
-  const mine = (runs || []).filter((r) => r.event === 'push' && (!branch || r.head_branch === branch));
+export function verdict(runs, branch, sha) {
+  const mine = (runs || []).filter((r) => r.event === 'push' && (!branch || r.head_branch === branch) && (!sha || r.head_sha === sha));
   if (!mine.length) return { word: 'NONE', detail: 'no push run on that commit yet' };
   // a workflow re-run keeps its id; the newest attempt of each workflow is what counts
   const latest = new Map();
-  for (const r of mine) { const k = r.workflow_id ?? r.name; const had = latest.get(k); if (!had || Date.parse(r.created_at || 0) >= Date.parse(had.created_at || 0)) latest.set(k, r); }
+  for (const r of mine) { const k = r.workflow_id ?? r.name; const had = latest.get(k); if (!had || Date.parse(r.created_at || 0) > Date.parse(had.created_at || 0) || (Date.parse(r.created_at || 0) === Date.parse(had.created_at || 0) && Number(r.id || 0) > Number(had.id || 0))) latest.set(k, r); }
   const list = [...latest.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const say = (r) => `${r.name} ${r.status === 'completed' ? r.conclusion : r.status}${r.html_url ? ` (${r.html_url})` : ''}`;
   const open = list.filter((r) => r.status !== 'completed');
@@ -84,11 +85,15 @@ export async function landing(call, { repo, pr, sha }) {
     if (!p?.merged_at || !p.merge_commit_sha) return { word: 'NOT MERGED', line: `LANDED: NOT MERGED ${label} (${p?.state || 'unknown'})` };
     sha = p.merge_commit_sha;
     branch = p.base?.ref;
+    if (!branch) return { word: 'UNKNOWN', line: `LANDED: UNKNOWN ${label}: GitHub gave no base branch` };
   } else {
     branch = (await call('GET', `/repos/${repo}`))?.default_branch;
+    sha = (await call('GET', `/repos/${repo}/commits/${encodeURIComponent(sha)}`))?.sha || sha;   // the full id: the run filter matches it whole
   }
-  const runs = (await call('GET', `/repos/${repo}/actions/runs?head_sha=${encodeURIComponent(sha)}&per_page=100`))?.workflow_runs || [];
-  const v = verdict(runs, branch);
+  const page = await call('GET', `/repos/${repo}/actions/runs?head_sha=${encodeURIComponent(sha)}&per_page=100`);
+  const runs = page?.workflow_runs || [];
+  if (Number(page?.total_count || 0) > runs.length) return { word: 'UNKNOWN', line: `LANDED: UNKNOWN ${label}: ${page.total_count} runs on that commit, more than one page read` };
+  const v = verdict(runs, branch, sha);
   return { word: v.word, line: `LANDED: ${v.word} ${label} ${String(sha).slice(0, 7)} on ${branch || 'the default branch'}: ${v.detail}` };
 }
 

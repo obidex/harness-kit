@@ -19,11 +19,14 @@ inbox guides and the catalogue.
   word, a result of the default branch's checks, or "not checked" said on purpose) is refused before anything is
   written. "Not merged", "once merged" and the like are no claim. The check is an exact copy of `landed.mjs`'s, which
   `test-inbox` compares, since a host may fetch `inbox.mjs` alone.
-- **`state-note.mjs check`**: the same line in a coordinator's state note fails, with its line number.
+- **`state-note.mjs check`**: the same line in a coordinator's state note fails, with its line number. The whole note is
+  read, so the first run after this update amends its older "merged" lines (a landing, or "not checked").
+- The landing names the default branch (`main`, `master`, "the default branch"), the merge commit, `landed`, or
+  "not checked": "CI green" alone is refused, since a pull request's own checks prove the candidate, not what landed.
 - Checks: `test-landed` (new: every verdict, the claim reader, the command line against a stand-in GitHub), and one
   case each in `test-inbox` and `test-state-note`; each new case fails on 0.91.3.
 
-Trial: 4 of 4 projects green at 2e197b8d6abe
+TRIAL_LINE
 
 ## 0.91.3 · 2026-12-10 · two stall rules say their part once (#167)
 

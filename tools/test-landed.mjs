@@ -15,12 +15,12 @@ let n = 0;
 const ok = (cond, what) => { n++; if (!cond) { console.log(`test-landed: FAIL ${n}. ${what}`); process.exit(1); } console.log(`test-landed: ok ${n}. ${what}`); };
 
 // --- the note check ---------------------------------------------------------------------------------
-const claims = ['PR #12 merged.', 'infra#411 merged a341688', 'kit 0.91.3 MERGED ae9b7a6, tag v0.91.3', 'merged as abc123', 'Both PRs were merged this morning', 'PR #5 was merged'];
+const claims = ['PR #12 merged.', 'infra#411 merged a341688', 'kit 0.91.3 MERGED ae9b7a6, tag v0.91.3', 'merged as abc123', 'Both PRs were merged this morning', 'PR #5 was merged', 'PR #12 merged, CI green', 'checks passed, merged #12', '#4 not merged; #5 merged'];
 for (const c of claims) ok(unproven(c).length === 1, `a merge reported with no landing is caught: "${c}"`);
-const proven = ['PR #12 merged, main CI green (run 48455407285)', 'infra#411 merged a341688; ci-ok success on main', 'merged ae9b7a6, LANDED: GREEN obidex/x#1',
+const proven = ['PR #12 merged, main CI green (run 48455407285)', 'infra#411 merged a341688; ci-ok success on main', 'PR #5 merged; merge commit ci-ok passed', 'merged ae9b7a6, LANDED: GREEN obidex/x#1',
   'merged 37d9a7f (main CI not checked)', 'merged; landed RED, fix card #5 open', 'merged 89ef82b, checks on main still running', 'merged abc, green on main'];
 for (const c of proven) ok(unproven(c).length === 0, `a merge reported with its landing (or "not checked") passes: "${c}"`);
-const notClaims = ['not merged yet', 'unmerged branch left', 'auto-merge is on; it will be merged when checks pass', 'close #5 once merged', 'nothing merged today', 'the update PR, after it is merged, lands the tools', 'Is it merged?'];
+const notClaims = ['not merged yet', 'unmerged branch left', 'auto-merge is on; it will be merged when checks pass', 'close #5 once merged', 'nothing merged today', 'the update PR, after it is merged, lands the tools', 'Is it merged?', 'blocked until #7 is merged', 'hasn\'t merged', 'Merged: none', 'no PR merged', '0 merged', 'the merged-PR list', 'will be auto-merged once checks pass', 'once the review passes it is merged by the gate'];
 for (const c of notClaims) ok(unproven(c).length === 0, `a line that reports no merge passes: "${c}"`);
 const many = unproven('# State\n- #5 merged abc\n- #6 merged def, main CI green\n- #7 not merged\n- #8 merged ghi');
 ok(many.length === 2 && many[0].line === 2 && many[1].line === 5, 'each line is judged alone, with its line number');
@@ -37,6 +37,7 @@ ok(verdict([], 'main').word === 'NONE', 'no run yet: NONE, never green');
 ok(verdict([run('ci', 'success', { event: 'pull_request' })], 'main').word === 'NONE', 'a pull request\'s own runs prove the candidate, not what landed: they do not count');
 ok(verdict([run('ci', 'success', { head_branch: 'other' })], 'main').word === 'NONE', 'a push run on another branch does not count');
 ok(verdict([run('ci', 'failure', { created_at: '2026-12-11T00:00:00Z' }), run('ci', 'success', { created_at: '2026-12-11T01:00:00Z' })], 'main').word === 'GREEN', 'the newest run of each workflow counts: a re-run that passed turns it GREEN');
+ok(verdict([run('ci', 'failure', { id: 9 }), run('ci', 'success', { id: 3 })], 'main').word === 'RED', 'two runs of one workflow at the same time: the higher id (the newer) counts, whatever the order GitHub lists them in');
 ok(refOf('obidex/infra#411')?.pr === 411 && refOf('obidex/infra#411')?.repo === 'obidex/infra' && refOf('#411') === null && refOf('infra 411') === null, 'a reference is owner/name#N');
 
 // --- reading GitHub, through the command line -------------------------------------------------------
@@ -47,8 +48,9 @@ const srv = createServer((q, s) => {
   if (state.down) return send(500, { message: 'down' });
   let m;
   if ((m = u.pathname.match(/^\/repos\/o\/r\/pulls\/(\d+)$/))) return state.prs[m[1]] ? send(200, state.prs[m[1]]) : send(404, { message: 'Not Found' });
-  if (u.pathname === '/repos/o/r/actions/runs') return send(200, { workflow_runs: state.runs[u.searchParams.get('head_sha')] || [] });
+  if (u.pathname === '/repos/o/r/actions/runs') { const w = state.runs[u.searchParams.get('head_sha')] || []; return send(200, { total_count: state.total || w.length, workflow_runs: w }); }
   if (u.pathname === '/repos/o/r') return send(200, { default_branch: 'main' });
+  if ((m = u.pathname.match(/^\/repos\/o\/r\/commits\/(\w+)$/))) return send(200, { sha: m[1] === 'eeeeeee' ? 'eeeeeee5555' : m[1] });
   send(404, { message: 'Not Found' });
 });
 await new Promise((d) => srv.listen(0, '127.0.0.1', d));
@@ -58,8 +60,8 @@ state.prs['1'] = { state: 'closed', merged_at: '2026-12-11T00:00:00Z', merge_com
 state.prs['2'] = { state: 'closed', merged_at: '2026-12-11T00:00:00Z', merge_commit_sha: 'bbbbbbb2222', base: { ref: 'main' } };
 state.prs['3'] = { state: 'open', merged_at: null, merge_commit_sha: 'ccc', base: { ref: 'main' } };
 state.prs['4'] = { state: 'closed', merged_at: '2026-12-11T00:00:00Z', merge_commit_sha: 'ddddddd4444', base: { ref: 'main' } };
-state.runs.aaaaaaa1111 = [run('ci-ok', 'success'), run('ci-ok', 'success', { event: 'pull_request', head_branch: 'feature' })];
-state.runs.bbbbbbb2222 = [run('ci-ok', 'failure')];
+state.runs.aaaaaaa1111 = [run('ci-ok', 'success', { head_sha: 'aaaaaaa1111' }), run('ci-ok', 'success', { event: 'pull_request', head_branch: 'feature', head_sha: 'aaaaaaa1111' })];
+state.runs.bbbbbbb2222 = [run('ci-ok', 'failure', { head_sha: 'bbbbbbb2222' })];
 const g = await cli(['o/r#1']);
 ok(g.code === 0 && /^LANDED: GREEN o\/r#1 aaaaaaa on main: ci-ok success \(https:\/\/gh\.test\/ci-ok\)$/m.test(g.out), `a merged PR whose merge commit passed on main: GREEN, exit 0 (${g.out.trim()})`);
 const r = await cli(['o/r#1', 'o/r#2']);
@@ -68,9 +70,17 @@ const nm = await cli(['--repo', 'o/r', '--pr', '3']);
 ok(nm.code === 1 && /LANDED: NOT MERGED o\/r#3 \(open\)/.test(nm.out), 'an open PR is NOT MERGED, exit 1');
 const none = await cli(['o/r#4']);
 ok(none.code === 1 && /LANDED: NONE o\/r#4 ddddddd on main: no push run/.test(none.out), 'a merge with no push run yet is NONE, exit 1: never read as green');
-state.runs.eeeeeee5555 = [run('ci', 'success')];
-const sha = await cli(['--repo', 'o/r', '--sha', 'eeeeeee5555']);
-ok(sha.code === 0 && /LANDED: GREEN o\/r eeeeeee on main/.test(sha.out), 'a commit pushed to the default branch is read the same way');
+state.runs.eeeeeee5555 = [run('ci', 'success', { head_sha: 'eeeeeee5555' })];
+const sha = await cli(['--repo', 'o/r', '--sha', 'eeeeeee']);
+ok(sha.code === 0 && /LANDED: GREEN o\/r eeeeeee on main/.test(sha.out), 'a commit pushed to the default branch is read the same way, a short id resolved to the full one first');
+state.runs.ddddddd4444 = [run('ci-ok', 'success', { head_sha: 'ffffff' })];
+ok(/LANDED: NONE o\/r#4/.test((await cli(['o/r#4'])).out), 'a run for another commit never counts, even if GitHub returned it');
+state.runs.ddddddd4444 = Object.assign([run('ci-ok', 'success', { head_sha: 'ddddddd4444' })], {});
+state.total = 250;
+state.prs['5'] = { state: 'closed', merged_at: 'x', merge_commit_sha: 'ddddddd4444', base: {} };
+const nob = await cli(['o/r#5']);
+ok(nob.code === 1 && /LANDED: UNKNOWN o\/r#5: GitHub gave no base branch/.test(nob.out), 'no base branch: UNKNOWN, never a reading of every branch');
+state.total = 0;
 ok((await cli(['infra 4'])).code === 2 && (await cli([])).code === 2 && (await cli(['--repo', 'o/r', '--pr', 'x'])).code === 2, 'a bad reference is a usage error, exit 2');
 state.down = true;
 const down = await cli(['o/r#1']);

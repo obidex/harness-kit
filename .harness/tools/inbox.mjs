@@ -63,16 +63,16 @@ import { fileURLToPath } from 'node:url';
 // may fetch this file alone.
 // A line that says something merged. Not: "not merged", "unmerged", "once/when/after/until/if merged", "auto-merge".
 export const MERGED = /\bmerged\b/i;
-export const NOT_A_CLAIM = /\b(?:not|never|un|isn't|wasn't|nothing|none)\s*[- ]?(?:yet\s+|been\s+)?merged\b|\b(?:once|when|after|until|before|if|to be|can be|will be|gets?|be)\s+(?:(?:it|is|it's|they|are|was|were|been|has|have)\s+){0,3}merged\b|\bmerged\?/i;
+export const NOT_A_CLAIM = /\b(?:not|never|un|isn't|wasn't|hasn't|haven't|nothing|none|no|0)\s*[- ]?(?:yet\s+|been\s+|PRs?\s+)?merged\b|\b(?:once|when|after|until|before|if|to be|can be|will be|gets?|be)\b[^.;,\n]{0,30}?\bmerged\b|\bauto-merged\b|\bmerged\?|\bmerged[- ](?:PRs?|list)\b|\bmerged\s*(?:PRs?)?\s*:\s*(?:none|0)\b/i;
 // The landing, said: this tool's word, a result of the default branch's checks, or "not checked" on purpose.
-export const LANDING = /\blanded\b|\bLANDED:|\bnot checked\b|\bunchecked\b|\b(?:main|master|default[- ]branch|ci(?:-ok)?|checks?|push run|merge commit(?:'s)? (?:ci|checks?|run))\b[^\n]{0,60}?\b(?:green|red|passed|failed|success|failure|running|queued|cancelled)\b|\b(?:green|red)\b[^\n]{0,30}\b(?:on|at)\s+(?:main|master)\b/i;
+export const LANDING = /\blanded\b|\bLANDED:|\bnot checked\b|\bunchecked\b|\b(?:main|master|default[- ]branch|merge commit(?:'s)?)\b[^\n]{0,60}?\b(?:green|red|passed|failed|success|failure|running|queued|cancelled)\b|\b(?:green|red|passed|failed|success|failure|running)\b[^\n]{0,40}\b(?:on|at)\s+(?:main|master|the default branch)\b/i;
 
 /** The lines of `text` that report a merge without its landing: `[{ line, text }]` (1-based). */
 export function unproven(text) {
   return String(text ?? '').split(/\r?\n/).flatMap((l, i) => {
     if (!MERGED.test(l) || LANDING.test(l)) return [];
     // every "merged" on the line is negated or conditional: no claim
-    const claims = [...l.matchAll(/\bmerged\b/gi)].filter((m) => !NOT_A_CLAIM.test(l.slice(Math.max(0, m.index - 30), m.index + 8)));
+    const claims = [...l.matchAll(/\bmerged\b/gi)].filter((m) => { const from = Math.max(0, m.index - 30); const cut = l.slice(from, m.index).search(/[.;,][^.;,]*$/); return !NOT_A_CLAIM.test(l.slice(cut < 0 ? from : from + cut + 1, m.index + 12)); });
     return claims.length ? [{ line: i + 1, text: l.trim().slice(0, 160) }] : [];
   });
 }

@@ -324,8 +324,8 @@ ok((await run(['state', '--repo', 'o/r', '--issue', '1', '--to', 'working'])).co
 const w2 = await run(['wake', '--repo', 'o/r', '--issue', '1'], wired);
 ok(w2.code === 0 && /nobody woken/.test(w2.out) && fires.length === 1, 'a request already picked up never wakes the AI again');
 issues[0].body = setField(issues[0].body, 'Source', 'https://github.com/o/src/issues/12');   // asked from another project's item
-const d = await run(['state', '--repo', 'o/r', '--issue', '1', '--to', 'done', '--note', 'PR #9 merged, ci green']);
-ok(d.code === 0 && issues[0].state === 'closed' && parse(issues[0].body).Evidence === 'PR #9 merged, ci green' && issues[0].comments.at(-1).includes('PR #9'), 'done records the evidence on the issue and closes it');
+const d = await run(['state', '--repo', 'o/r', '--issue', '1', '--to', 'done', '--note', 'PR #9 merged, main CI green']);
+ok(d.code === 0 && issues[0].state === 'closed' && parse(issues[0].body).Evidence === 'PR #9 merged, main CI green' && issues[0].comments.at(-1).includes('PR #9'), 'done records the evidence on the issue and closes it');
 ok(/wake\.mjs handoff --repo o\/src --issue 12 --from o\/r$/m.test(d.out), 'done ends by naming the hand-off to the project that asked, read from the Source line (K056)');
 ok(JSON.parse((await run(['pending', '--repo', 'o/r'])).out).length === 0 && /already .*closed, done/.test((await run(send)).out), 'after done nothing is pending, and a resend points at the finished issue');
 // K076: a request filed by hand (the label, no inbox-id) gets its State line from `state`; blocked carries its reason
