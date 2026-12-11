@@ -119,10 +119,10 @@ update spoils that), a kit update PR (kept as above), a conflicted one and one w
 them fails only this part, with a line naming both permissions, and kit update PRs are kept as before.
 
 **Kit first (K106).** In such a repository a kit update PR with auto-merge on goes before every other auto-merge
-PR: in a run that updates it, or while it is up to date with its required checks running or passed (or GitHub
-is still working out its state), no other is updated, so no product PR merges ahead of it and sends it behind
-again. A kit PR whose required checks failed, a conflicted or draft one, or one waiting for its coordinator's
-merge (K075) holds nothing. A project that keeps its auto-merge PRs with a keeper of its own (one that moves on
+PR: in a run that updates it, or while it is in flight by the rule above (its required checks running, GitHub
+still working out its state, or green with nothing else holding it), no other is updated, so no product PR merges
+ahead of it and sends it behind again. A kit PR whose required checks failed, a green one something else holds (a
+review), a conflicted or draft one, or one without auto-merge (its coordinator merges it, K075) holds nothing. A project that keeps its auto-merge PRs with a keeper of its own (one that moves on
 its own merges, which GitHub's dropped schedules never stop) picks a kit update PR first and holds the others
 while it runs; that keeper is the fallback when `hands-keep`'s hourly run does not come.
 

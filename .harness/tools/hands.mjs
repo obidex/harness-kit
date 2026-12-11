@@ -404,11 +404,20 @@ async function requiredOf(repo, branch) {
 /**
  * Kit first (K106): in an opted-in repository a kit update PR with auto-merge on goes before every other
  * auto-merge PR. Each `{ pr, updated, checks }`: a kit PR updated this run holds the queue (its checks start
- * again); one that is up to date or still being worked out by GitHub holds it unless its required checks
- * failed (a red kit PR is its coordinator's to fix and never stops the others). Returns the holding PR or null.
+ * again); otherwise K098's rule for the one in flight: it holds while GitHub is still working out its state or
+ * its required checks run, or once they passed while nothing else holds it (clean, unstable, has_hooks: auto-merge
+ * merges it now). A red kit PR, or a green one something else holds (a review), never stops the others. Returns
+ * the holding PR or null.
  */
 export function kitHold(kits = []) {
-  const k = kits.find((x) => x.updated || x.checks !== 'red');
+  const moving = (x) => {
+    if (x.updated) return true;
+    if (x.checks === 'red') return false;
+    const st = x.pr.mergeable_state;
+    if (st === undefined || st === null || st === 'unknown' || x.checks === 'pending') return true;
+    return ['clean', 'unstable', 'has_hooks'].includes(st);
+  };
+  const k = kits.find(moving);
   return k ? k.pr : null;
 }
 /** One opted-in repository: its auto-merge PRs, at most one brought up to date; none while a kit update PR goes first. */

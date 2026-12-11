@@ -11,8 +11,8 @@ Now the kit PR goes first. A project's own files change in the tools folder, `ha
 lookup line); no always-loaded text changed.
 
 - **`hands.mjs keep`** (K106): in an opted-in repository, a kit update PR with auto-merge on holds every other
-  auto-merge update while it is updated this run, or up to date with its required checks running or passed. A red,
-  conflicted, draft or coordinator-merged (K075) kit PR holds nothing. The control repository's `hands-keep` copy
+  auto-merge update while it is updated this run, or in flight by K098's rule (checks running, or green with
+  nothing else holding it). A red, review-held, conflicted, draft or coordinator-merged (K075) kit PR holds nothing. The control repository's `hands-keep` copy
   changes only in its header.
 - **Fallback for a dropped schedule**: a project's own keeper, which moves on its merges, picks the kit PR first
   (`hands.md` "Kit first"); asked of the one project that opts in today.

@@ -449,9 +449,10 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   ok(autoPick([it(1, 'dirty', 3, 'green'), it(2, 'behind', 2, 'red'), it(3, 'blocked', 0, 'red'), it(4, 'behind', 1, 'pending')]).pr.number === 4 && autoPick([it(1, 'dirty', 3, 'green'), it(2, 'behind', 2, 'red')]).action === 'none',
     'a conflicted PR or one whose required checks failed is skipped, never updated, and never blocks the others');
   // kit first (K106): a kit PR updated this run, or one up to date and not red, holds the auto-merge queue
-  ok(kitHold([{ pr: { number: 9 }, updated: true, checks: undefined }])?.number === 9 && kitHold([{ pr: { number: 9 }, updated: false, checks: 'pending' }])?.number === 9
-    && kitHold([{ pr: { number: 9 }, updated: false, checks: 'green' }])?.number === 9 && kitHold([{ pr: { number: 9 }, updated: false, checks: 'red' }]) === null && kitHold([]) === null,
-    'kit first: an updated kit PR or one whose checks run or passed holds the others; a red one or none holds nothing');
+  const kh = (state, checks, updated = false) => kitHold([{ pr: { number: 9, mergeable_state: state }, updated, checks }])?.number === 9;
+  ok(kh('behind', undefined, true) && kh('blocked', 'pending') && kh('unknown', 'green') && kh(null, 'green') && kh('clean', 'green') && kh('unstable', 'green') && kh('has_hooks', 'green')
+    && !kh('blocked', 'green') && !kh('clean', 'red') && !kh('unknown', 'red') && kitHold([]) === null,
+    'kit first: an updated kit PR, one whose checks run or whose state GitHub still works out, or one green and about to merge holds the others; a red one, a green one something else holds (a review), or none holds nothing');
   ok(keepHours({}) === 72 && keepHours({ HANDS_KEEP_HOURS: '' }) === 72 && keepHours({ HANDS_KEEP_HOURS: '24' }) === 24 && /number of hours/.test(bad), 'HANDS_KEEP_HOURS defaults to 72 and must be a number');
 
   // end to end against a stand-in API: listing, a state GitHub works out on the second read, the update call
@@ -618,7 +619,21 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   const f3 = await run(srv, ['keep', '--only', 'o/auto'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', GH_CHECKS_TOKEN: 'chk' });
   ok(f3.code === 0 && updates.length === 1 && updates[0].n === '31' && /kit update #50 .* failed required check; the auto-merge PRs are not held/.test(f3.stderr),
     'kit first: a red kit PR holds nothing; the oldest behind auto-merge PR goes on');
-  kit.auto_merge = null; kit.mergeable_state = 'clean'; W.runs.s50 = [{ id: 5, name: 'ci-ok', status: 'completed', conclusion: 'success' }];
+  // green but held by something else (a required review): it does not stop the queue (K098's rule)
+  kit.mergeable_state = 'blocked'; W.runs.s50 = [{ id: 5, name: 'ci-ok', status: 'completed', conclusion: 'success' }];
+  updates.length = 0;
+  const f4 = await run(srv, ['keep', '--only', 'o/auto'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', GH_CHECKS_TOKEN: 'chk' });
+  ok(f4.code === 0 && updates.length === 1 && updates[0].n === '31' && !/goes first/.test(f4.stderr),
+    `kit first: a green kit PR that something else holds (a review) does not stop the others (${JSON.stringify(updates)})`);
+  // auto-merge off: it waits for its coordinator's merge (K075) and holds nothing, whether green or with checks running
+  kit.auto_merge = null; kit.mergeable_state = 'has_hooks'; // green and about to merge, were auto-merge on (clean would file the K075 request)
+  updates.length = 0;
+  const f5 = await run(srv, ['keep', '--only', 'o/auto'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', GH_CHECKS_TOKEN: 'chk' });
+  ok(f5.code === 0 && updates.some((x) => x.n === '31') && !/goes first/.test(f5.stderr), 'kit first: a green kit PR without auto-merge (its coordinator merges it) holds nothing');
+  kit.mergeable_state = 'blocked'; W.runs.s50 = [{ id: 6, name: 'ci-ok', status: 'in_progress', conclusion: null }];
+  updates.length = 0;
+  const f6 = await run(srv, ['keep', '--only', 'o/auto'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', GH_CHECKS_TOKEN: 'chk' });
+  ok(f6.code === 0 && updates.length === 1 && updates[0].n === '31' && !/goes first/.test(f6.stderr), 'kit first: a kit PR without auto-merge whose checks run holds nothing either');
   updates.length = 0;
   W.pulls['o/auto'].pop();
   const k4 = await run(srv, ['keep', '--only', 'o/nowhere'], { SLUG: 'hands' });
