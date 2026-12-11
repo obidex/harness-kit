@@ -315,6 +315,11 @@ const bad = await run(['wake', '--repo', 'o/r', '--issue', '1'], { ...wired, INB
 ok(bad.code === 1 && fires.length === 1, 'wake refuses a URL that is not a routine fire endpoint (the token goes nowhere else)');
 
 ok((await run(['state', '--repo', 'o/r', '--issue', '1', '--to', 'done'])).code === 1, 'done without evidence is refused');
+{ // K106: a done note that reports a merge says what landed, or that it was not checked; nothing is written before
+  const before = JSON.stringify(issues[0]);
+  const bare = await run(['state', '--repo', 'o/r', '--issue', '1', '--to', 'done', '--note', 'PR #9 merged']);
+  ok(bare.code === 1 && /merged is not landed/.test(bare.out) && /landed\.mjs/.test(bare.out) && JSON.stringify(issues[0]) === before, 'done whose note reports a merge with no landing is refused, naming the fix, and writes nothing');
+}
 ok((await run(['state', '--repo', 'o/r', '--issue', '1', '--to', 'working'])).code === 0 && parse(issues[0].body).State === 'working', 'the coordinator marks it working');
 const w2 = await run(['wake', '--repo', 'o/r', '--issue', '1'], wired);
 ok(w2.code === 0 && /nobody woken/.test(w2.out) && fires.length === 1, 'a request already picked up never wakes the AI again');
@@ -334,8 +339,8 @@ ok(JSON.parse((await run(['pending', '--repo', 'o/r'])).out).length === 0 && /al
   ok(w.code === 0 && /- \*\*State:\*\* working$/m.test(h.body) && (h.body.match(/State:/g) || []).length === 1, 'the next move replaces the line, never adds a second');
   const dl = await run(['state', '--repo', 'o/r', '--issue', hn, '--to', 'blocked', '--note', "the owner's OK for $100 a month, $' and $&"]);
   ok(dl.code === 0 && h.body === `${CARD}\n\n- **State:** blocked: the owner's OK for $100 a month, $' and $&\n`, 'a dollar sign in a reason is kept as written: the body is never corrupted by a replacement pattern');
-  const dn = await run(['state', '--repo', 'o/r', '--issue', hn, '--to', 'done', '--note', 'merged as abc123']);
-  ok(dn.code === 0 && h.state === 'closed' && /- \*\*State:\*\* done\n- \*\*Evidence:\*\* merged as abc123\n$/.test(h.body), 'done adds the Evidence line to a hand-filed request and closes it');
+  const dn = await run(['state', '--repo', 'o/r', '--issue', hn, '--to', 'done', '--note', 'merged as abc123, main CI green']);
+  ok(dn.code === 0 && h.state === 'closed' && /- \*\*State:\*\* done\n- \*\*Evidence:\*\* merged as abc123, main CI green\n$/.test(h.body), 'done adds the Evidence line to a hand-filed request and closes it');
   issues.push({ number: issues.length + 1, state: 'open', author_association: 'OWNER', user: { login: 'owner', type: 'User' }, html_url: 'https://gh.test/o/r/issues/p', body: 'plain issue', labels: [{ name: 'bug' }], comments: [] });
   const p = await run(['state', '--repo', 'o/r', '--issue', String(issues.length), '--to', 'working']);
   ok(p.code === 1 && /is not an inbox request/.test(p.out) && issues.at(-1).body === 'plain issue', 'an issue without the inbox label is no request: nothing is written');
@@ -371,8 +376,8 @@ ok(JSON.parse((await run(['pending', '--repo', 'o/r'])).out).length === 0 && /al
   const long = 'x'.repeat(200);
   const l = await run(['state', '--repo', 'o/r', '--issue', sn, '--to', 'blocked', '--note', 'waits on review', '--next-step', long]);
   ok(l.code === 0 && parse(s.body)['Next step'] === 'x'.repeat(160) && parse(s.body).State === 'blocked: waits on review', 'a step is cut to 160 characters, and the lines go with any move');
-  const dn = await run(['state', '--repo', 'o/r', '--issue', sn, '--to', 'done', '--note', 'merged as def456', '--progress', '4/4', '--last-step', 'merged']);
-  ok(dn.code === 0 && s.state === 'closed' && parse(s.body).Progress === '4 of 4 done' && parse(s.body).Evidence === 'merged as def456' && s.body.endsWith(TAIL), 'done writes the lines and the evidence, and closes');
+  const dn = await run(['state', '--repo', 'o/r', '--issue', sn, '--to', 'done', '--note', 'merged as def456, landed GREEN', '--progress', '4/4', '--last-step', 'merged']);
+  ok(dn.code === 0 && s.state === 'closed' && parse(s.body).Progress === '4 of 4 done' && parse(s.body).Evidence === 'merged as def456, landed GREEN' && s.body.endsWith(TAIL), 'done writes the lines and the evidence, and closes');
   // a hand-filed card: State is added at the end, the lines after it
   const CARD = '**From a status page.** Show the next step.';
   issues.push({ number: issues.length + 1, state: 'open', author_association: 'OWNER', user: { login: 'owner', type: 'User' }, html_url: 'https://gh.test/o/r/issues/hs', body: CARD, labels: [{ name: 'inbox' }], comments: [] });
@@ -449,6 +454,9 @@ const failure = async (f) => { try { await f(); return null; } catch (e) { retur
   ok(Array.isArray(none) && !none.length && g.h.authorization === 'Bearer PIN' && !anon.h.authorization && g.h['user-agent'] === 'harness-inbox' && g.h.accept === 'application/vnd.github+json' && !g.h['content-type'],
     'its GitHub client sends GH_TOKEN (nothing when unset) and its own user-agent');
   ok(e?.message === 'GET /repos/o/no/issues answered 422: {"message":"no"}' && e.status === 422, 'a refused call throws with its status, naming the method, the path without its query and the status, with the start of the answer');
+  { const landed = await import('../.harness/tools/landed.mjs');
+    ok(['unproven', 'claimProblem'].every((k) => String(inboxLib[k]) === String(landed[k])) && ['MERGED', 'NOT_A_CLAIM', 'LANDING'].every((k) => String(inboxLib[k]) === String(landed[k])),
+      'its done-note merge check is an exact copy of landed.mjs\'s (K106), so a host that fetches this file alone runs the same check'); }
   ok(['ghCall', 'ghClient', 'ghPages'].every((k) => typeof inboxLib[k] === 'function' && String(inboxLib[k]) === String(kitLib[k])),
     'its GitHub client is an exact copy of lib.mjs\'s: the files a host fetches alone (this one, ask.mjs, explain.mjs) need no lib.mjs');
   // what hosts fetch by pin, without the rest of the folder: each set imports only from itself

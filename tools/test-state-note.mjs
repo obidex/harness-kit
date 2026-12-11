@@ -93,6 +93,12 @@ r = await run(['check', '--issue', '55', '--repo', 'o/r'], { GITHUB_API_URL: api
 ok(r.code === 2 && /answered 404/.test(r.err), 'a note that cannot be read fails the check, never passes it');
 srv.close();
 
+// --- K106: merged is not landed ---------------------------------------------------------------------
+const bareMerge = read(note(NONE, '- infra#411 merged a341688\n- infra#412 merged b2, main CI green\n- infra#413 merged c3 (main CI not checked)\n'));
+ok(bareMerge.problems.length === 1 && /merged is not landed/.test(bareMerge.problems[0].why) && bareMerge.problems[0].line === 12,
+  'a state note line that reports a merge with no landing fails with its line; one with its result or "not checked" passes');
+ok(read(note(NONE, '- #9 not merged yet; it lands once merged\n')).problems.length === 0, 'a line that reports no merge is not judged');
+
 // --- the rule's home ---------------------------------------------------------------------------------
 const wake = readFileSync(new URL('../.harness/wake.md', import.meta.url), 'utf8');
 ok(/OWNER ASKS/.test(wake) && /REMARKS/.test(wake) && /state-note\.mjs check/.test(wake) && /K082/.test(wake), 'wake.md names the field, the remarks field, the check and the decision');

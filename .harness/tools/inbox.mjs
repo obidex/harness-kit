@@ -59,6 +59,31 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// The done note's merge check (C13, K106): an exact copy of landed.mjs's, which test-inbox compares, since a host
+// may fetch this file alone.
+// A line that says something merged. Not: "not merged", "unmerged", "once/when/after/until/if merged", "auto-merge".
+export const MERGED = /\bmerged\b/i;
+export const NOT_A_CLAIM = /\b(?:not|never|un|isn't|wasn't|nothing|none)\s*[- ]?(?:yet\s+|been\s+)?merged\b|\b(?:once|when|after|until|before|if|to be|can be|will be|gets?|be)\s+(?:(?:it|is|it's|they|are|was|were|been|has|have)\s+){0,3}merged\b|\bmerged\?/i;
+// The landing, said: this tool's word, a result of the default branch's checks, or "not checked" on purpose.
+export const LANDING = /\blanded\b|\bLANDED:|\bnot checked\b|\bunchecked\b|\b(?:main|master|default[- ]branch|ci(?:-ok)?|checks?|push run|merge commit(?:'s)? (?:ci|checks?|run))\b[^\n]{0,60}?\b(?:green|red|passed|failed|success|failure|running|queued|cancelled)\b|\b(?:green|red)\b[^\n]{0,30}\b(?:on|at)\s+(?:main|master)\b/i;
+
+/** The lines of `text` that report a merge without its landing: `[{ line, text }]` (1-based). */
+export function unproven(text) {
+  return String(text ?? '').split(/\r?\n/).flatMap((l, i) => {
+    if (!MERGED.test(l) || LANDING.test(l)) return [];
+    // every "merged" on the line is negated or conditional: no claim
+    const claims = [...l.matchAll(/\bmerged\b/gi)].filter((m) => !NOT_A_CLAIM.test(l.slice(Math.max(0, m.index - 30), m.index + 8)));
+    return claims.length ? [{ line: i + 1, text: l.trim().slice(0, 160) }] : [];
+  });
+}
+
+/** The one plain reason a note is refused, or '' when every merge it reports carries its landing. */
+export function claimProblem(text) {
+  const u = unproven(text);
+  if (!u.length) return '';
+  return `${u.length === 1 ? 'a line reports' : `${u.length} lines report`} a merge with no landing (C13: merged is not landed): "${u[0].text}". Add the merge commit's result on the default branch (node .harness/tools/landed.mjs owner/name#N prints it), or write "main CI not checked" on purpose`;
+}
+
 export const LABEL = 'inbox';
 export const STATES = ['queued', 'working', 'blocked', 'done'];
 const FIELDS = ['ID', 'Source', 'Outcome', 'Responsible coordinator', 'Covered by', 'State', 'Evidence', 'Last step', 'Next step', 'Progress'];
@@ -507,6 +532,8 @@ async function main() {
     const n = Number(opt('--issue')), to = opt('--to'), note = opt('--note');
     if (!STATES.includes(to) || to === 'queued') throw new Error(`--to must be working, blocked or done`);
     if ((to === 'done' || to === 'blocked') && !note) throw new Error(`--to ${to} needs --note (${to === 'done' ? 'the completion evidence' : 'the reason'})`);
+    // K106: a done note that reports a merge says what landed, or says it was not checked
+    if (to === 'done' && claimProblem(note)) throw new Error(`--note: ${claimProblem(note)}`);
     // K083: validated before any read, so a bad option writes nothing
     const given = (flag) => (argv.includes(flag) ? (opt(flag) ?? '') : undefined);
     const steps = stepLines({ lastStep: given('--last-step'), nextStep: given('--next-step'), progress: given('--progress') });

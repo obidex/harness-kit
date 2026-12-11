@@ -1,0 +1,87 @@
+#!/usr/bin/env node
+// test-landed — merged is not landed (C13, K106), offline: the merge commit's own push runs decide, and a note
+// that reports a merge carries its landing.
+//
+//   node tools/test-landed.mjs        exit 0 = every case held
+
+import { createServer } from 'node:http';
+import { execFile } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { unproven, claimProblem, verdict, refOf, landing } from '../.harness/tools/landed.mjs';
+
+let n = 0;
+const ok = (cond, what) => { n++; if (!cond) { console.log(`test-landed: FAIL ${n}. ${what}`); process.exit(1); } console.log(`test-landed: ok ${n}. ${what}`); };
+
+// --- the note check ---------------------------------------------------------------------------------
+const claims = ['PR #12 merged.', 'infra#411 merged a341688', 'kit 0.91.3 MERGED ae9b7a6, tag v0.91.3', 'merged as abc123', 'Both PRs were merged this morning', 'PR #5 was merged'];
+for (const c of claims) ok(unproven(c).length === 1, `a merge reported with no landing is caught: "${c}"`);
+const proven = ['PR #12 merged, main CI green (run 48455407285)', 'infra#411 merged a341688; ci-ok success on main', 'merged ae9b7a6, LANDED: GREEN obidex/x#1',
+  'merged 37d9a7f (main CI not checked)', 'merged; landed RED, fix card #5 open', 'merged 89ef82b, checks on main still running', 'merged abc, green on main'];
+for (const c of proven) ok(unproven(c).length === 0, `a merge reported with its landing (or "not checked") passes: "${c}"`);
+const notClaims = ['not merged yet', 'unmerged branch left', 'auto-merge is on; it will be merged when checks pass', 'close #5 once merged', 'nothing merged today', 'the update PR, after it is merged, lands the tools', 'Is it merged?'];
+for (const c of notClaims) ok(unproven(c).length === 0, `a line that reports no merge passes: "${c}"`);
+const many = unproven('# State\n- #5 merged abc\n- #6 merged def, main CI green\n- #7 not merged\n- #8 merged ghi');
+ok(many.length === 2 && many[0].line === 2 && many[1].line === 5, 'each line is judged alone, with its line number');
+ok(claimProblem('merged as abc') .includes('landed.mjs') && claimProblem('merged as abc').includes('main CI not checked') && claimProblem('merged, main CI green') === '',
+  'the refusal names the fix: the tool that prints the landing, or "main CI not checked" said on purpose');
+
+// --- the verdict ------------------------------------------------------------------------------------
+const run = (name, conclusion, extra = {}) => ({ name, event: 'push', head_branch: 'main', status: conclusion ? 'completed' : 'in_progress', conclusion, workflow_id: name, created_at: '2026-12-11T00:00:00Z', html_url: `https://gh.test/${name}`, ...extra });
+ok(verdict([run('ci', 'success'), run('guard', 'skipped')], 'main').word === 'GREEN', 'every push run on the commit passed (skipped counts as passed): GREEN');
+ok(verdict([run('ci', 'success'), run('guard', 'failure')], 'main').word === 'RED', 'one failed run: RED, naming it');
+ok(verdict([run('ci', 'success'), run('guard', 'cancelled')], 'main').word === 'RED', 'a cancelled run is not a pass: RED');
+ok(verdict([run('ci', 'success'), run('guard', null)], 'main').word === 'RUNNING', 'a run still going: RUNNING, never green');
+ok(verdict([], 'main').word === 'NONE', 'no run yet: NONE, never green');
+ok(verdict([run('ci', 'success', { event: 'pull_request' })], 'main').word === 'NONE', 'a pull request\'s own runs prove the candidate, not what landed: they do not count');
+ok(verdict([run('ci', 'success', { head_branch: 'other' })], 'main').word === 'NONE', 'a push run on another branch does not count');
+ok(verdict([run('ci', 'failure', { created_at: '2026-12-11T00:00:00Z' }), run('ci', 'success', { created_at: '2026-12-11T01:00:00Z' })], 'main').word === 'GREEN', 'the newest run of each workflow counts: a re-run that passed turns it GREEN');
+ok(refOf('obidex/infra#411')?.pr === 411 && refOf('obidex/infra#411')?.repo === 'obidex/infra' && refOf('#411') === null && refOf('infra 411') === null, 'a reference is owner/name#N');
+
+// --- reading GitHub, through the command line -------------------------------------------------------
+const state = { prs: {}, runs: {}, down: false };
+const srv = createServer((q, s) => {
+  const u = new URL(q.url, 'http://x');
+  const send = (code, body) => { s.writeHead(code, { 'content-type': 'application/json' }); s.end(JSON.stringify(body)); };
+  if (state.down) return send(500, { message: 'down' });
+  let m;
+  if ((m = u.pathname.match(/^\/repos\/o\/r\/pulls\/(\d+)$/))) return state.prs[m[1]] ? send(200, state.prs[m[1]]) : send(404, { message: 'Not Found' });
+  if (u.pathname === '/repos/o/r/actions/runs') return send(200, { workflow_runs: state.runs[u.searchParams.get('head_sha')] || [] });
+  if (u.pathname === '/repos/o/r') return send(200, { default_branch: 'main' });
+  send(404, { message: 'Not Found' });
+});
+await new Promise((d) => srv.listen(0, '127.0.0.1', d));
+const env = { ...process.env, GITHUB_API_URL: `http://127.0.0.1:${srv.address().port}`, GH_TOKEN: 'T', HARNESS_GH_RETRY_MS: '0' };
+const cli = (args) => new Promise((d) => execFile(process.execPath, [new URL('../.harness/tools/landed.mjs', import.meta.url).pathname, ...args], { env }, (e, out, err) => d({ code: e ? e.code : 0, out: out + err })));
+state.prs['1'] = { state: 'closed', merged_at: '2026-12-11T00:00:00Z', merge_commit_sha: 'aaaaaaa1111', base: { ref: 'main' } };
+state.prs['2'] = { state: 'closed', merged_at: '2026-12-11T00:00:00Z', merge_commit_sha: 'bbbbbbb2222', base: { ref: 'main' } };
+state.prs['3'] = { state: 'open', merged_at: null, merge_commit_sha: 'ccc', base: { ref: 'main' } };
+state.prs['4'] = { state: 'closed', merged_at: '2026-12-11T00:00:00Z', merge_commit_sha: 'ddddddd4444', base: { ref: 'main' } };
+state.runs.aaaaaaa1111 = [run('ci-ok', 'success'), run('ci-ok', 'success', { event: 'pull_request', head_branch: 'feature' })];
+state.runs.bbbbbbb2222 = [run('ci-ok', 'failure')];
+const g = await cli(['o/r#1']);
+ok(g.code === 0 && /^LANDED: GREEN o\/r#1 aaaaaaa on main: ci-ok success \(https:\/\/gh\.test\/ci-ok\)$/m.test(g.out), `a merged PR whose merge commit passed on main: GREEN, exit 0 (${g.out.trim()})`);
+const r = await cli(['o/r#1', 'o/r#2']);
+ok(r.code === 1 && /LANDED: GREEN o\/r#1/.test(r.out) && /LANDED: RED o\/r#2 bbbbbbb on main: ci-ok failure/.test(r.out), 'one red landing among two: both lines, exit 1');
+const nm = await cli(['--repo', 'o/r', '--pr', '3']);
+ok(nm.code === 1 && /LANDED: NOT MERGED o\/r#3 \(open\)/.test(nm.out), 'an open PR is NOT MERGED, exit 1');
+const none = await cli(['o/r#4']);
+ok(none.code === 1 && /LANDED: NONE o\/r#4 ddddddd on main: no push run/.test(none.out), 'a merge with no push run yet is NONE, exit 1: never read as green');
+state.runs.eeeeeee5555 = [run('ci', 'success')];
+const sha = await cli(['--repo', 'o/r', '--sha', 'eeeeeee5555']);
+ok(sha.code === 0 && /LANDED: GREEN o\/r eeeeeee on main/.test(sha.out), 'a commit pushed to the default branch is read the same way');
+ok((await cli(['infra 4'])).code === 2 && (await cli([])).code === 2 && (await cli(['--repo', 'o/r', '--pr', 'x'])).code === 2, 'a bad reference is a usage error, exit 2');
+state.down = true;
+const down = await cli(['o/r#1']);
+ok(down.code === 3 && /LANDED: UNKNOWN o\/r#1: GitHub could not be read/.test(down.out) && !/GREEN/.test(down.out), 'GitHub down: UNKNOWN, exit 3, never green');
+state.down = false;
+const dir = mkdtempSync(join(tmpdir(), 'landed-'));
+writeFileSync(join(dir, 'note.md'), '- #5 merged abc\n- #6 merged def, main CI green\n');
+const c1 = await cli(['claims', '--file', join(dir, 'note.md')]);
+ok(c1.code === 1 && /LANDED: CLAIM line 1: - #5 merged abc/.test(c1.out) && !/line 2/.test(c1.out), 'claims names each line that reports a merge with no landing, exit 1');
+ok((await cli(['claims', '--note', 'merged def, landed GREEN'])).code === 0, 'claims passes a note whose merges carry their landing');
+// the in-process reader, with a client that fails like ghClient
+ok((await landing(async () => { throw new Error('GET answered 404'); }, { repo: 'o/r', pr: 9 }).catch((e) => e.message)) === 'GET answered 404', 'a failed read throws: the caller says UNKNOWN, never a word of its own');
+srv.close();
+console.log(`test-landed: ${n} cases held`);
