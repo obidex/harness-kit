@@ -19,6 +19,8 @@ lookup line); no always-loaded text changed.
 - **A26** (#113): post comments and PR bodies with `gh api` or the tool set that adds no footer (O09).
 - Checks: `test-hands` (kit first, unit and end to end; each fails without the hold); replay result for this version.
 
+Trial: 4 of 4 projects green at 92437b771772
+
 ## 0.91.3 · 2026-12-10 · two stall rules say their part once (#167)
 
 The owner chose to trim repeated always-loaded text now. Of the six overlaps asked about, two were true repeats and
