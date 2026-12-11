@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { plan, covers, validate, controlProblems, controlUpdate, controlCopyProblems, unsafe, paused, keepAction, keepHours, watched, api, mergeWaits, mergeRequest, mergeRequestId, autoCandidate, autoPick, checksState, keepsAutoMerge } from '../.harness/tools/hands.mjs';
+import { plan, covers, validate, controlProblems, controlUpdate, controlCopyProblems, unsafe, paused, keepAction, keepHours, watched, api, mergeWaits, mergeRequest, mergeRequestId, autoCandidate, autoPick, checksState, keepsAutoMerge, kitHold } from '../.harness/tools/hands.mjs';
 import { body as inboxBody, parse as inboxParse } from '../.harness/tools/inbox.mjs';
 import { parseYaml, validateSchema } from '../.harness/tools/lib.mjs';
 import { spawnSync } from 'node:child_process';
@@ -448,6 +448,10 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   ok(autoPick([it(1, 'blocked', 0, 'green'), it(2, 'behind', 2, 'green')]).pr.number === 2, 'an up-to-date PR that something else holds (a review) does not block the queue');
   ok(autoPick([it(1, 'dirty', 3, 'green'), it(2, 'behind', 2, 'red'), it(3, 'blocked', 0, 'red'), it(4, 'behind', 1, 'pending')]).pr.number === 4 && autoPick([it(1, 'dirty', 3, 'green'), it(2, 'behind', 2, 'red')]).action === 'none',
     'a conflicted PR or one whose required checks failed is skipped, never updated, and never blocks the others');
+  // kit first (K106): a kit PR updated this run, or one up to date and not red, holds the auto-merge queue
+  ok(kitHold([{ pr: { number: 9 }, updated: true, checks: undefined }])?.number === 9 && kitHold([{ pr: { number: 9 }, updated: false, checks: 'pending' }])?.number === 9
+    && kitHold([{ pr: { number: 9 }, updated: false, checks: 'green' }])?.number === 9 && kitHold([{ pr: { number: 9 }, updated: false, checks: 'red' }]) === null && kitHold([]) === null,
+    'kit first: an updated kit PR or one whose checks run or passed holds the others; a red one or none holds nothing');
   ok(keepHours({}) === 72 && keepHours({ HANDS_KEEP_HOURS: '' }) === 72 && keepHours({ HANDS_KEEP_HOURS: '24' }) === 24 && /number of hours/.test(bad), 'HANDS_KEEP_HOURS defaults to 72 and must be a number');
 
   // end to end against a stand-in API: listing, a state GitHub works out on the second read, the update call
@@ -598,6 +602,25 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   ok(k5.code === 1 && updates.length === 0 && /(check-runs|status) answered 403.*no GH_CHECKS_TOKEN.*"Checks: read" and "Commit statuses: read"/.test(k5.stderr), `without a token that reads check results the run fails, names the missing App permissions and updates nothing (${k5.stderr.trim().slice(-300)})`);
   const k6 = await run(srv, ['keep', '--only', 'o/auto'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', GH_CHECKS_TOKEN: 'other' });
   ok(k6.code === 1 && updates.length === 0 && /answered 403.*installation needs "Checks: read"/.test(k6.stderr), 'a checks token the App could not give read access fails the run with the installation hint');
+  // kit first (K106): a kit update PR with auto-merge on goes before every other auto-merge PR (11 Dec 2026: a
+  // product PR updated beside the kit PR merged first, six times, and the kit PR sat behind for 9 hours)
+  const kit = mk(50, 2, 'behind', 's50', { user: { login: 'hands[bot]', type: 'Bot' }, head: { ref: 'harness/kit-0.92.0', sha: 's50', repo: { full_name: 'o/auto' } } });
+  W.pulls['o/auto'].push(kit); W.behind.s50 = 2;
+  updates.length = 0;
+  const f1 = await run(srv, ['keep', '--only', 'o/auto'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', GH_CHECKS_TOKEN: 'chk' });
+  ok(f1.code === 0 && updates.length === 1 && updates[0].n === '50' && /kit update #50 .* goes first \(K106\)/.test(f1.stderr),
+    `kit first: a behind kit PR is updated and no other auto-merge PR is, in the same run (${JSON.stringify(updates)})`);
+  kit.mergeable_state = 'blocked'; W.behind.s50 = 0; W.runs.s50 = [{ id: 3, name: 'ci-ok', status: 'in_progress', conclusion: null }];
+  updates.length = 0;
+  const f2 = await run(srv, ['keep', '--only', 'o/auto'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', GH_CHECKS_TOKEN: 'chk' });
+  ok(f2.code === 0 && updates.length === 0 && /kit update #50 .* goes first/.test(f2.stderr), 'kit first: while the kit PR is up to date with its checks running, no other auto-merge PR is updated');
+  W.runs.s50 = [{ id: 4, name: 'ci-ok', status: 'completed', conclusion: 'failure' }];
+  const f3 = await run(srv, ['keep', '--only', 'o/auto'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', GH_CHECKS_TOKEN: 'chk' });
+  ok(f3.code === 0 && updates.length === 1 && updates[0].n === '31' && /kit update #50 .* failed required check; the auto-merge PRs are not held/.test(f3.stderr),
+    'kit first: a red kit PR holds nothing; the oldest behind auto-merge PR goes on');
+  kit.auto_merge = null; kit.mergeable_state = 'clean'; W.runs.s50 = [{ id: 5, name: 'ci-ok', status: 'completed', conclusion: 'success' }];
+  updates.length = 0;
+  W.pulls['o/auto'].pop();
   const k4 = await run(srv, ['keep', '--only', 'o/nowhere'], { SLUG: 'hands' });
   ok(k4.code === 1 && /not a repository the App keeps/.test(k4.stderr) && updates.length === 0, 'a dispatch for a repository the App does not keep fails, never passes as kept');
   srv.close();
