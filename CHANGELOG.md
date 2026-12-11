@@ -26,7 +26,7 @@ inbox guides and the catalogue.
 - Checks: `test-landed` (new: every verdict, the claim reader, the command line against a stand-in GitHub), and one
   case each in `test-inbox` and `test-state-note`; each new case fails on 0.92.0.
 
-TRIAL_LINE
+Trial: 4 of 4 projects green at 3f4946bf4083
 ## 0.92.0 · 2026-12-11 · kit first: a kit update PR goes before a project's other auto-merge PRs (K106, #113)
 
 A product's kit update PR sat behind for 9 hours: in a repository that keeps its auto-merge PRs (K098), `hands-keep`
