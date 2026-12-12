@@ -17,6 +17,9 @@
 # HANDS_KEEP_HOURS, default 72) and no repository opted in turns it off again. A workflow turned off this
 # way is not a missed schedule (stale.mjs schedules). A dispatch with `repo` keeps that one repository only
 # (a project's merge keeper, or a session, sends it after a merge so the next PR moves within minutes).
+# GitHub ran this schedule only once or twice a day for weeks (K109), so a host's clock dispatches it per
+# repository when that repository's default branch moves (hands.md "The schedule is not the clock"); a PR
+# whose required check failed only because it was already behind is read as stale and kept (K109).
 # Cost (O13): one one-minute job an hour while on, plus one report job when it updates a kit PR, asks,
 # fails, turns itself off or is green with its own alert still open (so that run closes it): about 2-4 GitHub-hosted minutes per kit update, at most about 75 for a PR left
 # open 3 days; while a repository opts in, about 720 a month (24 a day), plus one a dispatch.
