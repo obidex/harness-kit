@@ -22,7 +22,7 @@ owner defaults are unchanged; A06 changed, so there is a replay result.
 - Checks: `test-hands` (staleRed cases, autoPick with a stale PR, and keep end to end against a stand-in GitHub: a PR
   that failed while behind is updated first, one that failed while current is left alone); each fails on 0.94.0.
 
-TRIALLINE
+Trial: 4 of 4 projects green at 2afa2e1a48c1
 ## 0.94.0 · 2026-12-12 · settings as code names environments: a secret held to the main branch (K108)
 
 A project's settings file may now name GitHub environments and the branches that may use each. The hands App creates
