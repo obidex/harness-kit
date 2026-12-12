@@ -18,7 +18,7 @@ in the tools folder, the settings schema and the hands guide.
 - Checks: `test-hands` (plan cases, schema refusals of a wildcard, an empty list and a secrets key, and apply end to
   end against a stand-in GitHub: create, read back, a hand-added policy is drift and is removed); each fails on 0.93.0.
 
-TRIAL_PLACEHOLDER
+Trial: 4 of 4 projects green at 4fb27a789373
 ## 0.93.0 · 2026-12-11 · merged is not landed: one read of the merge commit, and notes that say it (K107)
 
 The step threads most often left owed was C13's: a card closed on "merged" while the merge commit's own checks on
