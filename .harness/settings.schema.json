@@ -68,7 +68,7 @@
       }
     },
     "environments": {
-      "description": "GitHub environments whose deployment branches this file sets (K107): each named environment exists, and only the branches it lists may use it, so a secret kept in it reaches no job of another branch or a pull request. Branch policies the entry does not list are deleted. Reviewers, wait timers and the environment's secrets are left as they are: no agent sets a secret (O04).",
+      "description": "GitHub environments whose deployment branches this file sets (K108): each named environment exists, and only the branches it lists may use it, so a secret kept in it reaches no job of another branch or a pull request. Branch policies the entry does not list are deleted. Reviewers, wait timers and the environment's secrets are left as they are: no agent sets a secret (O04).",
       "type": "array",
       "items": {
         "type": "object",

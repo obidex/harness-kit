@@ -14,7 +14,10 @@ in the tools folder, the settings schema and the hands guide.
 - **`settings.schema.json`**: `environments: [{ name, branches }]`, at least one branch, no wildcard.
 - **`hands.mjs plan|apply|drift`**: a missing environment is created (selected branches only), one open to every
   branch or to protected branches is narrowed, each listed branch is allowed, and a branch or tag policy the file does
-  not list is deleted. Only the environments the file names are read.
+  not list is deleted. Only the environments the file names are read. GitHub's PUT replaces an environment, so
+  narrowing an existing one sends its live reviewers and wait timer again (they are kept, never set).
+- **`templates/hands/hands-settings.yml`**: both App tokens also ask for `Actions: read`, which GitHub needs to read
+  an environment of a private repository. The control repository takes it with its pin (hands-update).
 - Checks: `test-hands` (plan cases, schema refusals of a wildcard, an empty list and a secrets key, and apply end to
   end against a stand-in GitHub: create, read back, a hand-added policy is drift and is removed); each fails on 0.93.0.
 

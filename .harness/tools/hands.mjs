@@ -36,7 +36,7 @@
 //
 // The file names what it manages. Repository keys are set as given; rulesets are matched by name and
 // replaced when they differ; labels are created or updated; a named environment gets exactly the
-// deployment branches it lists (K107). Nothing unnamed is touched unless the file's prune says so.
+// deployment branches it lists (K108). Nothing unnamed is touched unless the file's prune says so.
 
 import { readFileSync, existsSync, readdirSync, appendFileSync, writeFileSync, mkdirSync, rmSync, lstatSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
@@ -71,6 +71,19 @@ const EXPIRY_DAYS = { one_day: 1, three_days: 3, one_week: 7, one_month: 30, six
 const RULESET_KEYS = ['name', 'target', 'enforcement', 'conditions', 'rules', 'bypass_actors'];
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 const color = (c) => String(c || '').replace(/^#/, '').toLowerCase();
+
+/** An environment's live reviewers and wait timer, as its PUT takes them, so a PUT keeps them (K108). */
+export function envProtections(rules = []) {
+  const out = {};
+  for (const r of rules || []) {
+    if (r.type === 'wait_timer' && Number.isInteger(r.wait_timer)) out.wait_timer = r.wait_timer;
+    if (r.type === 'required_reviewers') {
+      out.reviewers = (r.reviewers || []).map((x) => ({ type: x.type, id: x.reviewer?.id })).filter((x) => x.type && Number.isInteger(x.id));
+      if (typeof r.prevent_self_review === 'boolean') out.prevent_self_review = r.prevent_self_review;
+    }
+  }
+  return out;
+}
 
 /**
  * The writes that make live match desired. live = { repository, rulesets: [full ruleset], labels: [label] }.
@@ -111,7 +124,7 @@ export function plan(repo, desired, live, now = Date.now()) {
     }
   }
   if (desired.environments) {
-    // K107: each named environment exists, only its listed branches may deploy to it, and no other branch
+    // K108: each named environment exists, only its listed branches may deploy to it, and no other branch
     // policy stays (a secret kept there then reaches no job of another branch or of a pull request)
     const policy = { protected_branches: false, custom_branch_policies: true };
     const liveEnvs = live.environments || {};
@@ -119,7 +132,8 @@ export function plan(repo, desired, live, now = Date.now()) {
       const path = `${base}/environments/${encodeURIComponent(want.name)}`;
       const have = liveEnvs[want.name];
       if (!have) steps.push({ what: `environment "${want.name}": create, deployable from ${want.branches.join(', ')} only`, call: { method: 'PUT', path, body: { deployment_branch_policy: policy } } });
-      else if (!covers(have.deployment_branch_policy, policy)) steps.push({ what: `environment "${want.name}": deployment branches → selected branches only (was ${JSON.stringify(have.deployment_branch_policy ?? null)})`, call: { method: 'PUT', path, body: { deployment_branch_policy: policy } } });
+      // GitHub's PUT replaces the environment: its reviewers and wait timer are sent again as they are live
+      else if (!covers(have.deployment_branch_policy, policy)) steps.push({ what: `environment "${want.name}": deployment branches → selected branches only (was ${JSON.stringify(have.deployment_branch_policy ?? null)})`, call: { method: 'PUT', path, body: { ...envProtections(have.protection_rules), deployment_branch_policy: policy } } });
       const livePolicies = have?.branch_policies || [];
       const wanted = new Set(want.branches);
       const present = new Set(livePolicies.filter((p) => (p.type ?? 'branch') === 'branch').map((p) => p.name));
@@ -519,7 +533,7 @@ async function liveState(repo, { interaction = true, environments = [] } = {}) {
     else if (il.status !== 200 && il.status !== 204) throw new Error(`GET /repos/${repo}/interaction-limits answered ${il.status}`);
     if (il.status === 200 && il.data && typeof il.data === 'object') interaction_limits = il.data;
   }
-  // only the environments the file names (K107); a missing one reads as absent
+  // only the environments the file names (K108); a missing one reads as absent
   const envs = {};
   for (const name of environments) {
     const path = `/repos/${repo}/environments/${encodeURIComponent(name)}`;
@@ -529,7 +543,7 @@ async function liveState(repo, { interaction = true, environments = [] } = {}) {
     const { items: branch_policies } = e.data?.deployment_branch_policy?.custom_branch_policies
       ? await ghPages(must, `${path}/deployment-branch-policies`, { max: 10, key: 'branch_policies' })
       : { items: [] };
-    envs[name] = { deployment_branch_policy: e.data?.deployment_branch_policy ?? null, branch_policies };
+    envs[name] = { deployment_branch_policy: e.data?.deployment_branch_policy ?? null, protection_rules: e.data?.protection_rules ?? [], branch_policies };
   }
   return { repository, rulesets, labels, interaction_limits, environments: envs };
 }

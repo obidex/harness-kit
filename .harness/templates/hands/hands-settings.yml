@@ -67,6 +67,8 @@ jobs:
           permission-metadata: read
           permission-administration: write
           permission-issues: read
+          # an environment a settings file names is read with Actions: read on a private repository (K108)
+          permission-actions: read
       - id: find
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
@@ -170,6 +172,7 @@ jobs:
           permission-administration: write
           permission-issues: write
           permission-contents: read
+          permission-actions: read
       - name: Apply the settings file, then read it back
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}

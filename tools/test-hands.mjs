@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { plan, covers, validate, controlProblems, controlUpdate, controlCopyProblems, unsafe, paused, keepAction, keepHours, watched, api, mergeWaits, mergeRequest, mergeRequestId, autoCandidate, autoPick, checksState, keepsAutoMerge, kitHold } from '../.harness/tools/hands.mjs';
+import { plan, envProtections, covers, validate, controlProblems, controlUpdate, controlCopyProblems, unsafe, paused, keepAction, keepHours, watched, api, mergeWaits, mergeRequest, mergeRequestId, autoCandidate, autoPick, checksState, keepsAutoMerge, kitHold } from '../.harness/tools/hands.mjs';
 import { body as inboxBody, parse as inboxParse } from '../.harness/tools/inbox.mjs';
 import { parseYaml, validateSchema } from '../.harness/tools/lib.mjs';
 import { spawnSync } from 'node:child_process';
@@ -50,7 +50,7 @@ ok(!plan('o/r', desired, matching).some((s) => s.call.method === 'DELETE'), 'unn
 const pruned = plan('o/r', { ...desired, prune: { labels: true } }, matching);
 ok(pruned.length === 1 && pruned[0].call.method === 'DELETE' && pruned[0].call.path.endsWith('/labels/other'), 'prune.labels deletes only the unnamed label');
 
-// environments (K107): exists, selected branches only, exactly the listed branch policies
+// environments (K108): exists, selected branches only, exactly the listed branch policies
 {
   const envFile = { ...desired, environments: [{ name: 'main-secrets', branches: ['main'] }] };
   const sel = { protected_branches: false, custom_branch_policies: true };
@@ -65,6 +65,14 @@ ok(pruned.length === 1 && pruned[0].call.method === 'DELETE' && pruned[0].call.p
   const open = { ...matching, environments: { 'main-secrets': { deployment_branch_policy: null, branch_policies: [] } } };
   const opened = plan('o/r', envFile, open);
   ok(opened[0].call.method === 'PUT' && opened.some((s) => s.call.method === 'POST'), 'environment: one open to every branch is narrowed to selected branches, then main allowed');
+  const guardedEnv = { ...matching, environments: { 'main-secrets': { deployment_branch_policy: null, branch_policies: [], protection_rules: [
+    { id: 1, type: 'wait_timer', wait_timer: 5 }, { id: 2, type: 'required_reviewers', prevent_self_review: true, reviewers: [{ type: 'User', reviewer: { id: 42, login: 'x' } }] }, { id: 3, type: 'branch_policy' }] } } };
+  const kept = plan('o/r', envFile, guardedEnv)[0].call.body;
+  ok(kept.wait_timer === 5 && kept.prevent_self_review === true && JSON.stringify(kept.reviewers) === '[{"type":"User","id":42}]' && kept.deployment_branch_policy.custom_branch_policies === true,
+    'environment: narrowing an existing one sends its reviewers and wait timer again, so the replacing PUT keeps them');
+  ok(JSON.stringify(envProtections([])) === '{}' && JSON.stringify(envProtections(undefined)) === '{}', 'environment: one with no protections sends none');
+  const tplSettings = readFileSync(new URL('../.harness/templates/hands/hands-settings.yml', import.meta.url), 'utf8');
+  ok((tplSettings.match(/permission-actions: read/g) || []).length === 2, 'both hands-settings tokens can read environments on a private repository (Actions: read)');
   const prot = { ...matching, environments: { 'main-secrets': { deployment_branch_policy: { protected_branches: true, custom_branch_policies: false }, branch_policies: [] } } };
   ok(plan('o/r', envFile, prot)[0].call.method === 'PUT', 'environment: "protected branches" mode is replaced too (a protected non-main branch could deploy)');
   const extra = { ...matching, environments: { 'main-secrets': { deployment_branch_policy: { ...sel }, branch_policies: [{ id: 3, name: 'main', type: 'branch' }, { id: 4, name: 'claude/*', type: 'branch' }, { id: 5, name: 'v1', type: 'tag' }] } } };
@@ -253,8 +261,16 @@ const serve = (state, { sticky = true } = {}) => new Promise((done) => {
         r.envs ??= {};
         const name = decodeURIComponent(env[1]);
         const e = r.envs[name];
-        if (!env[2] && req.method === 'GET') return e ? send(200, { name, deployment_branch_policy: e.policy }) : send(404, {});
-        if (!env[2] && req.method === 'PUT') { r.envs[name] = { policy: JSON.parse(body).deployment_branch_policy ?? null, branches: e?.branches ?? [] }; return send(200, {}); }
+        if (!env[2] && req.method === 'GET') return e ? send(200, { name, deployment_branch_policy: e.policy, protection_rules: e.rules ?? [] }) : send(404, {});
+        if (!env[2] && req.method === 'PUT') {
+          // GitHub's PUT replaces: what the body leaves out is gone
+          const b = JSON.parse(body);
+          const rules = [];
+          if (b.wait_timer) rules.push({ type: 'wait_timer', wait_timer: b.wait_timer });
+          if (b.reviewers?.length) rules.push({ type: 'required_reviewers', prevent_self_review: !!b.prevent_self_review, reviewers: b.reviewers.map((x) => ({ type: x.type, reviewer: { id: x.id } })) });
+          r.envs[name] = { policy: b.deployment_branch_policy ?? null, rules, branches: e?.branches ?? [] };
+          return send(200, {});
+        }
         if (!e) return send(404, {});
         if (req.method === 'GET') return send(200, { total_count: e.branches.length, branch_policies: u.searchParams.get('page') === '1' ? e.branches : [] });
         if (req.method === 'POST') { const b = JSON.parse(body); e.branches.push({ id: e.branches.length + 10, ...b }); return send(200, {}); }
@@ -315,7 +331,7 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   srv.close();
 }
 {
-  // environments end to end (K107): a missing one is created with main only; one open to other branches is narrowed
+  // environments end to end (K108): a missing one is created with main only; one open to other branches is narrowed
   const state = world();
   const envFile = { ...desired, environments: [{ name: 'main-secrets', branches: ['main'] }] };
   state['o/same'].file = envFile;
@@ -331,6 +347,12 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   ok(JSON.parse(d.stdout).length === 1 && /remove branch policy claude\/\* \(not in the file\)/.test(d.stderr), 'a branch policy added by hand is drift');
   const a2 = await run(srv, ['apply', '--repo', 'o/same']);
   ok(a2.code === 0 && e.branches.map((b) => b.name).join() === 'main', 'apply removes it again');
+  const ee = state['o/same'].envs['main-secrets'];
+  ee.policy = null; ee.rules = [{ type: 'wait_timer', wait_timer: 7 }, { type: 'required_reviewers', prevent_self_review: false, reviewers: [{ type: 'Team', reviewer: { id: 8 } }] }];
+  const a3 = await run(srv, ['apply', '--repo', 'o/same']);
+  const after = state['o/same'].envs['main-secrets'];
+  ok(a3.code === 0 && after.policy.custom_branch_policies === true && after.rules.find((x) => x.type === 'wait_timer')?.wait_timer === 7
+    && after.rules.find((x) => x.type === 'required_reviewers')?.reviewers[0].reviewer.id === 8, 'apply narrows an environment opened by hand and keeps its reviewers and wait timer');
   srv.close();
 }
 {
