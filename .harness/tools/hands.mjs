@@ -511,6 +511,7 @@ async function keepAutoRepo(repo, open, opts, log, kits = []) {
     if (item.checks === 'red' && item.behind > 0 && pr.mergeable_state !== 'dirty') {
       // K109: when did the base gain the commits this head lacks? (one more read, only for a red, behind PR)
       const back = await api('GET', `/repos/${repo}/compare/${pr.head.sha}...${encodeURIComponent(base)}`);
+      if (back.status !== 200) log(`hands: ${repo}: could not read when ${base} moved past auto-merge #${pr.number} (compare answered ${back.status}); its failed check counts as failed`);
       const moved = back.status === 200 ? (back.data?.commits || []).map((c) => c?.commit?.committer?.date) : [];
       item.stale = staleRed(runs?.check_runs, st?.statuses, required.get(base), moved);
     }

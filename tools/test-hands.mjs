@@ -531,7 +531,7 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   ok(autoPick([it(1, 'dirty', 3, 'green'), it(2, 'behind', 2, 'red'), it(3, 'blocked', 0, 'red'), it(4, 'behind', 1, 'pending')]).pr.number === 4 && autoPick([it(1, 'dirty', 3, 'green'), it(2, 'behind', 2, 'red')]).action === 'none',
     'a conflicted PR or one whose required checks failed is skipped, never updated, and never blocks the others');
   // K109: a red head that was already behind when it failed is stale, not failed (the website's W485 fails ci-ok on a behind branch)
-  const fr = (started, id = 1) => cr('ci-ok', 'completed', 'failure', id) && { ...cr('ci-ok', 'completed', 'failure', id), started_at: started };
+  const fr = (started, id = 1) => ({ ...cr('ci-ok', 'completed', 'failure', id), started_at: started });
   ok(staleRed([fr('2026-12-11T10:05:00Z')], [], ['ci-ok'], ['2026-12-11T10:00:00Z', '2026-12-11T10:30:00Z'])
     && !staleRed([fr('2026-12-11T09:55:00Z')], [], ['ci-ok'], ['2026-12-11T10:00:00Z'])
     && !staleRed([fr('2026-12-11T10:05:00Z')], [], ['ci-ok'], [])

@@ -128,7 +128,9 @@ skips the build on a stale head) would leave every PR whose checks ran while it 
 again. A red PR that is behind is read as stale when every failed required check began after its base gained a
 commit the PR lacks (one more read, only for such a PR): it is kept like a green one, oldest first. A check that
 failed on a head that was current at the time stays a real failure, its owner's to fix, so no PR is updated over and
-over for a real failure: once updated, a new failure on the current head holds it.
+over for a real failure: once updated, a new failure on the current head holds it. The base's commit times stand for when it moved only
+under squash or rebase merges (the audit's squash-only rule); with merge commits a real failure can read as stale once
+per such merge, and a base more than 250 commits ahead is never read as stale.
 `HANDS_PAUSED` leaves a repository's PRs alone too. A head's check results are read with a token of their own
 (`Checks: read` and `Commit statuses: read` on the App; the step may fail alone), so an App installation without
 them fails only this part, with a line naming both permissions, and kit update PRs are kept as before.
