@@ -50,8 +50,36 @@ ok(!plan('o/r', desired, matching).some((s) => s.call.method === 'DELETE'), 'unn
 const pruned = plan('o/r', { ...desired, prune: { labels: true } }, matching);
 ok(pruned.length === 1 && pruned[0].call.method === 'DELETE' && pruned[0].call.path.endsWith('/labels/other'), 'prune.labels deletes only the unnamed label');
 
+// environments (K107): exists, selected branches only, exactly the listed branch policies
+{
+  const envFile = { ...desired, environments: [{ name: 'main-secrets', branches: ['main'] }] };
+  const sel = { protected_branches: false, custom_branch_policies: true };
+  const fresh = plan('o/r', envFile, { ...matching, environments: {} });
+  ok(fresh.length === 2 && fresh[0].call.method === 'PUT' && fresh[0].call.path === '/repos/o/r/environments/main-secrets'
+    && JSON.stringify(fresh[0].call.body) === JSON.stringify({ deployment_branch_policy: sel }), 'environment: a missing one is created with selected branches only');
+  ok(fresh[1].call.method === 'POST' && fresh[1].call.path === '/repos/o/r/environments/main-secrets/deployment-branch-policies'
+    && fresh[1].call.body.name === 'main' && fresh[1].call.body.type === 'branch', 'environment: then its one branch is allowed, after the create');
+  const good = { ...matching, environments: { 'main-secrets': { deployment_branch_policy: { ...sel }, branch_policies: [{ id: 3, name: 'main', type: 'branch' }] } } };
+  ok(plan('o/r', envFile, good).length === 0, 'environment: a live one that matches needs no write');
+  ok(plan('o/r', desired, { ...matching, environments: {} }).length === 0, 'environment: a file that names none touches none');
+  const open = { ...matching, environments: { 'main-secrets': { deployment_branch_policy: null, branch_policies: [] } } };
+  const opened = plan('o/r', envFile, open);
+  ok(opened[0].call.method === 'PUT' && opened.some((s) => s.call.method === 'POST'), 'environment: one open to every branch is narrowed to selected branches, then main allowed');
+  const prot = { ...matching, environments: { 'main-secrets': { deployment_branch_policy: { protected_branches: true, custom_branch_policies: false }, branch_policies: [] } } };
+  ok(plan('o/r', envFile, prot)[0].call.method === 'PUT', 'environment: "protected branches" mode is replaced too (a protected non-main branch could deploy)');
+  const extra = { ...matching, environments: { 'main-secrets': { deployment_branch_policy: { ...sel }, branch_policies: [{ id: 3, name: 'main', type: 'branch' }, { id: 4, name: 'claude/*', type: 'branch' }, { id: 5, name: 'v1', type: 'tag' }] } } };
+  const trimmed = plan('o/r', envFile, extra);
+  ok(trimmed.length === 2 && trimmed.every((s) => s.call.method === 'DELETE') && trimmed.map((s) => s.call.path.split('/').pop()).join() === '4,5', 'environment: an unlisted branch or tag policy is deleted');
+  ok(!plan('o/r', envFile, good).concat(plan('o/r', envFile, extra)).some((s) => /secrets/.test(s.call.path.replace('/environments/main-secrets', ''))), 'environment: no step ever touches a secret');
+  const s = JSON.parse(readFileSync(new URL('../.harness/settings.schema.json', import.meta.url), 'utf8'));
+  ok(validateSchema(s, envFile).length === 0, 'schema: an environments entry is valid');
+  ok(validateSchema(s, { ...desired, environments: [{ name: 'x', branches: ['*'] }] }).length > 0, 'schema: a wildcard branch is refused (it would widen the environment)');
+  ok(validateSchema(s, { ...desired, environments: [{ name: 'x', branches: [] }] }).length > 0, 'schema: an environment with no branch is refused');
+  ok(validateSchema(s, { ...desired, environments: [{ name: 'x', branches: ['main'], secrets: {} }] }).length > 0, 'schema: an environment entry cannot name secrets');
+}
+
 // validate: against the repository the file sits in
-const root = mkdtempSync(join(tmpdir(), 'hands-test-'));
+const root =mkdtempSync(join(tmpdir(), 'hands-test-'));
 mkdirSync(join(root, '.github/workflows'), { recursive: true });
 writeFileSync(join(root, '.github/workflows/ci.yml'), 'name: ci\non:\n  pull_request:\njobs:\n  ci:\n    name: ci\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n');
 const { squash_merge_commit_message: _b, ...noBody } = desired.repository;
@@ -220,6 +248,18 @@ const serve = (state, { sticky = true } = {}) => new Promise((done) => {
       if (rest === '/interaction-limits' && req.method === 'GET') return r.private ? send(405, { message: 'Interaction limits cannot be set on private repositories' }) : send(200, r.interaction || {});
       if (rest === '/labels' && req.method === 'GET') return send(200, u.searchParams.get('page') === '1' ? r.labels : []);
       if (rest === '/labels' && req.method === 'POST') { const l = JSON.parse(body); if (sticky) r.labels.push(l); return send(201, l); }
+      const env = rest.match(/^\/environments\/([^/]+)(\/deployment-branch-policies)?(?:\/(\d+))?$/);
+      if (env) {
+        r.envs ??= {};
+        const name = decodeURIComponent(env[1]);
+        const e = r.envs[name];
+        if (!env[2] && req.method === 'GET') return e ? send(200, { name, deployment_branch_policy: e.policy }) : send(404, {});
+        if (!env[2] && req.method === 'PUT') { r.envs[name] = { policy: JSON.parse(body).deployment_branch_policy ?? null, branches: e?.branches ?? [] }; return send(200, {}); }
+        if (!e) return send(404, {});
+        if (req.method === 'GET') return send(200, { total_count: e.branches.length, branch_policies: u.searchParams.get('page') === '1' ? e.branches : [] });
+        if (req.method === 'POST') { const b = JSON.parse(body); e.branches.push({ id: e.branches.length + 10, ...b }); return send(200, {}); }
+        if (req.method === 'DELETE') { e.branches = e.branches.filter((b) => String(b.id) !== env[3]); res.writeHead(204); return res.end(); }
+      }
       return send(404, {});
     });
   });
@@ -272,6 +312,25 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   state['o/same'].file = { repository: { allow_auto_merge: true } };
   const bad = await run(srv, ['drift']);
   ok(bad.code === 1 && /o\/same: FAIL .*invalid/.test(bad.stderr), 'an invalid file fails the drift check loudly, and the others are still checked');
+  srv.close();
+}
+{
+  // environments end to end (K107): a missing one is created with main only; one open to other branches is narrowed
+  const state = world();
+  const envFile = { ...desired, environments: [{ name: 'main-secrets', branches: ['main'] }] };
+  state['o/same'].file = envFile;
+  const srv = await serve(state);
+  const pl = await run(srv, ['plan', '--repo', 'o/same']);
+  ok(pl.code === 0 && /would apply environment "main-secrets": create/.test(pl.stdout) && !state['o/same'].envs?.['main-secrets'], 'plan names the missing environment and writes nothing');
+  const a = await run(srv, ['apply', '--repo', 'o/same']);
+  const e = state['o/same'].envs['main-secrets'];
+  ok(a.code === 0 && /read back, live settings match the file/.test(a.stdout) && e.policy.custom_branch_policies === true && e.policy.protected_branches === false
+    && e.branches.map((b) => `${b.type}:${b.name}`).join() === 'branch:main', `apply creates it with branch main only and reads it back (exit ${a.code} ${a.stderr.trim()})`);
+  e.branches.push({ id: 99, name: 'claude/*', type: 'branch' });
+  const d = await run(srv, ['drift', '--only', 'o/same']);
+  ok(JSON.parse(d.stdout).length === 1 && /remove branch policy claude\/\* \(not in the file\)/.test(d.stderr), 'a branch policy added by hand is drift');
+  const a2 = await run(srv, ['apply', '--repo', 'o/same']);
+  ok(a2.code === 0 && e.branches.map((b) => b.name).join() === 'main', 'apply removes it again');
   srv.close();
 }
 {

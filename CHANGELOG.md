@@ -3,6 +3,22 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.94.0 · 2026-12-12 · settings as code names environments: a secret held to the main branch (K108)
+
+A project's settings file may now name GitHub environments and the branches that may use each. The hands App creates
+the environment with deployment from selected branches only and keeps exactly the listed branch policies, so a secret
+kept there reaches no pull request's or other branch's job. Secrets themselves stay out of the file and out of every
+write (O04). No always-loaded text and no adapter changed, so there is no replay result. A project's files change only
+in the tools folder, the settings schema and the hands guide.
+
+- **`settings.schema.json`**: `environments: [{ name, branches }]`, at least one branch, no wildcard.
+- **`hands.mjs plan|apply|drift`**: a missing environment is created (selected branches only), one open to every
+  branch or to protected branches is narrowed, each listed branch is allowed, and a branch or tag policy the file does
+  not list is deleted. Only the environments the file names are read.
+- Checks: `test-hands` (plan cases, schema refusals of a wildcard, an empty list and a secrets key, and apply end to
+  end against a stand-in GitHub: create, read back, a hand-added policy is drift and is removed); each fails on 0.93.0.
+
+TRIAL_PLACEHOLDER
 ## 0.93.0 · 2026-12-11 · merged is not landed: one read of the merge commit, and notes that say it (K107)
 
 The step threads most often left owed was C13's: a card closed on "merged" while the merge commit's own checks on
