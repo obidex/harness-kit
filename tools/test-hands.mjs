@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { plan, envProtections, covers, validate, controlProblems, controlUpdate, controlCopyProblems, unsafe, paused, keepAction, keepHours, watched, api, mergeWaits, mergeRequest, mergeRequestId, autoCandidate, autoPick, checksState, keepsAutoMerge, kitHold } from '../.harness/tools/hands.mjs';
+import { plan, envProtections, covers, validate, controlProblems, controlUpdate, controlCopyProblems, unsafe, paused, keepAction, keepHours, watched, api, mergeWaits, mergeRequest, mergeRequestId, autoCandidate, autoPick, checksState, keepsAutoMerge, kitHold, staleRed } from '../.harness/tools/hands.mjs';
 import { body as inboxBody, parse as inboxParse } from '../.harness/tools/inbox.mjs';
 import { parseYaml, validateSchema } from '../.harness/tools/lib.mjs';
 import { spawnSync } from 'node:child_process';
@@ -530,6 +530,19 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   ok(autoPick([it(1, 'blocked', 0, 'green'), it(2, 'behind', 2, 'green')]).pr.number === 2, 'an up-to-date PR that something else holds (a review) does not block the queue');
   ok(autoPick([it(1, 'dirty', 3, 'green'), it(2, 'behind', 2, 'red'), it(3, 'blocked', 0, 'red'), it(4, 'behind', 1, 'pending')]).pr.number === 4 && autoPick([it(1, 'dirty', 3, 'green'), it(2, 'behind', 2, 'red')]).action === 'none',
     'a conflicted PR or one whose required checks failed is skipped, never updated, and never blocks the others');
+  // K109: a red head that was already behind when it failed is stale, not failed (the website's W485 fails ci-ok on a behind branch)
+  const fr = (started, id = 1) => cr('ci-ok', 'completed', 'failure', id) && { ...cr('ci-ok', 'completed', 'failure', id), started_at: started };
+  ok(staleRed([fr('2026-12-11T10:05:00Z')], [], ['ci-ok'], ['2026-12-11T10:00:00Z', '2026-12-11T10:30:00Z'])
+    && !staleRed([fr('2026-12-11T09:55:00Z')], [], ['ci-ok'], ['2026-12-11T10:00:00Z'])
+    && !staleRed([fr('2026-12-11T10:05:00Z')], [], ['ci-ok'], [])
+    && !staleRed([{ ...cr('ci-ok', 'completed', 'failure') }], [], ['ci-ok'], ['2026-12-11T10:00:00Z'])
+    && !staleRed([{ ...cr('ci-ok', 'completed', 'success'), started_at: '2026-12-11T10:05:00Z' }], [], ['ci-ok'], ['2026-12-11T10:00:00Z'])
+    && staleRed([], [{ context: 'ext', state: 'failure', created_at: '2026-12-11T10:05:00Z' }], ['ext'], ['2026-12-11T10:00:00Z'])
+    && !staleRed([fr('2026-12-11T10:05:00Z'), { ...cr('lint', 'completed', 'failure', 2), started_at: '2026-12-11T09:00:00Z' }], [], ['ci-ok', 'lint'], ['2026-12-11T10:00:00Z']),
+    'stale: every failed required check began after the base gained a commit the head lacks; one that failed on a current head, or with no time to compare, is a real failure');
+  ok(autoPick([it(1, 'behind', 3, 'green'), { ...it(2, 'behind', 2, 'red'), stale: true }].reverse()).pr.number === 2 && autoPick([{ ...it(2, 'behind', 2, 'red'), stale: true }]).action === 'update'
+    && autoPick([{ ...it(2, 'blocked', 0, 'red'), stale: true }]).action === 'none' && autoPick([{ ...it(2, 'dirty', 2, 'red'), stale: true }]).action === 'none',
+    'a stale red PR that is behind is kept like a green one (oldest first); up to date, or conflicted, it is not');
   // kit first (K106): a kit PR updated this run, or one up to date and not red, holds the auto-merge queue
   const kh = (state, checks, updated = false) => kitHold([{ pr: { number: 9, mergeable_state: state }, updated, checks }])?.number === 9;
   ok(kh('behind', undefined, true) && kh('blocked', 'pending') && kh('unknown', 'green') && kh(null, 'green') && kh('clean', 'green') && kh('unstable', 'green') && kh('has_hooks', 'green')
@@ -630,7 +643,8 @@ const run = (srv, args, env = {}) => new Promise((done) => {
       mk(35, 6, 'behind', 's35', { auto_merge: null }),                      // no auto-merge: never touched
     ], 'o/off': [mk(40, 3, 'behind', 's40')] },
     behind: { s30: 1, s31: 4, s32: 2, s33: 3, s34: 5, s35: 5, s40: 1 },
-    runs: { s33: [{ id: 1, name: 'ci-ok', status: 'completed', conclusion: 'failure' }] },
+    runs: { s33: [{ id: 1, name: 'ci-ok', status: 'completed', conclusion: 'failure', started_at: '2026-12-11T10:05:00Z' }] },
+    moved: { s33: ['2026-12-11T10:30:00Z'] },
   };
   for (const p of W.pulls['o/off']) { p.head.repo.full_name = 'o/off'; p.base.repo.full_name = 'o/off'; }
   const updates = [];
@@ -653,6 +667,8 @@ const run = (srv, args, env = {}) => new Promise((done) => {
         if (rest === '/rules/branches/main') return send(200, [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'ci-ok' }] } }]);
         const cmp = rest.match(/^\/compare\/main\.\.\.(\w+)$/);
         if (cmp) return send(200, { behind_by: W.behind[cmp[1]] ?? 0 });
+        const back = rest.match(/^\/compare\/(\w+)\.\.\.main$/);
+        if (back) return send(200, { commits: (W.moved[back[1]] || []).map((date) => ({ commit: { committer: { date } } })) });
         // the App's main token cannot read check results; only the checks token can (live 10 Dec 2026: 403)
         if (/^\/commits\/\w+\/(check-runs|status)$/.test(rest) && req.headers.authorization !== 'Bearer chk') return send(403, { message: 'Resource not accessible by integration' });
         const cr = rest.match(/^\/commits\/(\w+)\/check-runs$/);
@@ -680,6 +696,12 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   W.behind.s31 = 4; W.pulls['o/auto'][1].mergeable_state = 'behind'; delete W.runs.s31;
   const k3 = await run(srv, ['keep'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', HANDS_PAUSED: 'o/auto', GH_CHECKS_TOKEN: 'chk' });
   ok(k3.code === 0 && updates.length === 0 && JSON.parse(k3.stdout).opted === 0, 'a paused repository\'s auto-merge PRs are left alone');
+  // K109: #33 failed ci-ok after main had already moved past it (a W485 "behind" failure): stale, so the oldest, #33, goes
+  W.moved.s33 = ['2026-12-11T10:00:00Z'];
+  const ks = await run(srv, ['keep', '--only', 'o/auto'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', GH_CHECKS_TOKEN: 'chk' });
+  ok(ks.code === 0 && updates.length === 1 && updates[0].n === '33' && /#33 .* failed a required check while already behind main; read as stale, not failed \(K109\)/.test(ks.stderr),
+    `a PR whose required check failed only while it was behind is updated, oldest first (${JSON.stringify(updates)} ${ks.stderr.trim().slice(-300)})`);
+  W.moved.s33 = ['2026-12-11T10:30:00Z']; updates.length = 0;
   // no checks token (the App lacks Checks or Commit statuses read): the run fails and names the permissions
   const k5 = await run(srv, ['keep', '--only', 'o/auto'], { SLUG: 'hands', HANDS_KEEP_RETRY_MS: '10', GH_CHECKS_TOKEN: '' });
   ok(k5.code === 1 && updates.length === 0 && /(check-runs|status) answered 403.*no GH_CHECKS_TOKEN.*"Checks: read" and "Commit statuses: read"/.test(k5.stderr), `without a token that reads check results the run fails, names the missing App permissions and updates nothing (${k5.stderr.trim().slice(-300)})`);

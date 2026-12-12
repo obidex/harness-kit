@@ -3,6 +3,26 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.95.0 · 2026-12-12 · keep a PR that failed only for being behind; the keeper's clock is a host's; wait on the event (K109)
+
+Green auto-merge PRs in an opted-in project sat for hours: GitHub ran `hands-keep`'s hourly schedule once or twice a
+day, and every PR whose checks failed because the branch was behind was skipped as red for good. A project's files
+change in the tools folder, the hands guide, the hands-keep template's comment and adapter A06; always-loaded core and
+owner defaults are unchanged; A06 changed, so there is a replay result.
+
+- **`hands.mjs keep`** (K109): a red, behind auto-merge PR whose every failed required check began after its base gained
+  a commit it lacks is stale, not failed, and is kept like a green one, oldest first; a failure on a head that was
+  current stays red. `staleRed` is exported for the tests.
+- **`hands.md`**: the K109 paragraph, and "The schedule is not the clock": a host that already holds a login allowed to
+  start the control repository's workflows dispatches `hands-keep` per opted-in repository when its default branch
+  moves; the schedule stays a backstop.
+- **`templates/hands/hands-keep.yml`**: comment only.
+- **A06**: wait on the event: subscribe to the pull request (one's own or another project's) and finish on its event;
+  a thread start refused for too many sessions is started again, never dropped.
+- Checks: `test-hands` (staleRed cases, autoPick with a stale PR, and keep end to end against a stand-in GitHub: a PR
+  that failed while behind is updated first, one that failed while current is left alone); each fails on 0.94.0.
+
+TRIALLINE
 ## 0.94.0 · 2026-12-12 · settings as code names environments: a secret held to the main branch (K108)
 
 A project's settings file may now name GitHub environments and the branches that may use each. The hands App creates
