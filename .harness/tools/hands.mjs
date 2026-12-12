@@ -72,9 +72,11 @@ const RULESET_KEYS = ['name', 'target', 'enforcement', 'conditions', 'rules', 'b
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 const color = (c) => String(c || '').replace(/^#/, '').toLowerCase();
 
-/** An environment's live reviewers and wait timer, as its PUT takes them, so a PUT keeps them (K108). */
-export function envProtections(rules = []) {
+/** An environment's live reviewers, wait timer and admin bypass, as its PUT takes them, so a PUT keeps them (K108). */
+export function envProtections(rules = [], canAdminsBypass) {
   const out = {};
+  // GitHub's PUT turns admin bypass back on when the body leaves it out
+  if (typeof canAdminsBypass === 'boolean') out.can_admins_bypass = canAdminsBypass;
   for (const r of rules || []) {
     if (r.type === 'wait_timer' && Number.isInteger(r.wait_timer)) out.wait_timer = r.wait_timer;
     if (r.type === 'required_reviewers') {
@@ -132,8 +134,8 @@ export function plan(repo, desired, live, now = Date.now()) {
       const path = `${base}/environments/${encodeURIComponent(want.name)}`;
       const have = liveEnvs[want.name];
       if (!have) steps.push({ what: `environment "${want.name}": create, deployable from ${want.branches.join(', ')} only`, call: { method: 'PUT', path, body: { deployment_branch_policy: policy } } });
-      // GitHub's PUT replaces the environment: its reviewers and wait timer are sent again as they are live
-      else if (!covers(have.deployment_branch_policy, policy)) steps.push({ what: `environment "${want.name}": deployment branches → selected branches only (was ${JSON.stringify(have.deployment_branch_policy ?? null)})`, call: { method: 'PUT', path, body: { ...envProtections(have.protection_rules), deployment_branch_policy: policy } } });
+      // GitHub's PUT replaces the environment: its reviewers, wait timer and admin bypass are sent again as they are live
+      else if (!covers(have.deployment_branch_policy, policy)) steps.push({ what: `environment "${want.name}": deployment branches → selected branches only (was ${JSON.stringify(have.deployment_branch_policy ?? null)})`, call: { method: 'PUT', path, body: { ...envProtections(have.protection_rules, have.can_admins_bypass), deployment_branch_policy: policy } } });
       const livePolicies = have?.branch_policies || [];
       const wanted = new Set(want.branches);
       const present = new Set(livePolicies.filter((p) => (p.type ?? 'branch') === 'branch').map((p) => p.name));
@@ -543,7 +545,7 @@ async function liveState(repo, { interaction = true, environments = [] } = {}) {
     const { items: branch_policies } = e.data?.deployment_branch_policy?.custom_branch_policies
       ? await ghPages(must, `${path}/deployment-branch-policies`, { max: 10, key: 'branch_policies' })
       : { items: [] };
-    envs[name] = { deployment_branch_policy: e.data?.deployment_branch_policy ?? null, protection_rules: e.data?.protection_rules ?? [], branch_policies };
+    envs[name] = { deployment_branch_policy: e.data?.deployment_branch_policy ?? null, protection_rules: e.data?.protection_rules ?? [], can_admins_bypass: e.data?.can_admins_bypass, branch_policies };
   }
   return { repository, rulesets, labels, interaction_limits, environments: envs };
 }

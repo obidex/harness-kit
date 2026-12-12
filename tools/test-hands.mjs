@@ -65,9 +65,10 @@ ok(pruned.length === 1 && pruned[0].call.method === 'DELETE' && pruned[0].call.p
   const open = { ...matching, environments: { 'main-secrets': { deployment_branch_policy: null, branch_policies: [] } } };
   const opened = plan('o/r', envFile, open);
   ok(opened[0].call.method === 'PUT' && opened.some((s) => s.call.method === 'POST'), 'environment: one open to every branch is narrowed to selected branches, then main allowed');
-  const guardedEnv = { ...matching, environments: { 'main-secrets': { deployment_branch_policy: null, branch_policies: [], protection_rules: [
+  const guardedEnv = { ...matching, environments: { 'main-secrets': { deployment_branch_policy: null, branch_policies: [], can_admins_bypass: false, protection_rules: [
     { id: 1, type: 'wait_timer', wait_timer: 5 }, { id: 2, type: 'required_reviewers', prevent_self_review: true, reviewers: [{ type: 'User', reviewer: { id: 42, login: 'x' } }] }, { id: 3, type: 'branch_policy' }] } } };
   const kept = plan('o/r', envFile, guardedEnv)[0].call.body;
+  ok(kept.can_admins_bypass === false, 'environment: a narrowing PUT keeps admin bypass off (GitHub turns it on when the body leaves it out)');
   ok(kept.wait_timer === 5 && kept.prevent_self_review === true && JSON.stringify(kept.reviewers) === '[{"type":"User","id":42}]' && kept.deployment_branch_policy.custom_branch_policies === true,
     'environment: narrowing an existing one sends its reviewers and wait timer again, so the replacing PUT keeps them');
   ok(JSON.stringify(envProtections([])) === '{}' && JSON.stringify(envProtections(undefined)) === '{}', 'environment: one with no protections sends none');
@@ -261,14 +262,14 @@ const serve = (state, { sticky = true } = {}) => new Promise((done) => {
         r.envs ??= {};
         const name = decodeURIComponent(env[1]);
         const e = r.envs[name];
-        if (!env[2] && req.method === 'GET') return e ? send(200, { name, deployment_branch_policy: e.policy, protection_rules: e.rules ?? [] }) : send(404, {});
+        if (!env[2] && req.method === 'GET') return e ? send(200, { name, can_admins_bypass: e.bypass ?? true, deployment_branch_policy: e.policy, protection_rules: e.rules ?? [] }) : send(404, {});
         if (!env[2] && req.method === 'PUT') {
           // GitHub's PUT replaces: what the body leaves out is gone
           const b = JSON.parse(body);
           const rules = [];
           if (b.wait_timer) rules.push({ type: 'wait_timer', wait_timer: b.wait_timer });
           if (b.reviewers?.length) rules.push({ type: 'required_reviewers', prevent_self_review: !!b.prevent_self_review, reviewers: b.reviewers.map((x) => ({ type: x.type, reviewer: { id: x.id } })) });
-          r.envs[name] = { policy: b.deployment_branch_policy ?? null, rules, branches: e?.branches ?? [] };
+          r.envs[name] = { policy: b.deployment_branch_policy ?? null, rules, bypass: b.can_admins_bypass ?? true, branches: e?.branches ?? [] };
           return send(200, {});
         }
         if (!e) return send(404, {});
@@ -348,11 +349,11 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   const a2 = await run(srv, ['apply', '--repo', 'o/same']);
   ok(a2.code === 0 && e.branches.map((b) => b.name).join() === 'main', 'apply removes it again');
   const ee = state['o/same'].envs['main-secrets'];
-  ee.policy = null; ee.rules = [{ type: 'wait_timer', wait_timer: 7 }, { type: 'required_reviewers', prevent_self_review: false, reviewers: [{ type: 'Team', reviewer: { id: 8 } }] }];
+  ee.policy = null; ee.bypass = false; ee.rules = [{ type: 'wait_timer', wait_timer: 7 }, { type: 'required_reviewers', prevent_self_review: false, reviewers: [{ type: 'Team', reviewer: { id: 8 } }] }];
   const a3 = await run(srv, ['apply', '--repo', 'o/same']);
   const after = state['o/same'].envs['main-secrets'];
   ok(a3.code === 0 && after.policy.custom_branch_policies === true && after.rules.find((x) => x.type === 'wait_timer')?.wait_timer === 7
-    && after.rules.find((x) => x.type === 'required_reviewers')?.reviewers[0].reviewer.id === 8, 'apply narrows an environment opened by hand and keeps its reviewers and wait timer');
+    && after.rules.find((x) => x.type === 'required_reviewers')?.reviewers[0].reviewer.id === 8 && after.bypass === false, 'apply narrows an environment opened by hand and keeps its reviewers, wait timer and admin bypass off');
   srv.close();
 }
 {
