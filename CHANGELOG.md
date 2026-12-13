@@ -3,6 +3,24 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.96.0 · 2026-12-13 · audit lanes on the agent sweep: up to six lenses side by side, a cap up to $100 (K110)
+
+A product's full audit can now be paid from the API credit by its own project: one start of the agent sweep runs up
+to six audit lanes side by side, each one aspect of the application, still read-only, with no stored key. A project's
+files change only where it copied the agent sweep (its workflow, from the template, and its settings file); always-loaded
+core and owner defaults and the adapters are unchanged, so there is no replay result.
+
+- **`agent-sweep.mjs`** (K110): `focus` names lenses (`bugs`, `security`, `flows`, `i18n-seo`, `accessibility`,
+  `performance`, `resilience`, `privacy`, `abuse`, `delivery`, `additions`), at most six, one lane each, each its own
+  agent, budget, reserve and issue; `prepare` reserves every lane in one write, `file` settles each lane in turn. An
+  audit lane's prompt names its aspect and the area, not every file. `usd` may set the cap up to $100 (MAX_USD);
+  `brief` adds the project's own words to every prompt (no `@`: Claude Code would read it as a file); a finding's kind is `defect` or `addition`.
+- **`templates/agent-sweep.yml`**: the `focus` input (default `bugs`), passed to `prepare` through its environment.
+- **`review.md`**, **README**: the lanes, the new cap and the brief.
+- Checks: `test-agent-sweep` (lenses, wide area, audit prompts, kinds, several lanes reserved in one write and settled
+  one by one, plan with lenses, the template's input); they fail on 0.95.0.
+
+Trial: 4 of 4 projects green at f6ebd996818e
 ## 0.95.0 · 2026-12-12 · keep a PR that failed only for being behind; the keeper's clock is a host's; wait on the event (K109)
 
 Green auto-merge PRs in an opted-in project sat for hours: GitHub ran `hands-keep`'s hourly schedule once or twice a

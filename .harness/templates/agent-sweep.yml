@@ -2,30 +2,39 @@
 # A trial, not installed by the kit (kit K077): copy this file to .github/workflows/agent-sweep.yml in ONE
 # private repository, replace KIT_COMMIT and KIT_VERSION with a released kit commit and its version, and add
 # .github/agent-sweep.json (until, command, the four federation identifiers; review.md "The agent sweep trial").
-# One bug sweep of one module by the Claude Agent SDK with read-only tools (Read, Grep, Glob; no Bash, no
-# edits, no web), paid from the API credit, never from a session's weekly allowance. Findings go to one
-# issue per run; one record issue keeps what every run cost. Advisory (O07): it gates nothing.
-# Started by hand only, from the default branch, with the module named. It runs only while `until` in
-# .github/agent-sweep.json is ahead (with the owner's command line), and only on a private repository.
+# One bug sweep of one module, or up to 6 audit lanes side by side (K110: one lens each, such as security,
+# flows or performance, over the area named), by the Claude Agent SDK with read-only tools (Read, Grep, Glob;
+# no Bash, no edits, no web), paid from the API credit, never from a session's weekly allowance. Findings go
+# to one issue per lane; one record issue keeps what every lane cost. Advisory (O07): it gates nothing.
+# Started by hand only, from the default branch, with the module or area named and the lenses (`focus`).
+# It runs only while `until` in .github/agent-sweep.json is ahead (with the owner's command line), and
+# only on a private repository.
 # No stored key (O04): GitHub's identity token for the run is swapped by Claude Code itself for an access
 # token that lasts minutes, through this file's own federation rule (tied to this file on the default
 # branch and to a run started by hand). The step that runs the agent holds no GitHub token; the agent's
 # process gets an environment built by the tool, and a hook refuses every path outside the checkout.
 # The repository is data: read, never run. Its settings, hooks, skills and CLAUDE.md are not loaded.
-# Caps, in agent-sweep.mjs: $30 for every run of the trial (`usd` in the settings file may only lower it),
-# $15 a run, 40 minutes a run. The workspace's spend limit in the Console is the stop above them.
+# Caps, in agent-sweep.mjs: $30 for every run of the trial, or `usd` in the settings file up to $100;
+# $15 and 40 minutes a lane; lanes are cleared in the order named while the cap leaves room.
+# The workspace's spend limit in the Console is the stop above them.
 # Cost (O13): the API calls, at most the caps above, from the API credit. No GitHub-hosted minutes: it
 # asks only for the self-hosted runner, and holds it up to 60 minutes. Disk: the pinned SDK and its Linux
-# binary, about 530 MB in the job's temporary folder while it runs, removed at the end.
+# binary, about 530 MB in the job's temporary folder while it runs, removed at the end; memory: one Claude
+# Code process per lane, about 300 MB each.
 name: agent-sweep
 
 on:
   workflow_dispatch:
     inputs:
       paths:
-        description: "The module: folders or files, comma separated (at most 80 files)"
+        description: "The module (bugs: folders or files, at most 80 files) or the area to audit (any other lens), comma separated"
         type: string
         required: true
+      focus:
+        description: "Lenses, comma separated, at most 6, one lane each: bugs, security, flows, i18n-seo, accessibility, performance, resilience, privacy, abuse, delivery, additions"
+        type: string
+        required: false
+        default: bugs
 
 permissions:
   contents: read
@@ -65,6 +74,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SWEEP_PATHS: ${{ inputs.paths }}
+          SWEEP_FOCUS: ${{ inputs.focus }}
         run: node kit/.harness/tools/agent-sweep.mjs prepare --root target
       - name: Install the pinned Agent SDK
         run: |
@@ -72,7 +82,7 @@ jobs:
           cp kit/.harness/tools/agent-sdk/package.json kit/.harness/tools/agent-sdk/package-lock.json "$RUNNER_TEMP/agent-sdk/"
           cd "$RUNNER_TEMP/agent-sdk"
           npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund --cache "$RUNNER_TEMP/agent-sdk-cache"
-      - name: The sweep (read-only tools; no GitHub token in this step)
+      - name: The lanes, side by side (read-only tools; no GitHub token in this step)
         timeout-minutes: 45
         run: node kit/.harness/tools/agent-sweep.mjs agent --root target --sdk "$RUNNER_TEMP/agent-sdk"
       - name: Findings and cost to issues
