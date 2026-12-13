@@ -295,9 +295,15 @@ export function keptBy({ ledger: led = [], comments = [], writers = new Set() })
  *  receipt (`wokenAt`, ms); and the run did not keep it (`kept`). Then N's wake started its run and is used up: left
  *  on, the end of every run would start the same run again (a run that waits on other work, seen 13 Dec 2026).
  *  Returns N, or null. A label time that could not be read (null) spends nothing: the chain stop still holds. Pure. */
-export function spentWake({ ledger: led = [], queue = [], wokenAt = null, kept = [] }) {
-  const last = led.filter((e) => e.kind === 'fire').at(-1);
+export function spentWake({ ledger: led = [], queue = [], wokenAt = null, kept = [], unanswered = false, ended = false, now = Date.now() }) {
+  const fires = led.filter((e) => e.kind === 'fire'), last = fires.at(-1);
   if (!last || !Number.isInteger(last.issue) || !queue.includes(last.issue) || kept.includes(last.issue)) return null;
+  // only a start a run took is spent: not one marked failed or released (a failed fire, `handoff --failed`), not a
+  // label start no run took (K095), not a job receipt that backed off from a hand-off (K064), and not a run that
+  // died (its claim past CLAIM_TTL_H, removed by hand) unless it said it ended
+  if (led.some((e) => e.kind === 'fail' && (e.at >= last.at || (last.id != null && e.released === last.id)))) return null;
+  if (unanswered || (last.via !== 'handoff' && fires.some((h) => jobBacksOff(h, last, led)))) return null;
+  if (!ended && now - last.at > CLAIM_TTL_H * HOUR) return null;
   if (!Number.isFinite(wokenAt) || !(wokenAt < last.at)) return null;   // unread, or set again since the start: a new wake
   return last.issue;
 }
@@ -430,7 +436,8 @@ async function receiptsWithStart(repo, now = Date.now()) {
 /** K111: when the newest `wake` label was set on this issue (ms), from its events; null when unread. */
 async function wokenAt(repo, n) {
   try {
-    const { items } = await ghPages(gh, `/repos/${repo}/issues/${n}/events`, { max: 10 });
+    const { items, cut } = await ghPages(gh, `/repos/${repo}/issues/${n}/events`, { max: 10 });
+    if (cut) return null;   // the newest events were not read: a label set again may be among them
     const t = items.filter((e) => e?.event === 'labeled' && e?.label?.name === WAKE).map((e) => Date.parse(e.created_at)).filter(Number.isFinite);
     return t.length ? Math.max(...t) : null;
   } catch { return null; }
@@ -524,7 +531,7 @@ async function runFire(repo, { event, issue, label }) {
   const over = (event === 'unlabeled' && label === CLAIM && !s.claim) || (event === 'ended' && s.ended);
   const lastIssue = s.led.filter((e) => e.kind === 'fire').at(-1)?.issue;
   const spent = over && Number.isInteger(lastIssue) && s.queue.includes(lastIssue)
-    ? spentWake({ ledger: s.led, queue: s.queue, wokenAt: await wokenAt(repo, lastIssue), kept: s.kept }) : null;
+    ? spentWake({ ledger: s.led, queue: s.queue, wokenAt: await wokenAt(repo, lastIssue), kept: s.kept, unanswered: s.unanswered, ended: s.ended }) : null;
   if (spent != null) {
     const off = await gh('DELETE', `/repos/${repo}/issues/${spent}/labels/${WAKE}`).then(() => true, () => false);
     console.log(`wake: #${spent}'s wake was spent by the run that ended (K111)${off ? '; label taken off' : '; the label could not be taken off'}`);

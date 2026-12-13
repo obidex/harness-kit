@@ -28,7 +28,9 @@ each run is short and fresh: it starts on an event, reads the state, acts, write
    removes the claim itself. A claim older than 6 hours is a run that died; the next decision clears it.
    **A run spends its wake (K111).** When a run ends, the job takes `wake` off the issue that started it,
    with one note there, unless the label was set again after the start or the run ended with
-   `wake.mjs ended --keep <n>`. So a run that finds its issue waiting on other work simply ends: the next
+   `wake.mjs ended --keep <n>`. A start that never ran (a failed or released start, a label start no run took,
+   a run that died without "Run ended") spends nothing. Setting a label already on gives no event: to wake an
+   issue again, remove `wake` and set it. So a run that finds its issue waiting on other work simply ends: the next
    run is never started for the same thing (seen 13 Dec 2026: eight such runs in a row paused a project).
 4. **The receipt.** Before firing, the job posts a receipt comment on the STATE issue, which is what
    the caps count, so no run ever starts uncounted. Then it fires the project's scheduled task

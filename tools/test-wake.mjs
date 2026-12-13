@@ -96,22 +96,33 @@ ok(decide({ event: 'workflow_dispatch', now }).act === 'fire' && decide({ event:
 {
   // K111, pure: which wake the run that ended spent
   const L = [{ kind: 'fire', at: now - H, issue: 7, via: 'queue' }];
-  ok(spentWake({ ledger: L, queue: [7, 9], wokenAt: now - 2 * H }) === 7, 'K111: the newest start was for #7, still labelled since before that start: its wake is spent');
-  ok(spentWake({ ledger: L, queue: [7], wokenAt: now - H / 2 }) === null && spentWake({ ledger: L, queue: [7], wokenAt: now - H }) === null, 'K111: a wake set again at or after the start is a new wake');
-  ok(spentWake({ ledger: L, queue: [7], wokenAt: null }) === null && spentWake({ ledger: L, queue: [9], wokenAt: now - 2 * H }) === null
-    && spentWake({ ledger: [{ kind: 'fire', at: now - H, issue: null }], queue: [7], wokenAt: now - 2 * H }) === null
-    && spentWake({ ledger: L, queue: [7], wokenAt: now - 2 * H, kept: [7] }) === null && spentWake({ queue: [7], wokenAt: 1 }) === null,
+  ok(spentWake({ now, ledger: L, queue: [7, 9], wokenAt: now - 2 * H }) === 7, 'K111: the newest start was for #7, still labelled since before that start: its wake is spent');
+  ok(spentWake({ now, ledger: L, queue: [7], wokenAt: now - H / 2 }) === null && spentWake({ now, ledger: L, queue: [7], wokenAt: now - H }) === null, 'K111: a wake set again at or after the start is a new wake');
+  ok(spentWake({ now, ledger: L, queue: [7], wokenAt: null }) === null && spentWake({ now, ledger: L, queue: [9], wokenAt: now - 2 * H }) === null
+    && spentWake({ now, ledger: [{ kind: 'fire', at: now - H, issue: null }], queue: [7], wokenAt: now - 2 * H }) === null
+    && spentWake({ now, ledger: L, queue: [7], wokenAt: now - 2 * H, kept: [7] }) === null && spentWake({ now, queue: [7], wokenAt: 1 }) === null,
   'K111: nothing is spent when the label time is unread, the issue no longer carries `wake`, the start named no issue, the run kept it, or there is no start');
   const ds = decide({ event: 'ended', claim: true, ledger: L, queue: [7], ended: true, spent: 7, now });
   ok(ds.act === 'release' && decide({ event: 'ended', claim: true, ledger: L, queue: [7, 9], ended: true, spent: 7, now }).target === 9
     && decide({ event: 'unlabeled', label: CLAIM, issue: { number: 1, open: true, labels: [], isState: true }, ledger: L, queue: [7], spent: 7, now }).act === 'none',
   'K111: a spent wake never starts the next run, after "Run ended" or a removed claim');
   ok(decide({ event: 'schedule', ledger: L, queue: [7], spent: 7, now }).target === 7, 'K111: only the end of a run spends a wake; the backstop still sees one left queued');
-  const bot2 = { login: 'github-actions[bot]', type: 'Bot' };
+  // a start no run took spends nothing (review of K111): a failed fire, a released hand-off, an unanswered label start,
+  // a job receipt that backed off, a run that died with no "Run ended"
+  const hf = [{ kind: 'fire', at: now - 60e3, issue: 7, via: 'handoff', id: 10, seen: 1, rule: 'K064' }, { kind: 'fail', at: now - 30e3, via: 'handoff', id: 11, released: 10 }];
+  ok(spentWake({ now, ledger: hf, queue: [7], wokenAt: now - H }) === null && decide({ event: 'unlabeled', label: CLAIM, issue: { number: 1, open: true, labels: [], isState: true }, ledger: hf, queue: [7], spent: spentWake({ now, ledger: hf, queue: [7], wokenAt: now - H }), now }).act !== 'none',
+    'K111: a hand-off released with --failed spends nothing: its claim leaving still starts a run for the wake');
+  ok(spentWake({ now, ledger: [...L, { kind: 'fail', at: now - H / 2 }], queue: [7], wokenAt: now - 2 * H }) === null, 'K111: a start the job marked failed spends nothing');
+  ok(spentWake({ now, ledger: L, queue: [7], wokenAt: now - 2 * H, unanswered: true }) === null, 'K111: a label start no run took spends nothing');
+  const old = [{ kind: 'fire', at: now - (CLAIM_TTL_H + 1) * H, issue: 7, via: 'queue' }];
+  ok(spentWake({ now, ledger: old, queue: [7], wokenAt: now - 9 * H }) === null && spentWake({ now, ledger: old, queue: [7], wokenAt: now - 9 * H, ended: true }) === 7, 'K111: a run that died (claim past its time-to-live) spends nothing, unless it said it ended');
+  const bo = [{ kind: 'fire', at: now - 60e3, issue: 41, via: 'handoff', id: 20, seen: 5, rule: 'K064' }, { kind: 'fire', at: now - 50e3, issue: 7, via: 'queue', id: 21, seen: 5 }];
+  ok(jobBacksOff(bo[0], bo[1], bo) && spentWake({ now, ledger: bo, queue: [7], wokenAt: now - H }) === null && spentWake({ now, ledger: [bo[1]], queue: [7], wokenAt: now - H }) === 7,
+    'K111: a job receipt that backed off from a hand-off spends nothing');
   const ends = [{ user: { login: 'o', type: 'User' }, author_association: 'OWNER', created_at: new Date(now).toISOString(), body: `${ENDED_MARK}\nRun ended.\n${KEEP_MARK}[7,8] -->` },
     { user: { login: 'x', type: 'User' }, author_association: 'NONE', created_at: new Date(now).toISOString(), body: `${ENDED_MARK}\n${KEEP_MARK}[9] -->` },
     { user: { login: 'o', type: 'User' }, author_association: 'OWNER', created_at: new Date(now - 2 * H).toISOString(), body: `${ENDED_MARK}\n${KEEP_MARK}[10] -->` }];
-  ok(keptBy({ ledger: L, comments: ends }).join() === '7,8' && keptBy({ ledger: [], comments: ends }).length === 0 && bot2,
+  ok(keptBy({ ledger: L, comments: ends }).join() === '7,8' && keptBy({ ledger: [], comments: ends }).length === 0,
     'K111: a run keeps only what its own "Run ended" names, from an account that may write, after the newest start');
 }
 
@@ -948,6 +959,16 @@ ok(s.state === st.number && s.emptyStreak === 0 && s.cap === DAILY_CAP && s.clai
   issues.get(132).wakeAt = ago(3600e3);
   const ul = await fire('unlabeled', sti.number, CLAIM);
   ok(ul.code === 0 && !issues.get(132).labels.includes(WAKE), 'K111: a run that removed its own claim spends its wake too');
+  for (const i of issues.values()) i.labels = i.labels.filter((l) => l !== WAKE && l !== CLAIM);
+  // review of K111: a hand-off whose start failed removes the claim (`handoff --failed`): that start never ran, so
+  // the wake stays and starts the next run
+  add({ number: 133, labels: [WAKE] }).wakeAt = ago(3600e3);
+  const hid = ++commentId;
+  sti.comments.push({ id: hid, user: { login: 'owner', type: 'User' }, author_association: 'OWNER', body: `${HANDOFF_MARK}${JSON.stringify({ issue: 133, via: 'handoff', seen: 1, rule: HANDOFF_RULE })} -->\nStarting a run from inside.`, created_at: ago(20e3) });
+  sti.comments.push({ id: ++commentId, user: { login: 'owner', type: 'User' }, author_association: 'OWNER', body: `${HANDOFF_FAIL_MARK}<!-- released ${JSON.stringify({ id: hid })} -->\nNot started.`, created_at: ago(10e3) });
+  const n0 = fires.length;
+  const hf = await fire('unlabeled', sti.number, CLAIM);
+  ok(hf.code === 0 && issues.get(133).labels.includes(WAKE) && fires.length === n0 + 1 && /#133/.test(fires.at(-1).body.text), 'K111: a failed hand-off\'s claim leaving spends no wake: the wake stays and starts the run');
   for (const i of issues.values()) i.labels = i.labels.filter((l) => l !== WAKE && l !== CLAIM);
 }
 srv.close();

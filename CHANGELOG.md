@@ -3,6 +3,24 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.97.0 · 2026-12-13 · a run spends the wake that started it (K111)
+
+A product's wakes paused for hours: eight runs in a row were woken by one card that waited on another card, each
+ended in a minute or two and left `wake` on it (its runs cannot remove labels), so the end of each run started the
+next for the same card until the chain stop paused every wake. A project's files change in the tools folder and
+`wake.md`; always-loaded core and owner defaults and the adapters are unchanged, so there is no replay result.
+
+- **`wake.mjs`** (K111): when a run ends (its claim removed, or its "Run ended" read), the job takes `wake` off the
+  issue its newest start was for, with one note there, unless that label was set again after the start (read from
+  the issue's label events) or the run kept it. A start that never ran (failed, released, untaken, backed off, or died without "Run ended")
+  and a label time that cannot be read (or a cut-off event listing) spend nothing. The spent wake never
+  starts the next run. `ended --keep <n>[,<n>]` records issues a run asks to keep woken.
+- **`wake.md`**: the run spends its wake; `--keep` in the run's contract.
+- Checks: `test-wake` (which wake is spent, kept or new; a spent wake never starts the next run; end to end: the
+  waiting card's label is off and the next run is for other work, a re-set label stays, `--keep`, an unreadable
+  label time, a run that removed its own claim, a failed hand-off's claim leaving); they fail on 0.96.0.
+
+Trial: 4 of 4 projects green at a836b206623b
 ## 0.96.0 · 2026-12-13 · audit lanes on the agent sweep: up to six lenses side by side, a cap up to $100 (K110)
 
 A product's full audit can now be paid from the API credit by its own project: one start of the agent sweep runs up
