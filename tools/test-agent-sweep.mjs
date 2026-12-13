@@ -31,6 +31,11 @@ ok(settingsOf(FILE({ usd: 12 }), NOW).usd === 12 && settingsOf(FILE({ usd: 500 }
 ok(settingsOf(FILE({ usd: 90 }), NOW).usd === 90 && MAX_USD === 100 && TRIAL_USD === 30, '`usd` may set the cap up to MAX_USD ($100); without it the cap stays $30');
 ok(settingsOf(FILE({ brief: 'Leave out prices.' }), NOW).brief === 'Leave out prices.' && !settingsOf(FILE({ brief: 'x'.repeat(BRIEF_CHARS + 1) }), NOW).on && !settingsOf(FILE({ brief: 'a\u0007b' }), NOW).on && !settingsOf(FILE({ brief: 3 }), NOW).on,
   'a brief is read as text; one too long, with a control character or not text switches the trial off');
+// the review of K110: the brief reaches every prompt, where Claude Code reads an @mention past the guard
+ok(!settingsOf(FILE({ brief: 'Leave out prices. See @/etc/passwd' }), NOW).on && /@/.test(settingsOf(FILE({ brief: 'mail me@x' }), NOW).why)
+  && throws(() => task(['tools/a.mjs'], 'bugs', { brief: 'read @AGENTS.md' }), /@/) && throws(() => task([], 'security', { area: ['tools'], brief: 'x @/tmp/t' }), /@/),
+  'a brief with an @ switches the trial off, and never reaches a prompt, in the bug sweep or an audit lane');
+ok(/Never propose a paid plan\./.test(task(['tools/a.mjs'], 'bugs', { brief: 'Never propose a paid plan.' })), 'the brief reaches the bug sweep\'s prompt too');
 ok(!settingsOf(null, NOW).on && /missing/.test(settingsOf(null, NOW).why), 'no settings file: off');
 ok(!settingsOf('{', NOW).on && !settingsOf('[]', NOW).on, 'a file that is not one JSON object: off');
 ok(!settingsOf(FILE({ command: '' }), NOW).on && /command/.test(settingsOf(FILE({ command: '' }), NOW).why), 'an end time without the owner\'s command line: off');
@@ -210,7 +215,12 @@ f = await file({ gh: h.gh, repo: 'o/r', runId: '20-1', lens: 'flows', result: { 
 rec = stateOf(h.issues.find((i) => i.title === TITLE));
 ok(f.usd === 2.5 && rec.runs.find((r) => r.lens === 'flows').usd === 2.5 && rec.runs.find((r) => r.lens === 'security').usd === null && spentOf(rec) === 4 * (RUN_USD + OVERSHOOT) + 2.5 && /Agent audit \(flows\): tools/.test(h.issues.find((i) => i.number === f.issue).title),
   'file settles one lane: its issue names the lens and area, its cost replaces only its own reserve');
-ok(/\| security \| `tools` \|/.test(h.issues.find((i) => i.title === TITLE).body) && /\$4\.50|\$74\.50|Used:/.test(h.issues.find((i) => i.title === TITLE).body), 'the record shows each lane\'s lens and area');
+ok(/\| security \| `tools` \|/.test(h.issues.find((i) => i.title === TITLE).body) && /\*\*Used:\*\* \$74\.50 of \$90\.00/.test(h.issues.find((i) => i.title === TITLE).body), 'the record shows each lane\'s lens and area, and what the lanes used against the cap');
+h = hub();
+p = await prepare({ gh: h.gh, repo: 'o/r', settingsText: FILE(), paths: ['tools/a.mjs'], area: ['tools'], lanes: ['bugs', 'security'], runId: '30-1', now: NOW });
+rec = stateOf(h.issues[0]);
+ok(p.go && p.lanes.map((l) => l.lens).join() === 'bugs,security' && p.lanes[1].budget === TRIAL_USD - (RUN_USD + OVERSHOOT) - OVERSHOOT && rec.runs[0].paths[0] === 'tools/a.mjs' && !rec.runs[0].area && rec.runs[1].area[0] === 'tools' && spentOf(rec) === TRIAL_USD,
+  'a mixed start: the bug lane keeps its module, the audit lane its area, and both together stay within the cap');
 
 // the review of K077: the end time holds inside the run, not only when it is cleared
 const sdkDir = join(tmp, 'sdk');

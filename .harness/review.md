@@ -313,10 +313,11 @@ template into `.github/workflows/agent-sweep.yml` by an ordinary reviewed change
 - **Settings.** `.github/agent-sweep.json`: `until` and `command` (the switch, as K055), the four
   identifiers (`federation_rule`, `organization`, `service_account`, `workspace`; not secrets), and
   optionally `usd` (the cap, up to $100; K110) and `brief` (the project's own words for every lane's
-  prompt, at most 2,000 characters: what to leave out, how to propose). Anything unexpected is off.
+  prompt, at most 2,000 characters, no `@`, which Claude Code would read as a file past the guard: what
+  to leave out, how to propose). Anything unexpected is off.
 - **Lanes (K110).** The `focus` input names up to six lenses, one lane each, run side by side in the one
   job: `bugs` (the module sweep above, one module's limits) or an audit of one aspect over the area named,
-  which may be the whole application: `security`, `flows`, `i18n-seo`, `accessibility`, `performance`,
+  which may be the whole application (name its top folders, such as `src,supabase`): `security`, `flows`, `i18n-seo`, `accessibility`, `performance`,
   `resilience`, `privacy`, `abuse`, `delivery`, `additions`. Names are fixed in code; an audit lane's prompt
   names its aspect and the area's folders, not every file. `additions` proposes what leading products of the
   kind offer, each with what it needs and costs (kind `addition`).

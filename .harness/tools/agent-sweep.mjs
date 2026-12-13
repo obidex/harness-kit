@@ -80,7 +80,8 @@ export function settingsOf(text, now = Date.now()) {
   for (const [k, re] of Object.entries(ID)) if (!re.test(String(f[k] || ''))) return off(`${SETTINGS} has no ${k} identifier`);
   const sw = switchOf({ REVIEW_UNTIL: f.until }, now);
   if (!sw.on) return off(sw.why.replace(/^the reviewer is switched off \((.*)\)$/, '$1'));
-  if (f.brief !== undefined && (String(f.brief).length > BRIEF_CHARS || /[\0-\x08\x0b-\x1f\x7f]/.test(f.brief))) return off(`${SETTINGS} has a brief over ${BRIEF_CHARS} characters or with a control character`);
+  // the brief reaches every prompt, where Claude Code reads an @mention itself, past the guard: no @ at all
+  if (f.brief !== undefined && (String(f.brief).length > BRIEF_CHARS || /[\0-\x08\x0b-\x1f\x7f@]/.test(f.brief))) return off(`${SETTINGS} has a brief over ${BRIEF_CHARS} characters, or with a control character or an @`);
   const usd = Number.isFinite(f.usd) && f.usd >= 0 ? Math.min(MAX_USD, f.usd) : TRIAL_USD;
   return { on: true, until: sw.until, usd, brief: String(f.brief || '').trim(), ids: { rule: f.federation_rule, org: f.organization, account: f.service_account, workspace: f.workspace } };
 }
@@ -105,7 +106,7 @@ export const LENSES = Object.freeze({
 export function lanesOf(text) {
   const names = String(text ?? '').split(',').map((x) => x.trim()).filter(Boolean);
   if (!names.length) return ['bugs'];
-  for (const x of names) if (!Object.hasOwn(LENSES, x)) throw new Error(`unknown lens "${x.slice(0, 40)}": the lenses are ${Object.keys(LENSES).join(', ')}`);
+  for (const x of names) if (!Object.hasOwn(LENSES, x)) throw new Error(`unknown lens "${x.replace(/[^A-Za-z0-9-]/g, '?').slice(0, 40)}": the lenses are ${Object.keys(LENSES).join(', ')}`);
   if (new Set(names).size !== names.length) throw new Error('a lens is named twice');
   if (names.length > MAX_LANES) throw new Error(`${names.length} lenses: at most ${MAX_LANES} lanes run in one start`);
   return names;
@@ -210,7 +211,8 @@ const ANSWER = (kinds) => [
  *  `brief` is the project's own standing brief from its settings file. */
 export function task(files, lens = 'bugs', { area = [], brief = '' } = {}) {
   for (const f of [...files, ...area]) if (!PLAIN.test(f)) throw new Error('a file name outside the plain set would reach the prompt');
-  if (!Object.hasOwn(LENSES, lens)) throw new Error(`unknown lens "${String(lens).slice(0, 40)}"`);
+  if (!Object.hasOwn(LENSES, lens)) throw new Error(`unknown lens "${String(lens).replace(/[^A-Za-z0-9-]/g, '?').slice(0, 40)}"`);
+  if (/[@\0-\x08\x0b-\x1f\x7f]/.test(String(brief))) throw new Error('a brief with an @ or a control character would reach the prompt');
   const b = brief ? ['', 'The project\'s own brief for this review (its rules on what to leave out and how to propose):', brief] : [];
   if (lens !== 'bugs') return [
     `Audit this application for one aspect only. ${LENSES[lens].text}`, '',
@@ -274,7 +276,7 @@ export function recordBody(state, cap) {
     '| Started (UTC) | Lens | Area | Cost | Result | Findings |', '|---|---|---|---|---|---|', ...rows.slice(-40), '',
     'Each run\'s cost is the SDK\'s own figure at list price, from the tokens it reports; the Console\'s figure is the bill.'].join('\n');
 }
-const FOOT = '<sub>Advisory: it gates nothing. An agent with read-only tools read this module and cannot run code, so it can be wrong. This project\'s coordinator sorts real from false; each point ends FIXED, TRACKED or DISMISSED.</sub>';
+const FOOT = '<sub>Advisory: it gates nothing. An agent with read-only tools read this code and cannot run it, so it can be wrong. This project\'s coordinator sorts real from false; each point ends FIXED, TRACKED or DISMISSED.</sub>';
 /** The issue for one run. `r` is the agent step's result file. */
 export function findingsIssue(r, sha) {
   const a = r.answer, f = a?.findings || [];
@@ -447,16 +449,18 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
         if (!prep.go) throw new Error('prepare did not clear this run');
         const lanes = prep.lanes || [{ lens: 'bugs', budget: prep.budget }];
         // the lanes run side by side, each its own agent with its own folders, budget and result
+        let threw = 0;
         await Promise.all(lanes.map(async ({ lens, budget }) => {
           let out;
           try {
             out = await agent({ root, sdkDir: resolve(arg('sdk')), dir: join(work, 'run', lens), prep: { ids: prep.ids, budget, until: prep.until }, paths: prep.paths, lens, area: prep.area || [], brief: prep.brief || '',
               log: (x) => console.log(`[${lens}] ${x}`), started: () => writeJson(lensFile('started', lens), { at: new Date().toISOString() }) });
-          } catch (e) { console.error(`agent-sweep [${lens}]: ${e.message}`); return; }
+          } catch (e) { threw++; console.error(`agent-sweep [${lens}]: ${e.message}`); return; }
           writeJson(lensFile('result', lens), out);
           console.log(`agent-sweep [${lens}]: ${JSON.stringify({ status: out.status, turns: out.turns, usd: out.usd, minutes: out.minutes, findings: out.answer?.findings?.length ?? null, tokens: out.tokens })}`);
           if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, `### Agent ${lens === 'bugs' ? 'sweep' : `audit: ${lens}`}\n\n${out.status}: ${out.turns ?? 0} turns, $${out.usd.toFixed(2)}, ${out.answer ? `${out.answer.findings.length} findings` : 'no readable answer'}.\n`, { flag: 'a' });
         }));
+        if (threw === lanes.length) throw new Error('every lane failed before it could run');
       } else {
         const prep = existsSync(join(work, 'prepare.json')) ? readJson(join(work, 'prepare.json')) : null;
         if (!prep?.go) { console.log('agent-sweep: this run was never cleared; nothing to file'); process.exit(0); }

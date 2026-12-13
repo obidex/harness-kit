@@ -14,7 +14,7 @@ core and owner defaults and the adapters are unchanged, so there is no replay re
   `performance`, `resilience`, `privacy`, `abuse`, `delivery`, `additions`), at most six, one lane each, each its own
   agent, budget, reserve and issue; `prepare` reserves every lane in one write, `file` settles each lane in turn. An
   audit lane's prompt names its aspect and the area, not every file. `usd` may set the cap up to $100 (MAX_USD);
-  `brief` adds the project's own words to every prompt; a finding's kind is `defect` or `addition`.
+  `brief` adds the project's own words to every prompt (no `@`: Claude Code would read it as a file); a finding's kind is `defect` or `addition`.
 - **`templates/agent-sweep.yml`**: the `focus` input (default `bugs`), passed to `prepare` through its environment.
 - **`review.md`**, **README**: the lanes, the new cap and the brief.
 - Checks: `test-agent-sweep` (lenses, wide area, audit prompts, kinds, several lanes reserved in one write and settled
