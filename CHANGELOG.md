@@ -20,7 +20,7 @@ core and owner defaults and the adapters are unchanged, so there is no replay re
 - Checks: `test-agent-sweep` (lenses, wide area, audit prompts, kinds, several lanes reserved in one write and settled
   one by one, plan with lenses, the template's input); they fail on 0.95.0.
 
-Trial: 4 of 4 projects green at 6946db3d842a
+Trial: 4 of 4 projects green at f6ebd996818e
 ## 0.95.0 · 2026-12-12 · keep a PR that failed only for being behind; the keeper's clock is a host's; wait on the event (K109)
 
 Green auto-merge PRs in an opted-in project sat for hours: GitHub ran `hands-keep`'s hourly schedule once or twice a
