@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { askFor, mayWrite, writer as writes, writersOf, capOf, keepsStart, jobBacksOff, BACKOFF_MARK, HANDOFF_RULE, HANDOFF_SETTLE_MS, HANDOFF_READ_MS, handoffPlan, runTaskOf, labelStartOf, HANDOFF_MARK, HANDOFF_FAIL_MARK, RUN_TASK_FILE, decide, ledger, capFrom, fireUrlOk, isState, payload, signature, failStreak, chainLength, MOVABLE, WAKE, CLAIM, STOPPED, PAUSED, BACKSTOP_OFF, CHAIN_STOP, STATE, STATE_MARK, FIRE_MARK, FAIL_MARK, STUCK_MARK, EMPTY_MARK, START_MARK, USED_MARK, ENDED_MARK, runEnded, CLAIM_TTL_H, startByLabel, startOk, startUnanswered, usedSince, START_WINDOW_MIN, DAILY_CAP, ISSUE_CAP, ISSUE_TOTAL, EMPTY_STOP, STUCK_STOP } from '../.harness/tools/wake.mjs';
+import { askFor, mayWrite, writer as writes, writersOf, capOf, keepsStart, jobBacksOff, BACKOFF_MARK, HANDOFF_RULE, HANDOFF_SETTLE_MS, HANDOFF_READ_MS, handoffPlan, runTaskOf, labelStartOf, HANDOFF_MARK, HANDOFF_FAIL_MARK, RUN_TASK_FILE, decide, ledger, capFrom, fireUrlOk, isState, payload, signature, failStreak, chainLength, MOVABLE, WAKE, CLAIM, STOPPED, PAUSED, BACKSTOP_OFF, CHAIN_STOP, STATE, STATE_MARK, FIRE_MARK, FAIL_MARK, STUCK_MARK, EMPTY_MARK, START_MARK, USED_MARK, ENDED_MARK, KEEP_MARK, SPENT_MARK, keptBy, spentWake, runEnded, CLAIM_TTL_H, startByLabel, startOk, startUnanswered, usedSince, START_WINDOW_MIN, DAILY_CAP, ISSUE_CAP, ISSUE_TOTAL, EMPTY_STOP, STUCK_STOP } from '../.harness/tools/wake.mjs';
 import { parseYaml } from '../.harness/tools/lib.mjs';
 
 let n = 0;
@@ -93,6 +93,28 @@ ok(capFrom('3') === 3 && capFrom('50') === DAILY_CAP && capFrom('') === DAILY_CA
 }
 ok(decide({ event: 'workflow_dispatch', now }).act === 'fire' && decide({ event: 'workflow_dispatch', issue: woke(), now }).target === 5 && decide({ event: 'push', now }).act === 'none', 'by hand a run starts (capped like any other); other events wake nobody');
 
+{
+  // K111, pure: which wake the run that ended spent
+  const L = [{ kind: 'fire', at: now - H, issue: 7, via: 'queue' }];
+  ok(spentWake({ ledger: L, queue: [7, 9], wokenAt: now - 2 * H }) === 7, 'K111: the newest start was for #7, still labelled since before that start: its wake is spent');
+  ok(spentWake({ ledger: L, queue: [7], wokenAt: now - H / 2 }) === null && spentWake({ ledger: L, queue: [7], wokenAt: now - H }) === null, 'K111: a wake set again at or after the start is a new wake');
+  ok(spentWake({ ledger: L, queue: [7], wokenAt: null }) === null && spentWake({ ledger: L, queue: [9], wokenAt: now - 2 * H }) === null
+    && spentWake({ ledger: [{ kind: 'fire', at: now - H, issue: null }], queue: [7], wokenAt: now - 2 * H }) === null
+    && spentWake({ ledger: L, queue: [7], wokenAt: now - 2 * H, kept: [7] }) === null && spentWake({ queue: [7], wokenAt: 1 }) === null,
+  'K111: nothing is spent when the label time is unread, the issue no longer carries `wake`, the start named no issue, the run kept it, or there is no start');
+  const ds = decide({ event: 'ended', claim: true, ledger: L, queue: [7], ended: true, spent: 7, now });
+  ok(ds.act === 'release' && decide({ event: 'ended', claim: true, ledger: L, queue: [7, 9], ended: true, spent: 7, now }).target === 9
+    && decide({ event: 'unlabeled', label: CLAIM, issue: { number: 1, open: true, labels: [], isState: true }, ledger: L, queue: [7], spent: 7, now }).act === 'none',
+  'K111: a spent wake never starts the next run, after "Run ended" or a removed claim');
+  ok(decide({ event: 'schedule', ledger: L, queue: [7], spent: 7, now }).target === 7, 'K111: only the end of a run spends a wake; the backstop still sees one left queued');
+  const bot2 = { login: 'github-actions[bot]', type: 'Bot' };
+  const ends = [{ user: { login: 'o', type: 'User' }, author_association: 'OWNER', created_at: new Date(now).toISOString(), body: `${ENDED_MARK}\nRun ended.\n${KEEP_MARK}[7,8] -->` },
+    { user: { login: 'x', type: 'User' }, author_association: 'NONE', created_at: new Date(now).toISOString(), body: `${ENDED_MARK}\n${KEEP_MARK}[9] -->` },
+    { user: { login: 'o', type: 'User' }, author_association: 'OWNER', created_at: new Date(now - 2 * H).toISOString(), body: `${ENDED_MARK}\n${KEEP_MARK}[10] -->` }];
+  ok(keptBy({ ledger: L, comments: ends }).join() === '7,8' && keptBy({ ledger: [], comments: ends }).length === 0 && bot2,
+    'K111: a run keeps only what its own "Run ended" names, from an account that may write, after the newest start');
+}
+
 // --- the receipts the caps count -------------------------------------------------------------------
 {
   const cs = [
@@ -126,7 +148,7 @@ let fireStatus = 200;
 const labelEvents = [];   // `<issue>:<label>` for each label GitHub would send a `labeled` event for
 let labelsRefused = false;
 let receiptAtClaim = null;   // receipts already on the issue at the moment its claim label was set
-const add = (i) => { issues.set(i.number, { state: 'open', labels: [], comments: [], user: { login: 'owner', type: 'User' }, body: '', ...i }); return issues.get(i.number); };
+const add = (i) => { issues.set(i.number, { state: 'open', labels: [], comments: [], user: { login: 'owner', type: 'User' }, body: '', ...((i.labels || []).includes(WAKE) ? { wakeAt: new Date().toISOString() } : {}), ...i }); return issues.get(i.number); };
 const view = (i) => ({ number: i.number, state: i.state, body: i.body, user: i.user, labels: i.labels.map((name) => ({ name })), html_url: `https://gh.test/o/r/issues/${i.number}` });
 const ghHeads = [];
 const perms = {};          // K065: login -> the permission endpoint's answer; a login not here is no collaborator (404); 'down' answers 500
@@ -157,13 +179,14 @@ const srv = createServer((q, res) => {
     if (pm) { const login = decodeURIComponent(pm[1]); permAsks.push(login); return perms[login] === 'down' ? send(500, { message: 'down' }) : perms[login] ? send(200, { ...perms[login], user: { login } }) : send(404, { message: 'Not Found' }); }
     if (u.pathname === `/repos/o/r/contents/${RUN_TASK_FILE}`) return taskFile == null ? send(404, {}) : send(200, { content: Buffer.from(taskFile).toString('base64') });
     if (u.pathname === '/repos/o/r/pulls' || u.pathname.startsWith('/repos/o/r/commits')) return send(200, []);
-    const m = u.pathname.match(/^\/repos\/o\/r\/issues\/(\d+)(\/comments|\/labels(?:\/([\w-]+))?)?$/);
+    const m = u.pathname.match(/^\/repos\/o\/r\/issues\/(\d+)(\/comments|\/events|\/labels(?:\/([\w-]+))?)?$/);
     const i = m && issues.get(Number(m[1]));
     if (!i) return send(404, {});
+    if (m[2] === '/events') return i.eventsDown ? send(500, {}) : send(200, u.searchParams.get('page') === '1' && i.wakeAt ? [{ event: 'labeled', label: { name: WAKE }, created_at: i.wakeAt }] : []);
     if (m[2] === '/comments' && q.method === 'GET') return send(200, u.searchParams.get('page') === '1' ? i.comments : []);
     if (m[2] === '/comments') { const body = JSON.parse(data).body; if (listDownAtHandoff && body.startsWith(HANDOFF_MARK)) { listDown = 2; listAll = true; listDownAtHandoff = false; } if (listDown === 1 && body.startsWith(FIRE_MARK)) listDown = 2; if (lateHandoff != null && body.startsWith(FIRE_MARK)) { const seen = Math.max(0, ...[...issues.values()].flatMap((x) => x.comments).filter((x) => x.body.startsWith(FIRE_MARK) || x.body.startsWith(HANDOFF_MARK)).map((x) => x.id)); i.labels = [...new Set([...i.labels, CLAIM])]; i.comments.push({ id: ++commentId, user: { login: 'owner', type: 'User' }, author_association: 'OWNER', body: `${HANDOFF_MARK}${JSON.stringify({ issue: 41, via: 'handoff', from: 'o/sender', seen, rule: HANDOFF_RULE })} -->\nStarting a run from inside.`, created_at: new Date(Date.now() - lateHandoff).toISOString() }); if (lateFailed) { const hid = commentId; i.comments.push({ id: ++commentId, user: { login: 'owner', type: 'User' }, author_association: 'OWNER', body: `${HANDOFF_FAIL_MARK}<!-- released ${JSON.stringify({ id: hid })} -->\nNot started from inside.`, created_at: new Date(Date.now() - 1000).toISOString() }); } lateHandoff = null; lateFailed = false; } if (raceUsed && body.startsWith(USED_MARK)) i.comments.push({ id: ++commentId, user: bot, body, created_at: new Date(Date.now() - 1).toISOString() }); const c = { id: ++commentId, user: bot, author_association: 'OWNER', ...(postAs || {}), body, created_at: new Date().toISOString() }; i.comments.push(c); if (hideUsedOnce === 1 && body.startsWith(USED_MARK)) hideUsedOnce = 2; if (rival && body.startsWith(HANDOFF_MARK)) { i.comments.push({ ...c, id: ++commentId, body: typeof rival === 'function' ? rival(c) : rival, ...(rivalBefore ? { created_at: new Date(Date.parse(c.created_at) - 1).toISOString() } : rivalShift ? { created_at: new Date(Date.parse(c.created_at) + rivalShift).toISOString() } : {}) }); rival = null; } return send(201, c); }
     if (m[2]?.startsWith('/labels') && q.method === 'DELETE') { if (!i.labels.includes(m[3])) return send(404, {}); if (m[3] === CLAIM) failAtUnclaim = i.comments.some((c) => c.body.startsWith(FAIL_MARK)); i.labels = i.labels.filter((x) => x !== m[3]); return send(200, []); }
-    if (m[2]?.startsWith('/labels')) { if (labelsRefused === 'error') return send(500, {}); if (labelsRefused === 'lost') { i.labels = [...new Set([...i.labels, ...JSON.parse(data).labels])]; return send(500, {}); } if (labelsRefused) return send(200, []); const add = JSON.parse(data).labels; labelEvents.push(...add.filter((x) => !i.labels.includes(x)).map((x) => `${i.number}:${x}`)); if (add.includes(CLAIM)) receiptAtClaim = i.comments.filter((c) => c.body.startsWith(FIRE_MARK)).length; i.labels = [...new Set([...i.labels, ...add])]; return send(200, i.labels.map((name) => ({ name }))); }
+    if (m[2]?.startsWith('/labels')) { if (labelsRefused === 'error') return send(500, {}); if (labelsRefused === 'lost') { i.labels = [...new Set([...i.labels, ...JSON.parse(data).labels])]; return send(500, {}); } if (labelsRefused) return send(200, []); const add = JSON.parse(data).labels; if (add.includes(WAKE) && !i.labels.includes(WAKE)) i.wakeAt = new Date().toISOString(); labelEvents.push(...add.filter((x) => !i.labels.includes(x)).map((x) => `${i.number}:${x}`)); if (add.includes(CLAIM)) receiptAtClaim = i.comments.filter((c) => c.body.startsWith(FIRE_MARK)).length; i.labels = [...new Set([...i.labels, ...add])]; return send(200, i.labels.map((name) => ({ name }))); }
     if (q.method === 'PATCH') { const j = JSON.parse(data); if (j.state) i.state = j.state; if (j.labels) i.labels = j.labels; return send(200, view(i)); }
     return send(200, view(i));
   });
@@ -877,6 +900,55 @@ ok(s.state === st.number && s.emptyStreak === 0 && s.cap === DAILY_CAP && s.clai
   const no = await run(['ended', '--repo', 'o/r']);
   postAs = null;
   ok(no.code === 4 && /^WAKE-END: REFUSED/m.test(no.out), 'K100: `ended` posted by an account that may not write is refused: it releases nothing');
+}
+{
+  // K111: a run that ended spends the wake that started it. Seen 13 Dec 2026: eight runs in a row were woken by one
+  // card that waited on other work; each ended leaving `wake`, so the end of each run started the next for the same card
+  const sti = [...issues.values()].find((i) => isState(view(i)) && i.state === 'open');
+  for (const i of issues.values()) { i.comments = []; i.labels = i.labels.filter((l) => l !== WAKE && l !== CLAIM && l !== PAUSED && l !== STOPPED); }
+  const ago = (ms) => new Date(Date.now() - ms).toISOString();
+  add({ number: 130, labels: [WAKE] }).wakeAt = ago(3600e3);   // the waiting card, woken an hour ago
+  add({ number: 131, labels: [WAKE] }).wakeAt = ago(1800e3);   // other queued work
+  sti.labels.push(CLAIM);
+  sti.comments.push({ id: ++commentId, user: bot, body: `${FIRE_MARK}${JSON.stringify({ issue: 130, via: 'queue' })} -->\nStarting a run.`, created_at: ago(60e3) });
+  const before = fires.length;
+  await run(['ended', '--repo', 'o/r']);
+  const f = await fire('ended');
+  ok(f.code === 0 && !issues.get(130).labels.includes(WAKE) && issues.get(130).comments.at(-1).body.startsWith(SPENT_MARK) && fires.length === before + 1 && /#131/.test(fires.at(-1).body.text),
+    'K111: the run woken by #130 ended: its wake is spent (label off, one note) and the next run is for the other queued wake, never #130 again');
+  // the same, with nothing else queued: no run starts for the spent wake, and the claim is released
+  sti.comments.push({ id: ++commentId, user: bot, body: `${FIRE_MARK}${JSON.stringify({ issue: 131, via: 'queue' })} -->\nStarting a run.`, created_at: ago(30e3) });
+  issues.get(131).wakeAt = ago(3600e3);
+  await run(['ended', '--repo', 'o/r']);
+  const g = await fire('ended');
+  ok(g.code === 0 && !issues.get(131).labels.includes(WAKE) && fires.length === before + 1 && !sti.labels.includes(CLAIM), 'K111: with only the spent wake queued, its run ending starts nothing and only releases the claim');
+  // a wake set again after the start is a new wake: it stays and starts the next run
+  add({ number: 132, labels: [WAKE] }).wakeAt = ago(5e3);
+  sti.labels.push(CLAIM);
+  sti.comments.push({ id: ++commentId, user: bot, body: `${FIRE_MARK}${JSON.stringify({ issue: 132, via: 'label' })} -->\nStarting a run.`, created_at: ago(20e3) });
+  await run(['ended', '--repo', 'o/r']);
+  const h = await fire('ended');
+  ok(h.code === 0 && issues.get(132).labels.includes(WAKE) && fires.length === before + 2 && /#132/.test(fires.at(-1).body.text), 'K111: a wake set again on the issue after its run started is not spent: the next run is for it');
+  // --keep: the run asks for one more run on the same issue
+  sti.labels = sti.labels.filter((l) => l !== CLAIM); sti.labels.push(CLAIM);
+  issues.get(132).wakeAt = ago(3600e3);
+  const k = await run(['ended', '--repo', 'o/r', '--keep', '132']);
+  ok(k.code === 0 && sti.comments.at(-1).body.startsWith(ENDED_MARK) && sti.comments.at(-1).body.includes(`${KEEP_MARK}[132] -->`), 'K111: `ended --keep 132` records the kept wake in the "Run ended" comment');
+  const kf = await fire('ended');
+  ok(kf.code === 0 && issues.get(132).labels.includes(WAKE) && fires.length === before + 3 && /#132/.test(fires.at(-1).body.text), 'K111: a kept wake stays and starts the next run');
+  ok((await run(['ended', '--repo', 'o/r', '--keep', 'x'])).code === 4, 'K111: `--keep` takes issue numbers only');
+  // the label time cannot be read: nothing is spent (the chain stop still holds)
+  issues.get(132).eventsDown = true;
+  await run(['ended', '--repo', 'o/r']);
+  const u = await fire('ended');
+  ok(u.code === 0 && issues.get(132).labels.includes(WAKE), 'K111: when the label\'s time cannot be read, the wake is left as it was');
+  issues.get(132).eventsDown = false;
+  // the run removed its claim itself (the `unlabeled` event): the same spending
+  sti.labels = sti.labels.filter((l) => l !== CLAIM);
+  issues.get(132).wakeAt = ago(3600e3);
+  const ul = await fire('unlabeled', sti.number, CLAIM);
+  ok(ul.code === 0 && !issues.get(132).labels.includes(WAKE), 'K111: a run that removed its own claim spends its wake too');
+  for (const i of issues.values()) i.labels = i.labels.filter((l) => l !== WAKE && l !== CLAIM);
 }
 srv.close();
 
