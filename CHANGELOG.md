@@ -20,7 +20,7 @@ next for the same card until the chain stop paused every wake. A project's files
   waiting card's label is off and the next run is for other work, a re-set label stays, `--keep`, an unreadable
   label time, a run that removed its own claim, a failed hand-off's claim leaving); they fail on 0.96.0.
 
-Trial: 4 of 4 projects green at a836b206623b
+Trial: 4 of 4 projects green at d7ea44311873
 ## 0.96.0 · 2026-12-13 · audit lanes on the agent sweep: up to six lenses side by side, a cap up to $100 (K110)
 
 A product's full audit can now be paid from the API credit by its own project: one start of the agent sweep runs up
