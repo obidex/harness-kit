@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { settingsOf, scope, inside, refusal, hookFor, childEnv, federated, task, answerOf, safe, stateOf, spentOf, recordBody, findingsIssue, prepare, file, agent,
-  MARK, TITLE, TRIAL_USD, RUN_USD, OVERSHOOT, MIN_RUN, TOOLS, MAX_FILES, SDK_VERSION, MODEL, EFFORT } from '../.harness/tools/agent-sweep.mjs';
+  MARK, TITLE, TRIAL_USD, MAX_USD, BRIEF_CHARS, MAX_LANES, LENSES, lanesOf, laneId, RUN_USD, OVERSHOOT, MIN_RUN, TOOLS, MAX_FILES, SDK_VERSION, MODEL, EFFORT } from '../.harness/tools/agent-sweep.mjs';
 import { parseYaml } from '../.harness/tools/lib.mjs';
 
 let n = 0;
@@ -20,12 +20,17 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const NOW = Date.parse('2026-11-27T10:00:00Z');
 const IDS = { federation_rule: 'fdrl_01Abc', organization: '0123abcd-0000-4000-8000-0123456789ab', service_account: 'svac_01Xyz', workspace: 'wrkspc_01Def' };
 const FILE = (o = {}) => JSON.stringify({ until: '2026-12-22T23:59+03:00', command: 'The owner\'s command of 22 Nov 2026', ...IDS, ...o });
+const PLAIN_NAME = /^[a-z0-9-]+$/;
 const BOT = { user: { login: 'github-actions[bot]', type: 'Bot' } };
 
 // --- the settings file ----------------------------------------------------------------------------
 const on = settingsOf(FILE(), NOW);
 ok(on.on && on.usd === TRIAL_USD && on.ids.rule === 'fdrl_01Abc' && on.ids.workspace === 'wrkspc_01Def' && on.until === '2026-12-22T20:59:00.000Z', 'a complete settings file with an end time ahead switches the trial on, at the code\'s cap');
-ok(settingsOf(FILE({ usd: 12 }), NOW).usd === 12 && settingsOf(FILE({ usd: 500 }), NOW).usd === TRIAL_USD, '`usd` in the file may lower the trial\'s cap, never raise it');
+ok(settingsOf(FILE({ usd: 12 }), NOW).usd === 12 && settingsOf(FILE({ usd: 500 }), NOW).usd === MAX_USD, '`usd` in the file may lower the trial\'s cap, and never raise it past the code\'s ceiling');
+// K110: an audit may be given more of the credit, up to the code's ceiling, and a brief of the project's own
+ok(settingsOf(FILE({ usd: 90 }), NOW).usd === 90 && MAX_USD === 100 && TRIAL_USD === 30, '`usd` may set the cap up to MAX_USD ($100); without it the cap stays $30');
+ok(settingsOf(FILE({ brief: 'Leave out prices.' }), NOW).brief === 'Leave out prices.' && !settingsOf(FILE({ brief: 'x'.repeat(BRIEF_CHARS + 1) }), NOW).on && !settingsOf(FILE({ brief: 'a\u0007b' }), NOW).on && !settingsOf(FILE({ brief: 3 }), NOW).on,
+  'a brief is read as text; one too long, with a control character or not text switches the trial off');
 ok(!settingsOf(null, NOW).on && /missing/.test(settingsOf(null, NOW).why), 'no settings file: off');
 ok(!settingsOf('{', NOW).on && !settingsOf('[]', NOW).on, 'a file that is not one JSON object: off');
 ok(!settingsOf(FILE({ command: '' }), NOW).on && /command/.test(settingsOf(FILE({ command: '' }), NOW).why), 'an end time without the owner\'s command line: off');
@@ -55,6 +60,25 @@ ok(odd.files.join() === m.files.join() && ['tools/x @/tmp/run/id/token', 'tools/
   'a tracked name with @, a space or another sign outside the plain set is left out of the module');
 ok(throws(() => scope({ paths: tracked, only: ['tools @/etc'], stat }), /character/) && throws(() => task(['tools/a.mjs', 'tools/x @/etc/passwd']), /plain set/), 'such a name never reaches the prompt, from the paths given or from the files');
 ok(throws(() => scope({ paths: Array.from({ length: MAX_FILES + 1 }, (_, i) => `tools/a.mjs#${i}`).map(() => 'tools/a.mjs'), only: ['tools'], stat }), /smaller module/), 'more than one module\'s worth of files: refused');
+
+// --- K110: lanes and lenses ----------------------------------------------------------------------
+ok(lanesOf(undefined).join() === 'bugs' && lanesOf('').join() === 'bugs' && lanesOf(' security, flows ').join() === 'security,flows', 'no focus means the one bug sweep; lenses are read in the order named');
+ok(throws(() => lanesOf('security,hack'), /unknown lens/) && throws(() => lanesOf('security,security'), /twice/) && throws(() => lanesOf(Object.keys(LENSES).slice(0, MAX_LANES + 1).join()), /at most/) && MAX_LANES === 6,
+  'an unknown lens, one named twice, or more than six lanes: refused before anything starts');
+ok(!LENSES.bugs.wide && Object.entries(LENSES).filter(([k]) => k !== 'bugs').every(([k, v]) => v.wide && v.text.length > 80 && PLAIN_NAME.test(k)), 'bugs keeps the module\'s limits; every other lens is wide and has its own text');
+const many = Array.from({ length: MAX_FILES + 5 }, (_, i) => `tools/f${i}.mjs`);
+const bigStat = () => ({ isFile: () => true, isSymbolicLink: () => false, size: 10 });
+ok(throws(() => scope({ paths: many, only: ['tools'], stat: bigStat }), /smaller module/) && scope({ paths: many, only: ['tools'], stat: bigStat, wide: true }).files.length === MAX_FILES + 5,
+  'a wide lens may cover more than one module\'s worth of files; the bug sweep still may not');
+const audit = task(many, 'security', { area: ['tools', 'web'], brief: 'Never propose a paid plan.' });
+ok(/Security:/.test(audit) && /- tools\n- web/.test(audit) && !/f3\.mjs/.test(audit) && /Never propose a paid plan\./.test(audit) && /"kind":"defect\|addition"/.test(audit) && /exact reproduction/.test(audit),
+  'an audit lane\'s task names its aspect, the area (not every file), the project\'s brief and the proof rule, and asks for a kind');
+ok(!/"kind"/.test(task(['tools/a.mjs'])) && throws(() => task(['tools/a.mjs'], 'nope'), /unknown lens/) && throws(() => task([], 'security', { area: ['tools @/etc'] }), /plain set/), 'the bug sweep\'s task is as before; an unknown lens or an area name outside the plain set never reaches a prompt');
+const add = answerOf('```json\n{"findings":[{"kind":"addition","severity":"major","proof":"suspected","path":"app","title":"Store locator","why":"w","reproduction":"a map"},{"kind":"weird","severity":"minor","proof":"suspected","path":"x","title":"t","why":"w"}],"read":[]}\n```');
+ok(add.findings[0].kind === 'addition' && add.findings[1].kind === 'defect', 'a finding\'s kind is read; anything but addition is a defect');
+const addIssue = findingsIssue({ lens: 'additions', area: ['app'], paths: [], status: 'success', turns: 3, usd: 1, answer: add }, 'abcdef1');
+ok(/Agent audit, lens additions/.test(addIssue.body) && /### 1\. addition · major/.test(addIssue.body) && /\*\*What it needs\.\*\* a map/.test(addIssue.body) && /1 proposed addition/.test(addIssue.body) && /^Agent audit \(additions\): app/.test(addIssue.title),
+  'an audit lane\'s issue names its lens and area, and marks additions with what they need');
 
 // --- the guard ------------------------------------------------------------------------------------
 const outside = join(tmp, 'elsewhere'); mkdirSync(outside); writeFileSync(join(outside, 'token'), 'jwt');
@@ -173,6 +197,21 @@ await prepare({ gh: h.gh, repo: 'o/r', settingsText: FILE(), paths: ['tools/a.mj
 f = await file({ gh: h.gh, repo: 'o/r', runId: '7-1', result: { paths: ['tools/a.mjs'], status: 'not started: no identity token', turns: 0, usd: 0, costKnown: true, answer: null, text: '' }, sha: 'abcdef1234', settingsText: FILE(), now: NOW });
 ok(f.usd === 0 && spentOf(stateOf(h.issues.find((i) => i.title === TITLE))) === 0, 'a run stopped before its first question records $0, so a set-up fault does not eat the trial');
 
+// K110: several lanes in one start, each its own reserve, budget and issue
+h = hub();
+p = await prepare({ gh: h.gh, repo: 'o/r', settingsText: FILE({ usd: 90 }), paths: ['tools/a.mjs'], area: ['tools'], lanes: ['security', 'flows', 'performance', 'privacy', 'abuse', 'additions'], runId: '20-1', now: NOW });
+let rec = stateOf(h.issues[0]);
+ok(p.go && p.lanes.length === 5 && p.left_out.join() === 'additions' && p.lanes.every((l) => l.budget === RUN_USD) && rec.runs.length === 5 && rec.runs.every((r) => r.reserve === RUN_USD + OVERSHOOT && r.area[0] === 'tools' && r.paths.length === 0) && rec.runs[0].id === laneId('20-1', 'security') && spentOf(rec) === 5 * (RUN_USD + OVERSHOOT),
+  'prepare reserves each lane in the order named in ONE write, and leaves out a lane the cap has no room for');
+ok(h.calls.filter(([m]) => m === 'POST' || m === 'PATCH').length === 1, 'all the lanes\' reserves go into the record in a single write, before anything is spent');
+p = await prepare({ gh: h.gh, repo: 'o/r', settingsText: FILE({ usd: 90 }), paths: [], area: ['tools'], lanes: ['delivery'], runId: '21-1', now: NOW });
+ok(!p.go && /used up/.test(p.why), 'a start while earlier lanes still hold the cap gets nothing');
+f = await file({ gh: h.gh, repo: 'o/r', runId: '20-1', lens: 'flows', result: { lens: 'flows', paths: [], status: 'success', turns: 9, usd: 2.5, costKnown: true, answer: a, text: '' }, sha: 'abcdef1234', settingsText: FILE({ usd: 90 }), now: NOW });
+rec = stateOf(h.issues.find((i) => i.title === TITLE));
+ok(f.usd === 2.5 && rec.runs.find((r) => r.lens === 'flows').usd === 2.5 && rec.runs.find((r) => r.lens === 'security').usd === null && spentOf(rec) === 4 * (RUN_USD + OVERSHOOT) + 2.5 && /Agent audit \(flows\): tools/.test(h.issues.find((i) => i.number === f.issue).title),
+  'file settles one lane: its issue names the lens and area, its cost replaces only its own reserve');
+ok(/\| security \| `tools` \|/.test(h.issues.find((i) => i.title === TITLE).body) && /\$4\.50|\$74\.50|Used:/.test(h.issues.find((i) => i.title === TITLE).body), 'the record shows each lane\'s lens and area');
+
 // the review of K077: the end time holds inside the run, not only when it is cleared
 const sdkDir = join(tmp, 'sdk');
 mkdirSync(join(sdkDir, 'node_modules/@anthropic-ai/claude-agent-sdk-linux-x64'), { recursive: true }); mkdirSync(join(sdkDir, 'node_modules/@anthropic-ai/claude-agent-sdk'), { recursive: true });
@@ -189,6 +228,11 @@ git('init', '-q'); git('add', 'tools/a.mjs', 'tools/b.mjs', 'tools/README.md', '
 writeFileSync(join(repo, '.github-agent-sweep-not-used'), '');
 const out = JSON.parse(execFileSync('node', [join(ROOT, '.harness/tools/agent-sweep.mjs'), 'plan', '--root', repo, '--paths', 'tools'], { encoding: 'utf8', env: { PATH: process.env.PATH } }));
 ok(out.files.join() === 'tools/README.md,tools/a.mjs,tools/b.mjs' && out.model === MODEL && out.settings.on === false, 'plan lists the module\'s files and the switch without asking any model');
+const out2 = JSON.parse(execFileSync('node', [join(ROOT, '.harness/tools/agent-sweep.mjs'), 'plan', '--root', repo, '--paths', 'tools,web', '--focus', 'security,flows'], { encoding: 'utf8', env: { PATH: process.env.PATH } }));
+ok(out2.lanes.join() === 'security,flows' && out2.max_usd === MAX_USD && out2.files.includes('web/c.js'), 'plan with lenses lists the lanes and the area\'s files');
+let badLens = false;
+try { execFileSync('node', [join(ROOT, '.harness/tools/agent-sweep.mjs'), 'plan', '--root', repo, '--paths', 'tools', '--focus', 'everything'], { encoding: 'utf8', stdio: 'pipe', env: { PATH: process.env.PATH } }); } catch (e) { badLens = /unknown lens/.test(String(e.stderr)); }
+ok(badLens, 'plan refuses an unknown lens');
 let refusedOutside = false;
 try { execFileSync('node', [join(ROOT, '.harness/tools/agent-sweep.mjs'), 'agent', '--root', repo], { encoding: 'utf8', stdio: 'pipe', env: { PATH: process.env.PATH } }); } catch (e) { refusedOutside = /only in GitHub Actions/.test(String(e.stderr)); }
 ok(refusedOutside, 'the agent step runs only in GitHub Actions');
@@ -207,6 +251,8 @@ ok(steps.filter((s) => s.uses?.startsWith('actions/checkout')).every((s) => Stri
   'checkouts keep no credentials, and the module name reaches a script only through the environment');
 ok(/npm ci --ignore-scripts --legacy-peer-deps/.test(text) && steps.at(-1).if === 'always()' && /rm -rf/.test(steps.at(-1).run) && steps.find((s) => /agent-sweep\.mjs file/.test(s.run || '')).if === 'always()',
   'the SDK installs from the lock without install scripts, the record is written even after a failure, and the SDK is removed at the end');
+ok(wf.on.workflow_dispatch.inputs.focus?.default === 'bugs' && String(wf.on.workflow_dispatch.inputs.focus.required) === 'false' && steps.find((s) => /agent-sweep\.mjs prepare/.test(s.run || '')).env.SWEEP_FOCUS === '${{ inputs.focus }}',
+  'the template takes the lenses as an input (default the bug sweep) and passes them only through prepare\'s environment');
 ok(/^# Action group: approval/.test(text) && /Cost \(O13\)/.test(text) && /it gates nothing/.test(text), 'the template says its action group, its cost and that it is advisory');
 
 rmSync(tmp, { recursive: true, force: true });
