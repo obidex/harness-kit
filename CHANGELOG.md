@@ -16,7 +16,7 @@ always-loaded core and owner defaults and the adapters are unchanged, so there i
 - Checks: `test-metrics` (the ready time, which runs judge, and end to end: a draft's red run before ready is passed
   over, a red run after ready stays red, a PR never a draft keeps its first run); they fail on 0.97.0.
 
-TRIAL_LINE
+Trial: 4 of 4 projects green at 5de75029168d
 ## 0.97.0 · 2026-12-13 · a run spends the wake that started it (K111)
 
 A product's wakes paused for hours: eight runs in a row were woken by one card that waited on another card, each
