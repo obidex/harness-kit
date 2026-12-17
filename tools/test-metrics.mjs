@@ -6,7 +6,7 @@
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { reviewRounds, isAgent, hasMarker, measure, render, satGreen, doneLine, answered, passVerdict, readyAt, judged } from '../.harness/tools/metrics.mjs';
+import { reviewRounds, isAgent, hasMarker, measure, render, satGreen, doneLine, answered, passVerdict, draftSpans, judged } from '../.harness/tools/metrics.mjs';
 
 let n = 0;
 const ok = (cond, what) => { n++; if (!cond) { console.log(`test-metrics: FAIL ${n}. ${what}`); process.exit(1); } console.log(`test-metrics: ok ${n}. ${what}`); };
@@ -28,10 +28,15 @@ const cr = (c) => ({ status: 'completed', conclusion: c });
 ok(passVerdict([cr('success'), cr('cancelled')]) === null && passVerdict([cr('failure'), cr('cancelled')]) === false && passVerdict([cr('success'), cr('skipped')]) === true && passVerdict([cr('stale')]) === null && passVerdict([]) === null, 'first pass: a cancelled or stale run judges nothing (the next commit is read), a failed one is red (K091)');
 ok(satGreen([run(T(0), T(5)), run(T(0), T(12), 'failure')], T(52)) === null, 'sat green: a failed check at the merge is no green time');
 // draft-first PRs (K112): a run that read the PR as a draft judged nothing
-ok(readyAt([{ event: 'labeled', created_at: T(1) }, { event: 'ready_for_review', created_at: T(9) }, { event: 'convert_to_draft', created_at: T(5) }, { event: 'ready_for_review', created_at: T(3) }]) === T(3) && readyAt([{ event: 'labeled', created_at: T(1) }]) === null && readyAt(null) === null, 'ready time: the first ready_for_review event; none for a PR never a draft');
+const at = (min) => Date.parse(T(min)), ev = (event, min) => ({ event, created_at: T(min) });
+ok(JSON.stringify(draftSpans([ev('labeled', 1), ev('ready_for_review', 3), ev('convert_to_draft', 5), ev('ready_for_review', 9)])) === JSON.stringify([[-Infinity, at(3)], [at(5), at(9)]]), 'draft spans: opened as a draft until the first ready, and each convert-to-draft until the next ready');
+ok(JSON.stringify(draftSpans([ev('convert_to_draft', 4), ev('ready_for_review', 6)])) === JSON.stringify([[at(4), at(6)]]) && draftSpans([ev('labeled', 1)]).length === 0 && draftSpans(null).length === 0, 'draft spans: a PR opened ready and drafted later was not a draft before; none for a PR never a draft');
+const spans = draftSpans([ev('ready_for_review', 5)]);
 const dr = run(T(0), T(4), 'failure'), rr = run(T(6), T(8)), late = run(T(2), T(7), 'failure'), nostart = { status: 'completed', conclusion: 'failure', completed_at: T(4) };
-ok(judged([dr, rr, late, nostart, run(T(6), null)], T(5)).length === 1 && judged([dr, rr, late, nostart, run(T(6), null)], T(5))[0] === rr, 'judged: a run started before ready (or finished before it, with no start time) is left out, and one not finished');
-ok(judged([dr, rr], null).length === 2 && passVerdict(judged([dr], T(5))) === null && passVerdict(judged([dr, rr], T(5))) === true, 'judged: with no ready time every finished run counts; a commit with only draft runs judges nothing');
+ok(judged([dr, rr, late, nostart, run(T(6), null)], spans).length === 1 && judged([dr, rr, late, nostart, run(T(6), null)], spans)[0] === rr, 'judged: a run started while a draft (or finished then, with no start time) is left out, and one not finished');
+const again = draftSpans([ev('ready_for_review', 5), ev('convert_to_draft', 10), ev('ready_for_review', 20)]);
+ok(judged([run(T(12), T(14), 'failure'), run(T(6), T(8))], again).length === 1 && passVerdict(judged([run(T(12), T(14), 'failure')], again)) === null, 'judged: a run while converted back to draft judges nothing either');
+ok(judged([dr, rr], []).length === 2 && passVerdict(judged([dr], spans)) === null && passVerdict(judged([dr, rr], spans)) === true, 'judged: with no draft time every finished run counts; a commit with only draft runs judges nothing');
 ok(satGreen([run(T(0), T(5)), run(T(1), null)], T(52)) === null && satGreen([run(T(0), T(60))], T(52)) === null, 'sat green: a check still running, or finishing after the merge, is no green time');
 ok(satGreen([run(T(0), T(5)), run(T(70), T(75), 'failure')], T(52)) === 47, 'sat green: a run that started after the merge is left out');
 const named = (name, ...a) => ({ ...run(...a), name });
@@ -96,17 +101,20 @@ const pulls = {
 const checks = { a1: [{ status: 'completed', conclusion: 'failure' }], a2: [{ status: 'completed', conclusion: 'success', started_at: ago(49), completed_at: ago(49) }], b1: [], b2: [{ status: 'completed', conclusion: 'success' }, { status: 'completed', conclusion: 'skipped' }, { status: 'in_progress', conclusion: null }] };
 const runs = { m1: [{ status: 'completed', conclusion: 'failure' }], m2: [{ status: 'completed', conclusion: 'success' }] };
 // o/d: the ERP's draft-first PRs (K112): ci-ok fails a draft on purpose; the PR is judged from its first run after ready
-const dIssues = [11, 12, 13].map((number) => ({ number, user: { login: 'own' }, performed_via_github_app: { slug: 'claude' }, created_at: ago(40), updated_at: ago(10), pull_request: { merged_at: ago(12) }, body: 'x' }));
+const dIssues = [11, 12, 13, 14].map((number) => ({ number, user: { login: 'own' }, performed_via_github_app: { slug: 'claude' }, created_at: ago(40), updated_at: ago(10), pull_request: { merged_at: ago(12) }, body: 'x' }));
 const dPulls = {
   11: { commits: ['d1', 'd2'], events: [{ event: 'ready_for_review', created_at: ago(29) }] },
   12: { commits: ['d3'], events: [{ event: 'ready_for_review', created_at: ago(29) }] },
   13: { commits: ['d4'], events: [] },
+  14: { commits: ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7'], events: [{ event: 'ready_for_review', created_at: ago(29) }] },
 };
 const dChecks = {
   d1: [{ name: 'ci-ok', status: 'completed', conclusion: 'failure', started_at: ago(31), completed_at: ago(30) }],
   d2: [{ name: 'ci-ok', status: 'completed', conclusion: 'success', started_at: ago(21), completed_at: ago(20) }],
   d3: [{ name: 'lint', status: 'completed', conclusion: 'failure', started_at: ago(32), completed_at: ago(31) }, { name: 'ci-ok', status: 'completed', conclusion: 'failure', started_at: ago(28), completed_at: ago(27) }],
   d4: [{ name: 'ci-ok', status: 'completed', conclusion: 'failure', started_at: ago(31), completed_at: ago(30) }],
+  ...Object.fromEntries(['e1', 'e2', 'e3', 'e4', 'e5', 'e6'].map((c) => [c, [{ name: 'ci-ok', status: 'completed', conclusion: 'failure', started_at: ago(35), completed_at: ago(34) }]])),
+  e7: [{ name: 'ci-ok', status: 'completed', conclusion: 'success', started_at: ago(21), completed_at: ago(20) }],
 };
 function draftRepo(p, u, send) {
   let m;
@@ -150,7 +158,7 @@ ok(m.errors.length === 0 && m.partial.length === 0, 'a readable repository has n
 ok(m.agentPrsMerged === 2, 'agent PRs merged: the app-made and the marked PR; not the bot, the person\'s revert, or a merge before the window');
 ok(m.firstPass.measured === 2 && m.firstPass.green === 1 && m.firstPass.rate === 0.5, 'first pass: #1 red on its first commit (green later does not count); #2 judged on its first commit with finished checks');
 const d = await measure('o/d', { now: NOW, days: 7, owner: 'own' });
-ok(d.errors.length === 0 && d.firstPass.measured === 3 && d.firstPass.green === 1, 'first pass, draft-first (K112): a draft\'s red run before ready judges nothing (green after ready); a red run after ready is red even beside a draft-time run; a PR never a draft keeps its first run');
+ok(d.errors.length === 0 && d.firstPass.measured === 4 && d.firstPass.green === 2, 'first pass, draft-first (K112): a draft\'s red run before ready judges nothing (green after ready); a red run after ready is red even beside a draft-time run; a PR never a draft keeps its first run; a draft PR is read past five draft-only commits');
 ok(m.reviewBlocks.reviewedPrs === 2 && m.reviewBlocks.blocks === 4 && m.reviewBlocks.perReviewedPr === 2, 'review blocks: round lines from body and comments (2 + 1), a changes-requested review not counted again; a PR with no round line counts its changes-requested review (1)');
 ok(m.satGreen.measured === 1 && m.satGreen.medianMinutes === 60 && m.satGreen.over === 1 && m.satGreen.overPrs.join() === '1', 'sat green: #1 sat an hour green before it merged; #2 had a check still running and is not measured');
 ok(m.falseDone.total === 3 && m.falseDone.mainRed.join() === '1' && m.falseDone.reverted.join() === '4' && m.falseDone.reopened.join() === '6', 'false DONEs: main red at the merge commit, a merged revert, an issue reopened in the window (not one reopened before it)');
