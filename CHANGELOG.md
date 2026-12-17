@@ -3,6 +3,20 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.98.0 · 2026-12-17 · first pass judges a draft PR from its first run after ready (K112)
+
+A product that opens its PRs as drafts, and fails a draft's run on purpose, read 8% first-pass CI green where most
+of the reds were that deliberate draft step. A project's files change only in the tools folder and `metrics.md`;
+always-loaded core and owner defaults and the adapters are unchanged, so there is no replay result.
+
+- **`metrics.mjs`** (K112): first pass reads each PR's issue events; a check run that started before the PR's first
+  `ready_for_review` event read a draft and judged nothing, like a cancelled run (K092). A PR never a draft is
+  judged as before; a draft-first one is read over up to ten commits.
+- **`metrics.md`**: the first-pass row says so.
+- Checks: `test-metrics` (the ready time, which runs judge, and end to end: a draft's red run before ready is passed
+  over, a red run after ready stays red, a PR never a draft keeps its first run); they fail on 0.97.0.
+
+TRIAL_LINE
 ## 0.97.0 · 2026-12-13 · a run spends the wake that started it (K111)
 
 A product's wakes paused for hours: eight runs in a row were woken by one card that waited on another card, each

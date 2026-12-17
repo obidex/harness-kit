@@ -104,11 +104,29 @@ export function passVerdict(done) {
   return true;
 }
 
-/** The first-pass verdict of a PR: true (green), false (red) or null (no finished checks found). */
-export async function firstPass(repo, shas) {
-  for (const sha of shas.slice(0, 5)) {
+/** When a PR opened as a draft was first marked ready for review (ISO time), from its issue events; null when
+ *  it never was a draft, or the events do not say. */
+export function readyAt(events) {
+  const ready = (events || []).filter((e) => e?.event === 'ready_for_review' && e.created_at).map((e) => e.created_at);
+  return ready.length ? ready.sort((a, b) => Date.parse(a) - Date.parse(b))[0] : null;
+}
+
+/** A commit's finished checks that can judge the PR (K112): a run that started (or, with no start time, finished)
+ *  before the PR was first marked ready read it as a draft and judged nothing, like a cancelled run (K092); with
+ *  no ready time, all of them. */
+export function judged(runs, ready) {
+  const done = runs.filter((r) => r.status === 'completed');
+  const t = ready ? Date.parse(ready) : NaN;
+  if (!Number.isFinite(t)) return done;
+  return done.filter((r) => !(Date.parse(r.started_at || r.completed_at) < t));
+}
+
+/** The first-pass verdict of a PR: true (green), false (red) or null (no finished checks found). A PR opened
+ *  as a draft is judged from its first checks after it was marked ready (`ready`, K112). */
+export async function firstPass(repo, shas, ready = null) {
+  for (const sha of shas.slice(0, ready ? 10 : 5)) {
     const { items } = await pages(`/repos/${repo}/commits/${sha}/check-runs?filter=latest`, { key: 'check_runs', max: 2 });
-    const v = passVerdict(items.filter((r) => r.status === 'completed'));
+    const v = passVerdict(judged(items, ready));
     if (v !== null) return v;
   }
   return null;
@@ -169,13 +187,14 @@ export async function measure(repo, { now = Date.now(), days = 7, owner = null, 
       const commits = (await pages(`/repos/${repo}/pulls/${i.number}/commits`, { max: 3 })).items.map((c) => c.sha);
       const comments = (await pages(`/repos/${repo}/issues/${i.number}/comments`, { max: 3 })).items;
       const reviews = (await pages(`/repos/${repo}/pulls/${i.number}/reviews`, { max: 3 })).items;
+      const ready = readyAt((await pages(`/repos/${repo}/issues/${i.number}/events`, { max: 3 })).items);
       const rounds = reviewRounds([pr.body, ...comments.map((c) => c.body), ...reviews.map((r) => r.body)]);
       const changes = reviews.filter((r) => r.state === 'CHANGES_REQUESTED').length;
       const head = pr.head?.sha ? (await pages(`/repos/${repo}/commits/${pr.head.sha}/check-runs?filter=latest`, { key: 'check_runs', max: 2 })).items : [];
       const runs = pr.merge_commit_sha ? (await get(`/repos/${repo}/actions/runs?head_sha=${pr.merge_commit_sha}&event=push&per_page=50`)).workflow_runs || [] : [];
       rows.push({
         number: i.number,
-        firstPass: await firstPass(repo, commits),
+        firstPass: await firstPass(repo, commits, ready),
         reviewed: rounds.size > 0 || changes > 0,
         // a PR that records rounds counts them; "changes requested" counts only where it records none
         blocks: rounds.size ? [...rounds.values()].reduce((s, k) => s + k, 0) : changes,
