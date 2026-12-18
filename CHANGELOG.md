@@ -16,7 +16,7 @@ always-loaded core and owner defaults and the adapters are unchanged, so there i
 - Checks: `test-metrics` (the draft spans, which runs judge, a PR drafted again, ten commits, and end to end: a draft's red run before ready is passed
   over, a red run after ready stays red, a PR never a draft keeps its first run); they fail on 0.97.0.
 
-Trial: 4 of 4 projects green at 5de75029168d
+Trial: 4 of 4 projects green at 13f78080722a
 
 ## 0.97.0 · 2026-12-13 · a run spends the wake that started it (K111)
 
