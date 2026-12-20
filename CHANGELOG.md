@@ -21,7 +21,7 @@ thread to change its approach first. Always-loaded core and an adapter changed, 
   hand-over at six; a pass after the rethink starts a new count); they fail on 0.99.0. Replay R33.
 
 Replay: 33/33 (builder)
-Trial: 4 of 4 projects green at 8da1977a94f2
+Trial: 4 of 4 projects green at 999c847d64ba
 
 ## 0.99.1 · 2026-12-20 · owner-pulls.mjs is one file (K113)
 
