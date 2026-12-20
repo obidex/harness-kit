@@ -21,7 +21,7 @@ thread to change its approach first. Always-loaded core and an adapter changed, 
   hand-over at six; a pass after the rethink starts a new count); they fail on 0.100.0. Replay R33.
 
 Replay: 33/33 (builder)
-Trial: 4 of 4 projects green at 999c847d64ba
+Trial: 4 of 4 projects green at efd50e90f048
 
 ## 0.100.0 · 2026-12-20 · the playground's shared pieces: a slow-internet mode and test logins (K114)
 
