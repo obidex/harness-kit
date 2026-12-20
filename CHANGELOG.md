@@ -7,7 +7,7 @@ Each version is the tag `v<version>` on this repository, never moved (K003). Pro
 
 The owner asked that every time work pulls him in it is counted, with why, and that each cause gets a permanent
 fix, so his target of about one a week is a number a status page shows. A project's files change in core (C19, one
-sentence), the tools folder and a new lookup; replay result recorded for the core change.
+sentence), the tools folder and a new lookup; replay 32 of 32.
 
 - **`core.md` C19**: each time work pulls the owner in (a `WAITING FOR YOU`, a decision card, a paste), log it that
   turn: cause and the fix that stops the next (`owner-pulls.mjs log`).
