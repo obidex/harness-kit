@@ -21,7 +21,7 @@ replay result.
   made once, repaired with a fresh password, roles given, the file, `run`, `code`); both are new, so they fail on
   0.99.0, which has neither tool.
 
-Trial: 4 of 4 projects green at 09a820a936dd
+Trial: 4 of 4 projects green at a0059d4d48c7
 
 ## 0.99.0 · 2026-12-20 · every owner pull-in logged with its cause and the fix that stops the next (K113)
 
