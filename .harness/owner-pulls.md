@@ -56,6 +56,14 @@ prepared (one tap, a clickable prototype) or removes it is still worth naming.
    Check: the note's `Found:` line carries the entry.
 3. One ask is one entry, however many messages it took. A batch of several steps in one `WAITING FOR YOU`
    (O02) is one entry per step he must take.
+   Check: the log's count line went up by the number of steps he was asked for.
+
+| If | Do |
+|---|---|
+| `REFUSED --fix none is only for his own causes` | Name the fix made, or file the card that will make it and log `owed <its link>`. |
+| `NOT LOGGED: … is public` | Log to the project's private log with `--to owner/name#N`. |
+| `NOT LOGGED` with a GitHub error | Put the printed entry in the closing note's `Found:` line (a private note only); the next thread logs it with `--at`. |
+| An owed fix landed | `owner-pulls.mjs fixed --entry <the entry's comment link> --fix "<kind> <link>"`. |
 
 ## The count
 
