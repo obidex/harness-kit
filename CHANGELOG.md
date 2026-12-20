@@ -20,6 +20,10 @@ thread to change its approach first. Always-loaded core and an adapter changed, 
 - Checks: `test-rounds` (the rethink at three, once per check, with no label, in decide and as Actions runs it; the
   hand-over at six; a pass after the rethink starts a new count); they fail on 0.98.0. Replay R33.
 
+Replay: 33/33 (builder), R33 added.
+
+Trial: 4 of 4 projects green at a9e340a0d8aa
+
 ## 0.98.0 · 2026-12-17 · first pass judges a draft PR from its first run after ready (K112)
 
 A product that opens its PRs as drafts, and fails a draft's run on purpose, read 8% first-pass CI green where most
