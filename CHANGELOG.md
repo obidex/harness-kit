@@ -3,6 +3,25 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.99.0 · 2026-12-20 · every owner pull-in logged with its cause and the fix that stops the next (K113)
+
+The owner asked that every time work pulls him in it is counted, with why, and that each cause gets a permanent
+fix, so his target of about one a week is a number a status page shows. A project's files change in core (C19, one
+sentence), the tools folder and a new lookup; replay 32 of 32.
+
+- **`core.md` C19**: each time work pulls the owner in (a `WAITING FOR YOU`, a decision card, a paste), log it that
+  turn: cause and the fix that stops the next (`owner-pulls.mjs log`).
+- **`owner-pulls.mjs`** (K113): `log` posts one entry on the project's private `owner-pulls` issue (opened once,
+  public repositories refused, secret-shaped values refused) and rebuilds its body (count line, top causes, latest
+  entries); twelve causes, six his own (`none` allowed) and six avoidable (a made fix or the card that owes one);
+  `fixed` records an owed fix made; `count` reads the logs for a status page (the week against target 1, the week
+  before, by cause, fixes made and owed; no log is said, never zero; `WAITING FOR YOU` comments as a cross-check).
+- **`owner-pulls.md`**: the causes, the fix forms, how to log and how it is counted; README row; catalogue C19.
+- Checks: `test-owner-pulls` (entries, causes and fixes, the log opened once, profile and `--to`, public and secret
+  refusals, GitHub down, `fixed`, `count` with no log and an unreadable repository, C19's text); they fail on 0.98.0.
+
+Trial: 4 of 4 projects green at 6a42a4e10762
+
 ## 0.98.0 · 2026-12-17 · first pass judges a draft PR from its first run after ready (K112)
 
 A product that opens its PRs as drafts, and fails a draft's run on purpose, read 8% first-pass CI green where most
