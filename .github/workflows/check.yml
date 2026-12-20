@@ -95,6 +95,8 @@ jobs:
         run: node tools/test-scope.mjs
       - name: Papercuts (filing, the table, the weekly digest)
         run: node tools/test-papercut.mjs
+      - name: Owner pull-ins (C19, K113)
+        run: node tools/test-owner-pulls.mjs
       - name: Runbook and skill linter (and the kit's own skills and runbooks)
         run: node tools/test-steps.mjs
       - name: Where the allowance goes (session records to the price-weighted table)
