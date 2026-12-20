@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// rounds — three fix rounds, then rethink; three more, then hand over (K086, K113, core C24). No dependencies.
+// rounds — three fix rounds, then rethink; three more, then hand over (K086, K114, core C24). No dependencies.
 //
 //   node .harness/tools/rounds.mjs     in Actions (harness-rerun.yml, job harness-rounds), on the workflow_run
 //                                      event of a finished pull-request workflow that failed (any attempt)
@@ -7,7 +7,7 @@
 // A round is one head of the pull request: a push. For each job that failed in this run, it counts the
 // pull request's commits on which that same check's newest run failed. At three, the builder stops looping:
 // it writes on the pull request why the tries failed and its new approach, and carries on with that approach
-// (K113); it never cuts the work it was given. At six with no pass between, the pull request is handed to the
+// (K114); it never cuts the work it was given. At six with no pass between, the pull request is handed to the
 // project's coordinator, and, if its coordinator cannot clear it in its own three rounds, to Platform by an
 // inbox card. The heads are read from the branch's pull-request runs, so a force-push or a rebase hides no
 // round; a pass in between, or the newest push still running, holds both.
@@ -29,7 +29,7 @@ import { ghClient, ghPages } from './lib.mjs';
 import { FAILED } from './rerun.mjs';
 
 export const ROUNDS = 3;
-/** Rounds in a row before the hand-over: the first approach's three and the rethought approach's three (K113). */
+/** Rounds in a row before the hand-over: the first approach's three and the rethought approach's three (K114). */
 export const HANDOVER = 2 * ROUNDS;
 const MODES = ['off', 'observe', 'enforce'];
 export const roundsMode = (profile) => (MODES.includes(profile?.gates?.rounds) ? profile.gates.rounds : 'observe');
@@ -96,7 +96,7 @@ export function decide({ name, heads, mode, pr }) {
 export function rethinkText({ name, line }) {
   name = plain(name);
   return `${rethinkMarker(name)}
-**Three fix rounds on \`${name}\`: rethink the approach (core C24, K113):** ${line}.
+**Three fix rounds on \`${name}\`: rethink the approach (core C24, K114):** ${line}.
 
 What happens now:
 1. No fourth fix of the same kind. The builder writes here, before its next push: what the three tries had in common, the real cause as far as it can show it, and the different approach it takes now; and it tells the project's coordinator.
@@ -110,7 +110,7 @@ A check that passed on a re-run with no change is a flake: find its root cause, 
 export function handOverText({ name, line, pr }) {
   name = plain(name);
   return `${marker(name)}
-**Stopped after ${HANDOVER} fix rounds, the rethink included (core C24, K086, K113):** ${line}.
+**Stopped after ${HANDOVER} fix rounds, the rethink included (core C24, K086, K114):** ${line}.
 
 What happens now:
 1. The builder stops pushing fixes for \`${name}\`. Its note opens \`STOPPED —\` with what it tried in each round, the approach it rethought, and what it learned.
@@ -213,7 +213,7 @@ async function main() {
     summary.push(`- rounds (enforce, handed over): ${d.line}`);
   }
   if (summary.length && process.env.GITHUB_STEP_SUMMARY) {
-    try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Fix rounds (K086, K113)\n${summary.join('\n')}\n`); } catch { /* the log lines above say it */ }
+    try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Fix rounds (K086, K114)\n${summary.join('\n')}\n`); } catch { /* the log lines above say it */ }
   }
 }
 

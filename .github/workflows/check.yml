@@ -95,6 +95,8 @@ jobs:
         run: node tools/test-scope.mjs
       - name: Papercuts (filing, the table, the weekly digest)
         run: node tools/test-papercut.mjs
+      - name: Owner pull-ins (C19, K113)
+        run: node tools/test-owner-pulls.mjs
       - name: Runbook and skill linter (and the kit's own skills and runbooks)
         run: node tools/test-steps.mjs
       - name: Where the allowance goes (session records to the price-weighted table)
@@ -103,7 +105,7 @@ jobs:
         run: node tools/test-ci-repeats.mjs
       - name: Verify runs the real thing (K085)
         run: node tools/test-verify.mjs
-      - name: Three fix rounds, then rethink; three more, then hand over (K086, K113)
+      - name: Three fix rounds, then rethink; three more, then hand over (K086, K114)
         run: node tools/test-rounds.mjs
       - name: The checklist fires from the diff (K087)
         run: node tools/test-checklist.mjs
