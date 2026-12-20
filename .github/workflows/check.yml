@@ -113,3 +113,7 @@ jobs:
         run: node tools/test-impossible.mjs
       - name: Each merged change carries its stamp (K088)
         run: node tools/test-stamp.mjs
+      - name: The playground's slow-internet mode (K114)
+        run: node tools/test-slow-net.mjs
+      - name: One test login per staff role in the playground (K114)
+        run: node tools/test-test-logins.mjs

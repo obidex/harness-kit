@@ -3,6 +3,26 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.100.0 · 2026-12-20 · the playground's shared pieces: a slow-internet mode and test logins (K114)
+
+Each product is building a test playground agents run alone. A project's files change only in the tools folder and
+the new lookup `playground.md`; always-loaded core and owner defaults and the adapters are unchanged, so there is no
+replay result.
+
+- **`slow-net.mjs`** (K114): profiles `syria-good`, `syria-slow`, `syria-bad`; `slowPage(page, profile)` for a
+  Chromium page's whole network, on for a run by `SLOW_NET`; `proxy` for anything else, one shared line per
+  direction, latency each way, drops that cut and refuse connections.
+- **`test-logins.mjs`** (K114): one login per role from the project's own `.harness/test-logins.json`; `make`
+  (fresh passwords, a git-ignored 0600 file), `run -- <command>` (the logins in the environment), `code <KEY>` (a
+  one-time sign-in code); refuses any database but a playground, any hosted Supabase project, any real email.
+- **`playground.md`**: what the pieces are and how a project uses them; `examples/test-logins.example.json`.
+- Checks: `test-slow-net` (profiles, the link model, a real proxy timed for latency, bandwidth, a shared line and
+  drops, the command line, the DevTools calls, a half-closed client, bound to 127.0.0.1) and `test-test-logins` (the list, the guard with dot-segment paths, hidden addresses and trailing-dot hosted names, a stand-in auth server:
+  made once, repaired with a fresh password, roles given, the file, `run`, `code`); both are new, so they fail on
+  0.99.0, which has neither tool.
+
+Trial: 4 of 4 projects green at 1414233bc729
+
 ## 0.99.1 · 2026-12-20 · owner-pulls.mjs is one file (K113)
 
 A status host fetches the one pinned file by its SHA-256 (as `metrics.mjs` and `ci-repeats.mjs`); 0.99.0's
