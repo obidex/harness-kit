@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// test-test-logins — one test login per staff role (K113), offline: a stand-in auth server and REST API on this
+// test-test-logins — one test login per staff role (K114), offline: a stand-in auth server and REST API on this
 // machine, a project folder in a temporary git repository.
 //
 //   node tools/test-test-logins.mjs        exit 0 = every case held

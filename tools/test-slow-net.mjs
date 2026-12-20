@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// test-slow-net — the playground's slow-internet mode (K113), offline: a real proxy in front of a local server,
+// test-slow-net — the playground's slow-internet mode (K114), offline: a real proxy in front of a local server,
 // timed; the DevTools path with a recorded session.
 //
 //   node tools/test-slow-net.mjs        exit 0 = every case held

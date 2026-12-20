@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// slow-net — a slow-internet mode for a project's test playground (K113). No dependencies, no network of its own.
+// slow-net — a slow-internet mode for a project's test playground (K114). No dependencies, no network of its own.
 //
 // Agents prove a screen works on a slow, high-latency line that drops now and then, without a person on one.
 // Two ways in, same profiles:

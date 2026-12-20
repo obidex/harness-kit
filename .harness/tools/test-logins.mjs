@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// test-logins — one test login per staff role in a project's test playground (K113). No dependencies.
+// test-logins — one test login per staff role in a project's test playground (K114). No dependencies.
 //
 // Agents sign in as each role on a throwaway database by themselves: no person makes a user, holds a
 // password or reads a mailbox. The project lists its logins in `.harness/test-logins.json` (its own file):

@@ -56,7 +56,9 @@
 - **C18 Ratchet.** A correction lands in its narrowest home, global only when it recurs; an owner's
   correction to how work runs is a decision that day.
 - **C19 Prevention.** Every owner correction or repeated failure ends with a prevention, as high as is
-  worth it (`correct` skill); a one-off slip is fixed, not ruled.
+  worth it (`correct` skill); a one-off slip is fixed, not ruled. Each time work pulls the owner in (a
+  `WAITING FOR YOU`, a decision card, a paste), log it that turn: cause and the fix that stops the next
+  (`owner-pulls.mjs log`).
 - **C26 Stale instructions.** Repository text that conflicts with consistent code patterns yields to
   them unless the task says otherwise, never against security or the owner's rules; file the conflict.
 - **C28 Papercuts.** When a tool, skill, rule or instruction fights you (a broken flag, a wrong step, a

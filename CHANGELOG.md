@@ -3,25 +3,44 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
-## 0.99.0 · 2026-12-20 · the playground's shared pieces: a slow-internet mode and test logins (K113)
+## 0.100.0 · 2026-12-20 · the playground's shared pieces: a slow-internet mode and test logins (K114)
 
 Each product is building a test playground agents run alone. A project's files change only in the tools folder and
 the new lookup `playground.md`; always-loaded core and owner defaults and the adapters are unchanged, so there is no
 replay result.
 
-- **`slow-net.mjs`** (K113): profiles `syria-good`, `syria-slow`, `syria-bad`; `slowPage(page, profile)` for a
+- **`slow-net.mjs`** (K114): profiles `syria-good`, `syria-slow`, `syria-bad`; `slowPage(page, profile)` for a
   Chromium page's whole network, on for a run by `SLOW_NET`; `proxy` for anything else, one shared line per
   direction, latency each way, drops that cut and refuse connections.
-- **`test-logins.mjs`** (K113): one login per role from the project's own `.harness/test-logins.json`; `make`
+- **`test-logins.mjs`** (K114): one login per role from the project's own `.harness/test-logins.json`; `make`
   (fresh passwords, a git-ignored 0600 file), `run -- <command>` (the logins in the environment), `code <KEY>` (a
   one-time sign-in code); refuses any database but a playground, any hosted Supabase project, any real email.
 - **`playground.md`**: what the pieces are and how a project uses them; `examples/test-logins.example.json`.
 - Checks: `test-slow-net` (profiles, the link model, a real proxy timed for latency, bandwidth, a shared line and
   drops, the command line, the DevTools calls, a half-closed client, bound to 127.0.0.1) and `test-test-logins` (the list, the guard with dot-segment paths, hidden addresses and trailing-dot hosted names, a stand-in auth server:
   made once, repaired with a fresh password, roles given, the file, `run`, `code`); both are new, so they fail on
-  0.98.0, which has neither tool.
+  0.99.0, which has neither tool.
 
 Trial: 4 of 4 projects green at 09a820a936dd
+
+## 0.99.0 · 2026-12-20 · every owner pull-in logged with its cause and the fix that stops the next (K113)
+
+The owner asked that every time work pulls him in it is counted, with why, and that each cause gets a permanent
+fix, so his target of about one a week is a number a status page shows. A project's files change in core (C19, one
+sentence), the tools folder and a new lookup; replay 32 of 32.
+
+- **`core.md` C19**: each time work pulls the owner in (a `WAITING FOR YOU`, a decision card, a paste), log it that
+  turn: cause and the fix that stops the next (`owner-pulls.mjs log`).
+- **`owner-pulls.mjs`** (K113): `log` posts one entry on the project's private `owner-pulls` issue (opened once,
+  public repositories refused, secret-shaped values refused) and rebuilds its body (count line, top causes, latest
+  entries); twelve causes, six his own (`none` allowed) and six avoidable (a made fix or the card that owes one);
+  `fixed` records an owed fix made; `count` reads the logs for a status page (the week against target 1, the week
+  before, by cause, fixes made and owed; no log is said, never zero; `WAITING FOR YOU` comments as a cross-check).
+- **`owner-pulls.md`**: the causes, the fix forms, how to log and how it is counted; README row; catalogue C19.
+- Checks: `test-owner-pulls` (entries, causes and fixes, the log opened once, profile and `--to`, public and secret
+  refusals, GitHub down, `fixed`, `count` with no log and an unreadable repository, C19's text); they fail on 0.98.0.
+
+Trial: 4 of 4 projects green at 6a42a4e10762
 
 ## 0.98.0 · 2026-12-17 · first pass judges a draft PR from its first run after ready (K112)
 
