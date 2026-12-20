@@ -20,7 +20,7 @@ sentence), the tools folder and a new lookup; replay 32 of 32.
 - Checks: `test-owner-pulls` (entries, causes and fixes, the log opened once, profile and `--to`, public and secret
   refusals, GitHub down, `fixed`, `count` with no log and an unreadable repository, C19's text); they fail on 0.98.0.
 
-Trial: 4 of 4 projects green at e5439942b45b
+Trial: 4 of 4 projects green at 6a42a4e10762
 
 ## 0.98.0 · 2026-12-17 · first pass judges a draft PR from its first run after ready (K112)
 
