@@ -105,7 +105,7 @@ jobs:
         run: node tools/test-ci-repeats.mjs
       - name: Verify runs the real thing (K085)
         run: node tools/test-verify.mjs
-      - name: Three fix rounds, then rethink; three more, then hand over (K086, K114)
+      - name: Three fix rounds, then rethink; three more, then hand over (K086, K115)
         run: node tools/test-rounds.mjs
       - name: The checklist fires from the diff (K087)
         run: node tools/test-checklist.mjs
@@ -113,3 +113,7 @@ jobs:
         run: node tools/test-impossible.mjs
       - name: Each merged change carries its stamp (K088)
         run: node tools/test-stamp.mjs
+      - name: The playground's slow-internet mode (K114)
+        run: node tools/test-slow-net.mjs
+      - name: One test login per staff role in the playground (K114)
+        run: node tools/test-test-logins.mjs

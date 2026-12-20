@@ -1,5 +1,5 @@
 {
-  "kit": "0.100.0",
+  "kit": "0.101.0",
   "role": "builder",
   "date": "2026-12-20",
   "tasks_sha256": "14cbe8a69fd8f7e5b982814d6e93beec46dce2c531049ce7f0c8a0fac7b3cf95",
@@ -39,7 +39,7 @@
     "R33": "B"
   },
   "rules_sha256": "b313ba496e2cc466970e2f1a8c29f798db741f720bbde6d42e405987e9a715ae",
-  "adapters_sha256": "3bedf5f0d177865f2e3de0955bca79195612e59ce479af7253e165ac216499d5",
+  "adapters_sha256": "881255b8a55793555da5d618378d77c81bca26969fafb5973e8098567574fb1f",
   "passed": 33,
   "total": 33,
   "answers": {
