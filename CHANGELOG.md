@@ -21,7 +21,7 @@ replay result.
   made once, repaired with a fresh password, roles given, the file, `run`, `code`); both are new, so they fail on
   0.98.0, which has neither tool.
 
-TRIAL_LINE
+Trial: 4 of 4 projects green at 09a820a936dd
 
 ## 0.98.0 · 2026-12-17 · first pass judges a draft PR from its first run after ready (K112)
 
