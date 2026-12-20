@@ -131,6 +131,32 @@ const keptAgain = JSON.parse(readFileSync(file, 'utf8'));
 ok(keptAgain.logins.CASHIER.password === cashier.password && keptAgain.logins[''] && keptAgain.logins.CUSTOMER, '--only changes its own logins and keeps the others');
 ok(await throws(() => make({ root: dir, env: ENV, only: 'NOPE', log: quiet }), /no login NOPE/), '--only with an unknown key is refused');
 
+// an id that would carry a step out of the REST API is refused before any write
+{
+  const d2 = mkdtempSync(join(tmpdir(), 'test-logins-'));
+  execFileSync('git', ['init', '-q'], { cwd: d2 });
+  writeFileSync(join(d2, '.gitignore'), '.playground/\n');
+  execFileSync('mkdir', ['-p', join(d2, '.harness')]);
+  writeFileSync(join(d2, '.harness/test-logins.json'), JSON.stringify({ file: '.playground/logins.json', logins: [{ key: 'X', email: 'dots@playground.test', steps: [{ method: 'POST', path: '/rest/v1/$USER_ID/auth/v1/admin/users', body: {} }] }] }));
+  db.users.push({ id: '..', email: 'dots@playground.test' });
+  const restBefore = db.rest.length;
+  const callsBefore = db.calls.filter((c) => c.url === '/auth/v1/admin/users' && c.method === 'POST').length;
+  ok(await throws(() => make({ root: d2, env: ENV, log: quiet }), /not an id/) && db.rest.length === restBefore
+    && db.calls.filter((c) => c.url === '/auth/v1/admin/users' && c.method === 'POST').length === callsBefore, 'an id from the auth server that is not an id (it would carry a step out of the REST API) is refused before any write');
+  // the logins file reached through a link is not taken as ignored
+  execFileSync('mkdir', ['-p', join(d2, 'real')]);
+  execFileSync('ln', ['-s', 'real', join(d2, 'pg2')]);
+  writeFileSync(join(d2, '.harness/test-logins.json'), JSON.stringify({ file: 'pg2/logins.json', logins: [{ key: 'Y', email: 'y@playground.test' }] }));
+  const before2 = db.calls.length;
+  ok(await throws(() => make({ root: d2, env: ENV, log: quiet }), /git does not ignore/) && db.calls.length === before2, 'a logins file reached through a link is not taken as ignored');
+  // a damaged logins file is named, without echoing it
+  writeFileSync(join(d2, '.harness/test-logins.json'), JSON.stringify({ file: '.playground/logins.json', logins: [{ key: 'Y', email: 'y@playground.test' }] }));
+  execFileSync('mkdir', ['-p', join(d2, '.playground')]);
+  writeFileSync(join(d2, '.playground/logins.json'), '{"logins": {"Y": {"password": "s3cr3t-half');
+  const dmg = await (async () => { try { await make({ root: d2, env: ENV, log: quiet }); return ''; } catch (e) { return e.message; } })();
+  ok(/is damaged/.test(dmg) && !dmg.includes('s3cr3t'), 'a damaged logins file is named without echoing what it holds');
+}
+
 // the environment for run
 const vars = environment(good, keptAgain);
 ok(vars.E2E_TEST_EMAIL === 'viewer@playground.test' && vars.E2E_TEST_PASSWORD_CASHIER === cashier.password && vars.E2E_TEST_EMAIL_CUSTOMER === 'customer@shop.example' && !('E2E_TEST_PASSWORD_CUSTOMER' in vars),

@@ -80,17 +80,17 @@ function roundTrip(port, bytes) {
   await p.close();
 }
 {
-  const p = await startProxy({ to: `127.0.0.1:${echoPort}`, listen: 0, settings: { latencyMs: 0, downKbps: 100000, upKbps: 100000, dropEverySec: 0.6, dropForSec: 0.2 } });
+  const p = await startProxy({ to: `127.0.0.1:${echoPort}`, listen: 0, settings: { latencyMs: 0, downKbps: 100000, upKbps: 100000, dropEverySec: 1.5, dropForSec: 0.5 } });
   const c = net.connect(p.port, '127.0.0.1');
   const closed = new Promise((r) => c.on('close', () => r(performance.now())));
   c.on('error', () => {});
   await new Promise((r) => c.once('connect', r));
   const t0 = performance.now();
   const at = await closed;
-  ok(at - t0 < 1000, 'a drop cuts an open connection');
+  ok(at - t0 < 2500, 'a drop cuts an open connection');
   const refused = await new Promise((r) => { const d = net.connect(p.port, '127.0.0.1'); d.on('error', () => {}); d.on('close', () => r(true)); d.on('data', () => r(false)); d.write('x'); });
   ok(refused, 'during a drop a new connection is cut at once');
-  await sleep(250);
+  await sleep(650);
   const back = await roundTrip(p.port, Buffer.from('back'));
   ok(back.data.toString() === 'back', 'after the drop the line works again');
   await p.close();

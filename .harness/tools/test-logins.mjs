@@ -112,9 +112,11 @@ export function target(cfg, env = process.env) {
 }
 
 function ignoredByGit(root, file) {
-  const r = spawnSync('git', ['check-ignore', '-q', file], { cwd: root });
-  if (r.error || r.status === 128) return true; // not a git checkout: nothing to commit it to
-  return r.status === 0;
+  const r = spawnSync('git', ['check-ignore', '-q', file], { cwd: root, encoding: 'utf8' });
+  if (r.status === 0) return true;
+  // only "not a git repository" means nothing could commit it; any other failure (a path through a link,
+  // a checkout git will not read) is not proof that it is ignored
+  return r.status === 128 && /not a git repository/i.test(r.stderr || '');
 }
 
 // --- the auth server and the REST API ------------------------------------------------------------------
@@ -162,16 +164,17 @@ export async function make({ root = process.cwd(), env = process.env, only, log 
   const t = target(cfg, env);
   const file = resolve(root, cfg.file);
   if (!ignoredByGit(root, cfg.file)) throw new Error(`test-logins: refused: git does not ignore ${cfg.file}; add it to .gitignore first`);
-  const kept = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  const kept = existsSync(file) ? readMade(file, cfg.file) : {};
   const out = { base: t.base, logins: kept.base === t.base ? { ...(kept.logins || {}) } : {} };
   for (const l of pick(cfg, only)) {
     const signIn = l.signIn || 'password';
     const password = signIn === 'password' ? randomBytes(18).toString('base64url') : undefined;
     const fields = { email: l.email, email_confirm: true, user_metadata: l.userMetadata || {}, app_metadata: l.appMetadata || {}, ...(password ? { password } : {}) };
     const found = await findUser(t, l.email);
+    if (found && !/^[A-Za-z0-9_-]+$/.test(String(found.id))) throw new Error(`test-logins: refused: the auth server gave ${l.email} an id that is not an id`);
     const user = found ? await call(t, 'PUT', `/auth/v1/admin/users/${found.id}`, fields) : await call(t, 'POST', '/auth/v1/admin/users', fields);
     const id = user?.id || found?.id;
-    if (!id) throw new Error(`test-logins: the auth server gave no id for ${l.email}`);
+    if (!id || !/^[A-Za-z0-9_-]+$/.test(String(id))) throw new Error(`test-logins: refused: the auth server gave ${l.email} no usable id`);
     for (const s of l.steps || []) if (!restPath(fill(s.path, id))) throw new Error(`test-logins: refused: a step of ${l.key || '(base)'} leaves the REST API`);
     for (const s of l.steps || []) await call(t, s.method, fill(s.path, id), s.body === undefined ? undefined : fill(s.body, id), s.prefer ? { Prefer: s.prefer } : {});
     out.logins[l.key] = { email: l.email, id, signIn, ...(password ? { password } : {}) };
@@ -181,6 +184,10 @@ export async function make({ root = process.cwd(), env = process.env, only, log 
   writeFileSync(file, JSON.stringify(out, null, 2) + '\n', { mode: 0o600 });
   chmodSync(file, 0o600);
   return out;
+}
+
+function readMade(file, name) {
+  try { return JSON.parse(readFileSync(file, 'utf8')); } catch { throw new Error(`test-logins: ${name} is damaged: delete it and run make again`); }
 }
 
 export function environment(cfg, made, only) {
@@ -230,7 +237,7 @@ async function main(argv) {
     const cfg = loadConfig();
     const file = resolve(process.cwd(), cfg.file);
     if (!existsSync(file)) throw new Error(`test-logins: no ${cfg.file}: run make first`);
-    const vars = environment(cfg, JSON.parse(readFileSync(file, 'utf8')), opt('only'));
+    const vars = environment(cfg, readMade(file, cfg.file), opt('only'));
     const [c, ...a] = argv.slice(sep + 1);
     const r = spawnSync(c, a, { stdio: 'inherit', env: { ...process.env, ...vars } });
     if (r.error) throw new Error(`test-logins: could not start ${c}: ${r.error.message}`);

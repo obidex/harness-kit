@@ -15,8 +15,9 @@ Three named profiles, test settings for a poor line (not measurements; a project
 | `syria-slow` | 400 ms | 1 Mbit/s | 256 kbit/s | none |
 | `syria-bad` | 1000 ms | 256 kbit/s | 64 kbit/s | 5 s every 45 s |
 
-- **In a Playwright test (Chromium):** `slowPage(page, 'syria-slow')` slows the page's whole network, every
-  origin (the database's API too), and returns `stop()`. A project's fixture calls it when `profileFromEnv()`
+- **In a Playwright test (Chromium):** `slowPage(page, 'syria-slow')` slows the page's requests, every origin
+  (the database's API too), and returns `stop()`; WebSockets (a realtime channel), service workers and popups are
+  not slowed, so a spec about those uses the proxy. A project's fixture calls it when `profileFromEnv()`
   returns a profile, so `SLOW_NET=syria-bad npx playwright test` runs the whole suite on a bad line.
 - **Anything else (another browser, a script, a phone on the same machine):** `node .harness/tools/slow-net.mjs
   proxy --to 127.0.0.1:3000 --profile syria-slow` and point the client at `http://127.0.0.1:8090`. It listens on

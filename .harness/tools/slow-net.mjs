@@ -17,9 +17,10 @@
 //                                         and runs until stopped.
 //
 //   import { slowPage, profileFromEnv } from './.harness/tools/slow-net.mjs'
-//   await slowPage(page, 'syria-slow')    Chromium only: the page's whole network (every origin, the
-//                                         database's API included) at the profile, through the DevTools
-//                                         protocol; returns stop(). Drops toggle the page offline.
+//   await slowPage(page, 'syria-slow')    Chromium only: the page's requests (every origin, the database's
+//                                         API included) at the profile, through the DevTools protocol;
+//                                         returns stop(). Drops toggle the page offline. WebSockets, service
+//                                         workers and popups are not slowed: use the proxy for those.
 //   profileFromEnv()                      the profile named in SLOW_NET (or null): a project's test
 //                                         fixture calls slowPage only when it is set, so one variable
 //                                         turns slow mode on for a whole run.
@@ -164,6 +165,7 @@ export async function slowPage(page, nameOrObject) {
         setTimeout(() => cdp.send('Network.emulateNetworkConditions', conditions(false)).catch(() => {}), p.dropForSec * 1000);
       } catch { clearInterval(timer); }
     }, p.dropEverySec * 1000);
+    timer.unref?.(); // a fixture that forgets stop() does not keep the run alive
   }
   return async function stop() {
     if (timer) clearInterval(timer);
