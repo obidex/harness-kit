@@ -1,0 +1,21 @@
+{
+  "file": ".playground/logins.json",
+  "envPrefix": "E2E_TEST_",
+  "allowHosts": [],
+  "logins": [
+    { "key": "", "email": "viewer@playground.test" },
+    {
+      "key": "CASHIER",
+      "email": "cashier@playground.test",
+      "steps": [
+        {
+          "method": "POST",
+          "path": "/rest/v1/user_roles?on_conflict=user_id,role_id",
+          "prefer": "resolution=merge-duplicates",
+          "body": { "user_id": "$USER_ID", "role_id": "00000000-0000-4000-8000-0000000000c1" }
+        }
+      ]
+    },
+    { "key": "CUSTOMER", "email": "customer@playground.test", "signIn": "code", "userMetadata": { "name": "Test Customer" } }
+  ]
+}
