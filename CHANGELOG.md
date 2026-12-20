@@ -3,6 +3,26 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.101.0 · 2026-12-20 · three rounds on one change, then rethink and carry on (K115)
+
+A thread could loop overnight on one red check or one reviewer's blocks, and the kit's two caps disagreed: C10
+stopped at a third block, C24 handed a pull request to the coordinator at a third failed push, and neither asked the
+thread to change its approach first. Always-loaded core and an adapter changed, so this release carries a replay result.
+
+- **Core C24** (K115): three rounds on one change (review blocks, or pushes for one failing check or comment) end the
+  loop: no fourth fix of the same kind; the thread writes on the pull request what the tries shared, the cause and its
+  new approach, tells the coordinator, then carries on with it, cutting no assigned work and weakening no check. Three
+  more rounds, three unanswered wakes or a failed fix tried again: `STOPPED`, and the coordinator takes over, as
+  before. **C10** and **C14** point to C24 for a pull request's rounds; adapter **A06** says the same.
+- **`rounds.mjs`**: at three failed pushes in a row of one check, one rethink comment (its own marker, no label); at
+  six, the hand-over comment and `wake` as before (K086). `harness-rerun.yml`'s comments and step name say so.
+- **Replay set**: task R33 (the third red push of one check, at night).
+- Checks: `test-rounds` (the rethink at three, once per check, with no label, in decide and as Actions runs it; the
+  hand-over at six; a pass after the rethink starts a new count); they fail on 0.100.0. Replay R33.
+
+Replay: 33/33 (builder)
+Trial: 4 of 4 projects green at efd50e90f048
+
 ## 0.100.0 · 2026-12-20 · the playground's shared pieces: a slow-internet mode and test logins (K114)
 
 Each product is building a test playground agents run alone. A project's files change only in the tools folder and
