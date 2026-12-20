@@ -22,6 +22,7 @@ ok(problems({ ...e, fix: 'none' }).some((p) => /only for his own causes/.test(p)
 for (const c of AVOIDABLE) ok(problems({ ...e, cause: c, fix: 'none' }).length === 1, `"${c}" needs a fix or the card that owes it`);
 for (const c of OWN) ok(problems({ ...e, cause: c, fix: 'none' }).length === 0, `"${c}" is his own: none is allowed`);
 ok(problems({ ...e, fix: 'owed https://example.test/issues/9' }).length === 0, 'a fix owed by a named card is allowed for any cause');
+ok(problems({ ...e, at: '2999-01-01' }).length === 1, 'a future date is refused: it would sit in no window');
 ok(problems({ ...e, at: '2026-13-40' }).length === 1 && problems({ ...e, at: '20 Dec' }).length === 1 && problems({ ...e, at: '2026-12-19' }).length === 0, '--at is a real date');
 ok(problems({ ...e, why: `paste ghp_${'a'.repeat(36)}` }).some((p) => /secret/.test(p)), 'a secret-shaped value is refused');
 ok(CAUSES.length === OWN.length + AVOIDABLE.length && OWN.includes('money') && OWN.includes('design'), 'his two decisions are his own causes');
@@ -134,6 +135,9 @@ x = await run(['fixed', '--entry', first.comments[0].html_url, '--fix', 'rule ht
 ok(x.code === 0 && first.body.includes('owed=1') && first.body.includes('rule https://example.test/pr/2'), 'fixed turns one owed entry into a made fix in the rebuilt body');
 x = await run(['fixed', '--entry', first.comments[0].html_url, '--fix', 'owed https://example.test/c/3', '--to', 'o/private#1']);
 ok(x.code === 2, 'fixed needs a made fix, not another owed one');
+issues.set('o/private#8', { number: 8, body: `${BODY_MARK}\nold`, labels: [{ name: 'owner-pulls' }], state: 'closed', comments: [] });
+x = await run(['log', ...fields, '--to', 'o/private#8']);
+ok(x.code === 1 && issues.get('o/private#8').comments.length === 0, 'a closed log is never written: count would not find it');
 issues.set('o/private#9', { number: 9, body: 'a state note', labels: [], comments: [] });
 x = await run(['log', ...fields, '--to', 'o/private#9']);
 ok(x.code === 1 && issues.get('o/private#9').comments.length === 0 && issues.get('o/private#9').body === 'a state note', 'a named issue that is not a log is never written');
@@ -151,6 +155,12 @@ x = await run(['count', '--repo', 'o/missing']);
 ok(x.code === 3 && /\| o\/missing \| \? \|/.test(x.out), 'nothing readable: "?" and exit 3');
 x = await run(['count']);
 ok(x.code === 2, 'count without a repository is a usage error');
+
+// --- the profile key is in the schema -----------------------------------------------------------------
+const { validateSchema } = await import('../.harness/tools/lib.mjs');
+const schema = JSON.parse(readFileSync(new URL('../.harness/profile.schema.json', import.meta.url), 'utf8'));
+const example = JSON.parse(readFileSync(new URL('../examples/profile.example.json', import.meta.url), 'utf8'));
+ok(validateSchema(schema, { ...example, owner_pulls: 'o/r#1' }).length === 0 && validateSchema(schema, { ...example, owner_pulls: 'o/r' }).length > 0, "a profile naming its log as owner_pulls (owner/name#N) is valid; another shape is not");
 
 // --- the docs say it ---------------------------------------------------------------------------------
 const core = readFileSync(new URL('../.harness/core.md', import.meta.url), 'utf8');

@@ -76,7 +76,7 @@ export function problems(e) {
   const f = parseFix(e.fix);
   if (!f) p.push(`--fix is "<kind> <https link>" (kind: ${FIX_KINDS.join(', ')}), "owed <https link to the card that will make it>" or "none"`);
   else if (f.kind === 'none' && !OWN.includes(String(e.cause))) p.push(`--fix none is only for his own causes (${OWN.join(', ')}): a "${e.cause}" pull-in was work agents could have kept from him, so name the fix, or the card that owes it`);
-  if (e.at !== undefined && e.at !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(String(e.at)) && !Number.isNaN(Date.parse(`${e.at}T00:00:00Z`)))) p.push('--at is a date, YYYY-MM-DD');
+  if (e.at !== undefined && e.at !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(String(e.at)) && !Number.isNaN(Date.parse(`${e.at}T00:00:00Z`)) && Date.parse(`${e.at}T00:00:00Z`) <= Date.now())) p.push('--at is a past date, YYYY-MM-DD (today at the latest)');
   for (const [k, v] of Object.entries(e)) if (SECRETISH.test(String(v ?? ''))) p.push(`--${k} holds something shaped like a secret: never put one in an entry`);
   return p;
 }
@@ -184,7 +184,8 @@ export async function target(to, { open = true, call = api } = {}) {
   if (repo?.private !== true) throw Object.assign(new Error(`${t.repo} is public: an entry describes the project's own work, so it goes only to a private repository's log (--to owner/name#N)`), { code: 1 });
   if (t.issue) {
     const i = await call('GET', `/repos/${t.repo}/issues/${t.issue}`);
-    if (i?.pull_request || !String(i?.body || '').includes(BODY_MARK)) throw Object.assign(new Error(`${t.repo}#${t.issue} is not an owner-pulls log (its body has no ${BODY_MARK} line): nothing written`), { code: 1 });
+    // a log is open and labelled, so `count` finds what is written on it
+    if (i?.pull_request || !String(i?.body || '').includes(BODY_MARK) || i?.state !== 'open' || !(i?.labels || []).some((l) => (l?.name ?? l) === LABEL)) throw Object.assign(new Error(`${t.repo}#${t.issue} is not an open owner-pulls log (open, labelled ${LABEL}, its body with the ${BODY_MARK} line): nothing written`), { code: 1 });
     return t;
   }
   const found = await findLog(t.repo, call);
@@ -238,7 +239,7 @@ async function main() {
       try { await rebuild(t); } catch (err) { console.log(`owner-pulls: logged, but the body was not rebuilt (${err.message}); the next entry rebuilds it`); }
     } catch (err) {
       console.log(`owner-pulls: NOT LOGGED: ${err.message}`);
-      console.log(`owner-pulls: put this in your closing note's Found: line instead: owner pull-in ${e.at || new Date().toISOString().slice(0, 10)} · cause ${e.cause} · ${clean(e.why)} · fix ${fixText(parseFix(e.fix))}`);
+      console.log(`owner-pulls: put this in your closing note's Found: line instead (a private card or note only, never a public one): owner pull-in ${e.at || new Date().toISOString().slice(0, 10)} · cause ${e.cause} · ${clean(e.why)} · fix ${fixText(parseFix(e.fix))}`);
       process.exitCode = err.code === 1 ? 1 : err.code === 2 ? 2 : 3;
     }
     return;

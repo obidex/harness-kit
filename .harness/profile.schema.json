@@ -257,6 +257,11 @@
       "description": "Optional. The private issue this project's papercuts go to, owner/name#N (C28, K070; .harness/tools/papercut.mjs). Unset: the repository's own open issue labelled `papercut`, opened by the tool's first report. Never an issue in a public repository.",
       "type": "string",
       "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+$"
+    },
+    "owner_pulls": {
+      "description": "Optional. The private issue this project's owner pull-ins are logged on, owner/name#N (C19, K113; .harness/tools/owner-pulls.mjs). Unset: the repository's own open issue labelled `owner-pulls`, opened by the tool's first entry. Never an issue in a public repository.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+$"
     }
   }
 }
