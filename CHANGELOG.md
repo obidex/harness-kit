@@ -20,6 +20,9 @@ thread to change its approach first. Always-loaded core and an adapter changed, 
 - Checks: `test-rounds` (the rethink at three, once per check, with no label, in decide and as Actions runs it; the
   hand-over at six; a pass after the rethink starts a new count); they fail on 0.99.0. Replay R33.
 
+Replay: 33/33 (builder)
+Trial: 4 of 4 projects green at 8da1977a94f2
+
 
 ## 0.99.0 · 2026-12-20 · every owner pull-in logged with its cause and the fix that stops the next (K113)
 
