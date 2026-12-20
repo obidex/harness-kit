@@ -40,4 +40,5 @@ role (`$USER_ID` filled in). Then, on the playground's database (a local stack's
 It refuses before any write: a database that is not this machine, a `.test` name or a host allowed by name
 (`allowHosts`, or `TEST_LOGINS_ALLOW_HOSTS` for a staging machine whose name stays out of the repository); a hosted
 Supabase project, always; an email outside the reserved test domains. No password is printed, logged or committed.
-The live database is never a playground (O19).
+`TEST_LOGINS_ALLOW_HOSTS` is the trust boundary: whoever sets it names a playground, so only a staging machine's own
+run sets it, never a live database's name. The live database is never a playground (O19).

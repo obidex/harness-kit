@@ -41,7 +41,8 @@ import { pathToFileURL } from 'node:url';
 export const CONFIG = '.harness/test-logins.json';
 const URL_ENVS = ['SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'PUBLIC_SUPABASE_URL'];
 const KEY_ENV = 'SUPABASE_SERVICE_ROLE_KEY';
-const TEST_DOMAIN = /@([a-z0-9-]+\.)*([a-z0-9-]+\.(test|invalid|example)|example\.(com|net|org))$/i;
+const TEST_DOMAIN = /^[^\s@,;<>"\\]+@([a-z0-9-]+\.)*([a-z0-9-]+\.(test|invalid|example)|example\.(com|net|org))$/i;
+const HOSTED = /(^|\.)supabase\.(co|com|in|net)$/;
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 
 // --- the list ----------------------------------------------------------------------------------------
@@ -56,6 +57,7 @@ export function problems(cfg) {
   const emails = new Set();
   for (const [i, l] of cfg.logins.entries()) {
     const at = `logins[${i}]`;
+    if (!l || typeof l !== 'object' || Array.isArray(l)) { out.push(`${at}: a login is an object`); continue; }
     if (typeof l.key !== 'string' || !/^([A-Z0-9_]*)$/.test(l.key)) { out.push(`${at}: "key" is upper-case letters, digits and _ ("" for the base login)`); continue; }
     if (keys.has(l.key)) out.push(`${at}: key "${l.key}" twice`);
     keys.add(l.key);
@@ -64,12 +66,21 @@ export function problems(cfg) {
     else emails.add(l.email.toLowerCase());
     if (!['password', 'code'].includes(l.signIn || 'password')) out.push(`${at}: "signIn" is "password" or "code"`);
     for (const f of ['password', 'pass', 'secret']) if (f in l) out.push(`${at}: a password is never written in the list (it is made fresh each time)`);
+    if (l.steps !== undefined && !Array.isArray(l.steps)) { out.push(`${at}: "steps" is a list`); continue; }
     for (const [j, s] of (l.steps || []).entries()) {
+      if (!s || typeof s !== 'object') { out.push(`${at}.steps[${j}]: a step is an object`); continue; }
       if (!['POST', 'PATCH', 'PUT', 'DELETE'].includes(s.method)) out.push(`${at}.steps[${j}]: "method" is POST, PATCH, PUT or DELETE`);
-      if (typeof s.path !== 'string' || !s.path.startsWith('/rest/v1/')) out.push(`${at}.steps[${j}]: "path" is on the REST API (/rest/v1/…)`);
+      if (!restPath(s.path)) out.push(`${at}.steps[${j}]: "path" is on the REST API (/rest/v1/…), with no dot segments or escapes`);
     }
   }
   return out;
+}
+
+// A step reaches the REST API only: the path as sent (fetch resolves dot segments) must still be under /rest/v1/.
+export function restPath(path) {
+  if (typeof path !== 'string' || !path.startsWith('/rest/v1/')) return false;
+  if (/\.\.|%2e|%2f|%5c|\\/i.test(path)) return false;
+  try { return new URL(path, 'http://playground.test').pathname.startsWith('/rest/v1/'); } catch { return false; }
 }
 
 export function loadConfig(root = process.cwd(), file = CONFIG) {
@@ -89,11 +100,12 @@ export function target(cfg, env = process.env) {
   if (!key) throw new Error(`test-logins: set ${KEY_ENV} (a local stack's own: supabase status -o env)`);
   let url;
   try { url = new URL(env[name]); } catch { throw new Error(`test-logins: ${name} is not a URL`); }
-  const host = url.hostname.toLowerCase();
-  if (host === 'supabase.co' || host.endsWith('.supabase.co') || host.endsWith('.supabase.com')) {
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(`test-logins: ${name} is not an http(s) URL`);
+  const host = url.hostname.toLowerCase().replace(/\.+$/, ''); // a trailing dot names the same host
+  if (HOSTED.test(host)) {
     throw new Error(`test-logins: refused: ${name} is a hosted Supabase project; test logins are made only on a playground`);
   }
-  const extra = [...(cfg.allowHosts || []), ...String(env.TEST_LOGINS_ALLOW_HOSTS || '').split(',')].map((h) => h.trim().toLowerCase()).filter(Boolean);
+  const extra = [...(cfg.allowHosts || []), ...String(env.TEST_LOGINS_ALLOW_HOSTS || '').split(',')].map((h) => h.trim().toLowerCase().replace(/\.+$/, '')).filter(Boolean);
   const ok = LOOPBACK.has(host) || host.endsWith('.localhost') || host.endsWith('.test') || extra.includes(host);
   if (!ok) throw new Error(`test-logins: refused: ${host} is not this machine, a .test name or an allowed host (allowHosts, TEST_LOGINS_ALLOW_HOSTS)`);
   return { base: url.origin, key };
@@ -160,6 +172,7 @@ export async function make({ root = process.cwd(), env = process.env, only, log 
     const user = found ? await call(t, 'PUT', `/auth/v1/admin/users/${found.id}`, fields) : await call(t, 'POST', '/auth/v1/admin/users', fields);
     const id = user?.id || found?.id;
     if (!id) throw new Error(`test-logins: the auth server gave no id for ${l.email}`);
+    for (const s of l.steps || []) if (!restPath(fill(s.path, id))) throw new Error(`test-logins: refused: a step of ${l.key || '(base)'} leaves the REST API`);
     for (const s of l.steps || []) await call(t, s.method, fill(s.path, id), s.body === undefined ? undefined : fill(s.body, id), s.prefer ? { Prefer: s.prefer } : {});
     out.logins[l.key] = { email: l.email, id, signIn, ...(password ? { password } : {}) };
     log(`test-logins: ${l.key || '(base)'} ${l.email} ${found ? 'repaired' : 'made'} (${signIn}${l.steps?.length ? `, ${l.steps.length} step(s)` : ''})`);

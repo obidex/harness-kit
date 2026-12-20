@@ -111,9 +111,9 @@ export function startProxy({ to, listen = 8090, settings }) {
   const open = new Set();
   let refusingUntil = 0;
 
-  const server = net.createServer((client) => {
+  const server = net.createServer({ allowHalfOpen: true }, (client) => {
     if (performance.now() < refusingUntil) { client.destroy(); return; }
-    const target = net.connect({ host, port });
+    const target = net.connect({ host, port, allowHalfOpen: true });
     const state = { lastAt: 0, close() { client.destroy(); target.destroy(); open.delete(state); } };
     // a side that closes takes the other with it once what it sent has arrived
     const later = () => setTimeout(() => state.close(), Math.max(0, state.lastAt - performance.now()) + 50);
@@ -137,6 +137,7 @@ export function startProxy({ to, listen = 8090, settings }) {
     server.once('error', reject);
     server.listen(listen, '127.0.0.1', () => resolve({
       port: server.address().port,
+      address: server.address().address,
       settings: p,
       close: () => new Promise((r) => { if (timer) clearInterval(timer); for (const s of [...open]) s.close(); server.close(() => r()); }),
     }));

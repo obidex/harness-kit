@@ -115,7 +115,14 @@ function roundTrip(port, bytes) {
 {
   // the proxy listens on this machine only
   const p = await startProxy({ to: `127.0.0.1:${echoPort}`, listen: 0, settings: PROFILES['syria-good'] });
-  ok(true, 'it starts on a free port');
+  ok(p.address === '127.0.0.1' && p.port > 0, 'it listens on this machine only (127.0.0.1), on a free port');
+  await p.close();
+}
+{
+  // a client that half-closes after sending still gets the answer (nc, scripts)
+  const p = await startProxy({ to: `127.0.0.1:${echoPort}`, listen: 0, settings: { latencyMs: 20, downKbps: 100000, upKbps: 100000, dropEverySec: 0, dropForSec: 0 } });
+  const got = await new Promise((resolve) => { const c = net.connect(p.port, '127.0.0.1'); let d = ''; c.on('data', (x) => { d += x; }); c.on('close', () => resolve(d)); c.end('half'); });
+  ok(got === 'half', 'a client that half-closes after sending still gets its answer');
   await p.close();
 }
 echo.close();

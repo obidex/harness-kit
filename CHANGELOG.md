@@ -17,7 +17,7 @@ replay result.
   one-time sign-in code); refuses any database but a playground, any hosted Supabase project, any real email.
 - **`playground.md`**: what the pieces are and how a project uses them; `examples/test-logins.example.json`.
 - Checks: `test-slow-net` (profiles, the link model, a real proxy timed for latency, bandwidth, a shared line and
-  drops, the command line, the DevTools calls) and `test-test-logins` (the list, the guard, a stand-in auth server:
+  drops, the command line, the DevTools calls, a half-closed client, bound to 127.0.0.1) and `test-test-logins` (the list, the guard with dot-segment paths, hidden addresses and trailing-dot hosted names, a stand-in auth server:
   made once, repaired with a fresh password, roles given, the file, `run`, `code`); both are new, so they fail on
   0.98.0, which has neither tool.
 

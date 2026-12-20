@@ -31,6 +31,9 @@ ok(problems({ ...good, logins: [{ key: 'A', email: 'someone@gmail.com' }] }).som
 ok(problems({ ...good, logins: [{ key: 'A', email: 'a@x.test', password: 'hunter2' }] }).some((p) => /never written/.test(p)), 'a password written in the list is refused');
 ok(problems({ ...good, logins: [{ key: 'A', email: 'a@x.test' }, { key: 'A', email: 'b@x.test' }] }).some((p) => /twice/.test(p)), 'one key twice is refused');
 ok(problems({ ...good, logins: [{ key: 'A', email: 'a@x.test', steps: [{ method: 'POST', path: '/auth/v1/admin/users' }] }] }).some((p) => /REST API/.test(p)), 'a step goes only to the REST API, never the auth admin');
+ok(['/rest/v1/../../auth/v1/admin/users', '/rest/v1/%2e%2e/%2e%2e/auth/v1/admin/users', '/rest/v1/..%2f..%2fauth/v1/admin/users', '/rest/v1\\..\\auth'].every((path) => problems({ ...good, logins: [{ key: 'A', email: 'a@x.test', steps: [{ method: 'POST', path }] }] }).some((p) => /REST API/.test(p))), 'a step that climbs out of the REST API by dot segments or escapes is refused');
+ok(['real@gmail.com@x.test', 'a@gmail.com,b@x.test', 'a@gmail.com\n@x.test', 'a b@x.test'].every((email) => problems({ ...good, logins: [{ key: 'A', email }] }).some((p) => /reserved test domain/.test(p))), 'an email that hides a second address is refused');
+ok(problems({ ...good, logins: [null] }).some((p) => /is an object/.test(p)) && problems({ ...good, logins: [{ key: 'A', email: 'a@x.test', steps: 'x' }] }).some((p) => /is a list/.test(p)), 'a malformed login or steps is named, not a crash');
 ok(problems({ ...good, logins: [{ key: 'a', email: 'a@x.test' }] }).some((p) => /upper-case/.test(p)), 'keys are environment-variable shaped');
 ok(problems(JSON.parse(readFileSync(fileURLToPath(new URL('../examples/test-logins.example.json', import.meta.url)), 'utf8'))).length === 0, 'the kit\'s example list is sound');
 ok(problems({ logins: [] }).length === 2, 'no file and no logins: two problems');
@@ -42,6 +45,8 @@ ok(target(good, { ...K, NEXT_PUBLIC_SUPABASE_URL: 'http://localhost:54321' }).ba
 ok(target(good, { ...K, SUPABASE_URL: 'http://db.playground.test' }).base === 'http://db.playground.test', 'a .test name is a playground');
 ok(await throws(() => target(good, { ...K, SUPABASE_URL: 'https://abcd.supabase.co' }), /hosted Supabase project/), 'a hosted Supabase project is refused');
 ok(await throws(() => target({ ...good, allowHosts: ['abcd.supabase.co'] }, { ...K, SUPABASE_URL: 'https://abcd.supabase.co' }), /hosted/), 'a hosted project is refused even when allowed by name');
+for (const h of ['abcd.supabase.co.', 'abcd.supabase.co..', 'ABCD.SUPABASE.CO', 'abcd.supabase.in', 'abcd.supabase.net']) ok(await throws(() => target({ ...good, allowHosts: [h] }, { ...K, SUPABASE_URL: `https://${h}`, TEST_LOGINS_ALLOW_HOSTS: h }), /hosted/), `a hosted project in another spelling is refused even when allowed: ${h}`);
+ok(await throws(() => target(good, { ...K, SUPABASE_URL: 'ftp://localhost' }), /http/), 'a URL that is not http(s) is refused');
 ok(await throws(() => target(good, { ...K, SUPABASE_URL: 'https://staging.shop.example' }), /not this machine/), 'another machine is refused');
 ok(target(good, { ...K, SUPABASE_URL: 'https://staging.shop.example', TEST_LOGINS_ALLOW_HOSTS: 'staging.shop.example' }).base === 'https://staging.shop.example', 'unless allowed by name (TEST_LOGINS_ALLOW_HOSTS, kept out of the repository)');
 ok(await throws(() => target(good, { SUPABASE_URL: 'http://127.0.0.1:1' }), /SUPABASE_SERVICE_ROLE_KEY/), 'no service key: refused, naming the variable');
