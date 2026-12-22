@@ -14,7 +14,7 @@ The pull-request second reviewer's two points on 0.104.0, both real. No always-l
 - **`test-budget`** now runs `budget.mjs check --alert` as a program, so the check fails if the alert's level comes
   from the feed again; `test-wake` covers `--feed` and an unreadable feed. Both new checks fail on 0.104.0.
 
-TRIAL
+Trial: 4 of 4 projects green at e339dff53fff
 
 ## 0.104.0 · 2026-12-22 · a run's end starts the next; GitHub's hourly budget spent with care (K118)
 
