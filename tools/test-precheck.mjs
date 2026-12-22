@@ -8,7 +8,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, cpSync, ex
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { trialLine, auditFails } from '../.harness/tools/trial.mjs';
+import { trialLine, auditFails, staleInstructions } from '../.harness/tools/trial.mjs';
 
 let n = 0;
 const ok = (cond, what) => { n++; if (!cond) { console.log(`test-precheck: FAIL ${n}. ${what}`); process.exit(1); } console.log(`test-precheck: ok ${n}. ${what}`); };
@@ -204,11 +204,37 @@ ok(/^::error title=precheck O09::.*carries Claude attribution/m.test(r.stdout) &
   ok(r.status === 1 && /proj: RED/.test(r.stdout) && /harness-audit: the audit did not finish/.test(r.stdout), `a release whose audit throws makes the project RED (was GREEN before the review fix): ${r.stdout.split('\n').slice(0, 3).join(' | ')}`);
   writeFileSync(auditFile, good); git(cand, 'commit', '-qam', 'audit back');
   ok(/proj: GREEN/.test(trial('--project', proj).stdout), 'with the audit back, the same project is GREEN again');
+  // the project's instructions (K123): a release that rewords what they repeat is RED before it ships
+  {
+    const was = '- **O03 Decisions.** A decision comes as A/B (at most C), a one-line trade-off each, the recommendation.\n- **C31 Test once.** Run it once.\n';
+    const now = '- **O03 Decisions.** Take your recommendation and report it; never ask him or wait, design included.\n';
+    const repeats = staleInstructions('He decides two things: research, A/B (at most C), a one-line\ntrade-off each, recommendation first. Tests: kit C31.', was, now);
+    ok(repeats.length === 2 && /"a\/b at most c a one line trade off each"/.test(repeats[0]) && /names C31, which this release removes/.test(repeats[1]),
+      `instructions that repeat a reworded rule, or name a removed one, are told so in the words they share, across a line break (${repeats.join(' | ')})`);
+    ok(staleInstructions('Decisions: kit O03. A/B (at most C).', was, now).length === 0 && staleInstructions('A/B (at most C), a one-line trade-off each, first', was, was).length === 0,
+      'instructions that point to the rule, share only a short phrase, or repeat a rule that stays pass');
+    const od = join(cand, '.harness/owner-defaults.md'), rule = readFileSync(od, 'utf8').split('\n').find((l) => l.startsWith('- **O05 '));
+    mkdirSync(join(proj, 'docs'), { recursive: true });
+    writeFileSync(join(proj, 'docs/project-instructions.md'), `THE OWNER\n${rule.slice(2)}\n`); git(proj, 'add', '-A'); git(proj, 'commit', '-qm', 'instructions');
+    ok(/proj: GREEN/.test(trial('--project', proj).stdout), 'instructions that repeat a rule the release leaves alone keep the project GREEN');
+    writeFileSync(od, readFileSync(od, 'utf8').replace(rule, '- **O05 His approval is his own act.** Nobody else ever gives it.')); git(cand, 'commit', '-qam', 'reword O05');
+    r = trial('--project', proj);
+    ok(r.status === 1 && /proj: RED/.test(r.stdout) && /docs\/project-instructions\.md repeats rule text this release changes: "/.test(r.stdout), 'a release that rewords a rule the instructions repeat makes the project RED until its text is prepared (fails without K123)');
+    git(cand, 'reset', '-q', '--hard', 'HEAD~1'); git(proj, 'reset', '-q', '--hard', before);
+  }
   // a project that pins no kit, and one whose kit-facing settings the candidate cannot read
   const bare = join(work, 'bare'); mkdirSync(join(bare, '.github'), { recursive: true });
   git(bare, 'init', '-q', '-b', 'main'); writeFileSync(join(bare, 'x'), 'x'); git(bare, 'add', '-A'); git(bare, 'commit', '-qm', 'x');
   r = trial('--project', bare);
   ok(r.status === 0 && /bare: SKIPPED/.test(r.stdout) && /Trial: 0 of 0 projects green/.test(r.stdout), 'a project that pins no kit and keeps no kit-facing file is left out, and says so');
+  // the same project with instructions: judged against the kit's default branch, or said to be unjudged
+  mkdirSync(join(bare, 'docs')); writeFileSync(join(bare, 'docs/project-instructions.md'), 'Rules: kit O03.\n');
+  r = trial('--project', bare);
+  ok(r.status === 1 && /could not be read, so it was not judged/.test(r.stdout), 'with no old rule text to compare, the instructions are never passed unread');
+  git(cand, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  r = trial('--project', bare);
+  ok(r.status === 0 && /bare: GREEN/.test(r.stdout), 'a project that pins no kit has its instructions judged against the kit\'s default branch');
+  rmSync(join(bare, 'docs'), { recursive: true });
   writeFileSync(join(bare, '.github/harness-review.json'), JSON.stringify({ until: '2026-12-22T23:59+03:00' }));
   r = trial('--project', bare);
   ok(r.status === 1 && /harness-review: the candidate would switch the reviewer off/.test(r.stdout), 'a kit-facing settings file the candidate would not read makes that project RED');
