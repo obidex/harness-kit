@@ -3,6 +3,27 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.104.0 · 2026-12-22 · a run's end starts the next; GitHub's hourly budget spent with care (K118)
+
+The owner's account used its whole GitHub hour on 22 Dec (18:38-19:00 UTC) and every project's writes were refused;
+the owner wants continuous work with no idle gaps (C32, K117): this is its mechanism. No always-loaded text changed, so no replay result.
+
+- **`wake.mjs ended --next <n>`** (K118): a run's end puts `wake` on its next ranked open item and names it in "Run
+  ended"; the job starts that item first (`via: next`). Such starts neither extend nor end a chain (CHAIN_STOP): they
+  are bounded by the daily and per-issue caps. The job's prompt asks every run to end so when ranked work remains.
+- **The usage guard, `budget.mjs check`**: GitHub's hourly budget for the session's account (free to read) and the
+  status feed's allowances and runners (read by `git fetch`). OK, LOW (only top items: Now, P0), OUT (nothing new).
+  `ended --next` asks it first. `--alert` keeps one `feed-alert` issue open while it is LOW or OUT.
+- **Cheaper reads in the kit's GitHub client** (`lib.mjs`, its copy in `inbox.mjs`): ETags kept, `If-None-Match`
+  sent, a 304 (free) gives the kept answer; a read refused by the secondary limit waits as asked; a used-up hour is
+  never retried. `wake.mjs` reads its comment ledger from the start of the day, so its pages come back free.
+- **`github-budget.md`**: whose budget a call spends, and what a session does (the guard before bulk work, a call
+  budget per subagent, no `gh run watch`, now denied in the kit's settings).
+- Checks: `test-budget` (guard, alert, ETag, secondary limit, used-up hour, day window); `test-wake` (`--next`, its
+  marks, the chain, the guard on `--next`). They fail on 0.103.0.
+
+Trial: 4 of 4 projects green at f2868493cd26
+
 ## 0.103.0 · 2026-12-22 · never ask the owner; use his computer; shorter rules (K117)
 
 The all-projects rules audit for Opus 5.6, and the owner's word of 22 Dec: no question to him, not even on design.

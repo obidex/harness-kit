@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { askFor, mayWrite, writer as writes, writersOf, capOf, keepsStart, jobBacksOff, BACKOFF_MARK, HANDOFF_RULE, HANDOFF_SETTLE_MS, HANDOFF_READ_MS, handoffPlan, runTaskOf, labelStartOf, HANDOFF_MARK, HANDOFF_FAIL_MARK, RUN_TASK_FILE, decide, ledger, capFrom, fireUrlOk, isState, payload, signature, failStreak, chainLength, MOVABLE, WAKE, CLAIM, STOPPED, PAUSED, BACKSTOP_OFF, CHAIN_STOP, STATE, STATE_MARK, FIRE_MARK, FAIL_MARK, STUCK_MARK, EMPTY_MARK, START_MARK, USED_MARK, ENDED_MARK, KEEP_MARK, SPENT_MARK, keptBy, spentWake, runEnded, CLAIM_TTL_H, startByLabel, startOk, startUnanswered, usedSince, START_WINDOW_MIN, DAILY_CAP, ISSUE_CAP, ISSUE_TOTAL, EMPTY_STOP, STUCK_STOP } from '../.harness/tools/wake.mjs';
+import { guardNext, askFor, mayWrite, writer as writes, writersOf, capOf, keepsStart, jobBacksOff, BACKOFF_MARK, HANDOFF_RULE, HANDOFF_SETTLE_MS, HANDOFF_READ_MS, handoffPlan, runTaskOf, labelStartOf, HANDOFF_MARK, HANDOFF_FAIL_MARK, RUN_TASK_FILE, decide, ledger, capFrom, fireUrlOk, isState, payload, signature, failStreak, chainLength, MOVABLE, WAKE, CLAIM, STOPPED, PAUSED, BACKSTOP_OFF, CHAIN_STOP, STATE, STATE_MARK, FIRE_MARK, FAIL_MARK, STUCK_MARK, EMPTY_MARK, START_MARK, USED_MARK, ENDED_MARK, KEEP_MARK, SPENT_MARK, NEXT_MARK, nextBy, nextArgs, afterRun, keptBy, spentWake, runEnded, CLAIM_TTL_H, startByLabel, startOk, startUnanswered, usedSince, START_WINDOW_MIN, DAILY_CAP, ISSUE_CAP, ISSUE_TOTAL, EMPTY_STOP, STUCK_STOP } from '../.harness/tools/wake.mjs';
 import { parseYaml } from '../.harness/tools/lib.mjs';
 
 let n = 0;
@@ -125,6 +125,33 @@ ok(decide({ event: 'workflow_dispatch', now }).act === 'fire' && decide({ event:
   ok(keptBy({ ledger: L, comments: ends }).join() === '7,8' && keptBy({ ledger: [], comments: ends }).length === 0,
     'K111: a run keeps only what its own "Run ended" names, from an account that may write, after the newest start');
 }
+{
+  // run end names the next item (ended --next): the finish event starts the next ranked item at once
+  const L = [{ kind: 'fire', at: now - H, issue: 7, via: 'queue' }];
+  const ends = [{ user: { login: 'o', type: 'User' }, author_association: 'OWNER', created_at: new Date(now).toISOString(), body: `${ENDED_MARK}\nRun ended.\n${NEXT_MARK}[12,9] -->` },
+    { user: { login: 'x', type: 'User' }, author_association: 'NONE', created_at: new Date(now).toISOString(), body: `${ENDED_MARK}\n${NEXT_MARK}[3] -->` },
+    { user: { login: 'o', type: 'User' }, author_association: 'OWNER', created_at: new Date(now - 2 * H).toISOString(), body: `${ENDED_MARK}\n${NEXT_MARK}[4] -->` }];
+  ok(nextBy({ ledger: L, comments: ends }).join() === '12,9' && nextBy({ ledger: [], comments: ends }).length === 0,
+    'run end names the next item: only the newest run\'s own "Run ended", by an account that may write, after the newest start, in the order named');
+  const d = decide({ event: 'ended', claim: true, ledger: L, queue: [5, 9, 12], ended: true, next: [12, 9], now });
+  ok(d.act === 'fire' && d.target === 12 && d.via === 'next' && /named its next item/.test(d.why), 'the job starts the item the ended run named next, before older queued wakes');
+  const u = decide({ event: 'unlabeled', label: CLAIM, ledger: L, queue: [5, 9], next: [9], now });
+  ok(u.act === 'fire' && u.target === 9 && u.via === 'next', 'and the same when the run took its own claim off');
+  ok(decide({ event: 'ended', claim: true, ledger: L, queue: [5], ended: true, next: [30], now }).target === 5 && decide({ event: 'ended', claim: true, ledger: L, queue: [5], ended: true, now }).via === 'queue',
+    'a named item that is not queued (closed, stopped) falls back to the oldest queued wake, as before');
+  const capped = Array.from({ length: ISSUE_CAP }, (_, i) => ({ kind: 'fire', at: now - (i + 2) * 60e3, issue: 12, via: 'next' }));
+  ok(decide({ event: 'ended', claim: true, ledger: [...capped, ...L], queue: [5, 12], ended: true, next: [12], now }).target === 5, 'a named item at its per-issue daily cap is passed over: the caps still bound a run that keeps naming the same item');
+  const nexts = Array.from({ length: CHAIN_STOP + 4 }, (_, i) => ({ kind: 'fire', at: now - (50 - i) * 60e3, issue: 40 + i, via: 'next' }));
+  ok(chainLength(nexts) === 0 && decide({ event: 'ended', claim: true, ledger: nexts, queue: [80], ended: true, next: [80], now }).act === 'fire',
+    `runs started by a named next item neither extend a chain nor pause it, past ${CHAIN_STOP}`);
+  const queued = Array.from({ length: CHAIN_STOP }, (_, i) => ({ kind: 'fire', at: now - (50 - i) * 60e3, issue: 40 + i, via: i % 2 ? 'next' : 'queue' }));
+  ok(chainLength(queued) === CHAIN_STOP / 2 && decide({ event: 'ended', claim: true, ledger: Array.from({ length: CHAIN_STOP }, (_, i) => ({ kind: 'fire', at: now - (50 - i) * 60e3, issue: 40 + i, via: 'queue' })), queue: [80], ended: true, now }).act === 'pause',
+    `a plain queue chain still pauses at ${CHAIN_STOP} (a next run between does not reset it)`);
+  ok(nextArgs(null).next.length === 0 && nextArgs('12,#15', 1).next.join() === '12,15' && nextArgs('x', 1).error && nextArgs('', 1).error && nextArgs('0', 1).error && /STATE/.test(nextArgs('1', 1).error),
+    '--next takes issue numbers only, never the STATE issue');
+  ok(afterRun([5, 9], [9]).via === 'next' && afterRun([5, 9], []).target === 5, 'afterRun: the named item first, else the oldest');
+  ok(payload({ repo: 'o/r', why: 'w', target: 1, stateIssue: 2 }).includes('--next <top ranked open item>'), 'the run is told to name its next ranked item when it ends');
+}
 
 // --- the receipts the caps count -------------------------------------------------------------------
 {
@@ -142,6 +169,11 @@ ok(decide({ event: 'workflow_dispatch', now }).act === 'fire' && decide({ event:
 ok(isState({ user: bot, body: `${STATE_MARK}\nState` }) && !isState({ user: { login: 'owner', type: 'User' }, body: STATE_MARK }) && !isState({ user: bot, body: STATE_MARK, pull_request: {} }), 'only an issue the job opened is the STATE issue: nobody can plant one');
 ok(fireUrlOk('https://api.anthropic.com/v1/claude_code/routines/trig_01AbC/fire') && !fireUrlOk('https://evil.test/v1/claude_code/routines/trig_01/fire') && !fireUrlOk('https://api.anthropic.com/v1/claude_code/routines/trig_01/fire?x=1') && !fireUrlOk(''), 'the token goes only to a scheduled task\'s /fire endpoint');
 ok(/#7/.test(payload({ repo: 'o/r', why: 'w', target: 7, stateIssue: 1 })) && /remove `coordinator-running` from #1 as the very last step/.test(payload({ repo: 'o/r', why: 'w', target: null, stateIssue: 1 })), 'the run is told the issue, the STATE issue and to release the claim last');
+
+ok(guardNext({ level: 'OK', items: [{ number: 1, labels: [] }] }).next.join() === '1'
+  && guardNext({ level: 'LOW', items: [{ number: 1, labels: [] }, { number: 2, labels: ['Now'] }] }).next.join() === '2'
+  && guardNext({ level: 'OUT', items: [{ number: 2, labels: ['Now'] }] }).next.length === 0
+  && guardNext({ level: 'LOW', items: [{ number: 3, labels: ['urgent'] }], top: ['urgent'] }).next.join() === '3', 'K118: the guard names every next item at OK, only top ones at LOW (labels the project may set), none at OUT');
 
 // --- the job, end to end against stand-ins -------------------------------------------------------------
 let commentId = 100, raceUsed = false, postAs = null, hideUsedOnce = 0, hideNewest = false, failAtUnclaim = null;   // hideNewest: the repository listing lags one comment behind
@@ -162,6 +194,7 @@ let receiptAtClaim = null;   // receipts already on the issue at the moment its 
 const add = (i) => { issues.set(i.number, { state: 'open', labels: [], comments: [], user: { login: 'owner', type: 'User' }, body: '', ...((i.labels || []).includes(WAKE) ? { wakeAt: new Date().toISOString() } : {}), ...i }); return issues.get(i.number); };
 const view = (i) => ({ number: i.number, state: i.state, body: i.body, user: i.user, labels: i.labels.map((name) => ({ name })), html_url: `https://gh.test/o/r/issues/${i.number}` });
 const ghHeads = [];
+let rateCore = { remaining: 15000, limit: 15000, reset: Math.floor(Date.now() / 1000) + 1800 };   // K118: GitHub's hourly budget as the stand-in answers it
 const perms = {};          // K065: login -> the permission endpoint's answer; a login not here is no collaborator (404); 'down' answers 500
 const permAsks = [];       // each login whose permission was asked
 const srv = createServer((q, res) => {
@@ -171,6 +204,7 @@ const srv = createServer((q, res) => {
     const u = new URL(q.url, 'http://x');
     const send = (code, j) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(j)); };
     if (!u.pathname.endsWith('/fire')) ghHeads.push(q.headers);
+    if (u.pathname === '/rate_limit') return send(200, { resources: { core: rateCore } });   // K118: the usage guard's free read
     if (u.pathname.endsWith('/fire')) { fires.push({ auth: q.headers.authorization, body: JSON.parse(data) }); return fireStatus === 200 ? send(200, { type: 'routine_fire', claude_code_session_id: `session_0${fires.length}`, claude_code_session_url: `https://claude.ai/code/session_0${fires.length}` }) : send(fireStatus, { error: 'x' }); }
     if (u.pathname === '/repos/o/r/issues' && q.method === 'GET') {
       if (u.searchParams.get('page') !== '1') return send(200, []);
@@ -970,6 +1004,43 @@ ok(s.state === st.number && s.emptyStreak === 0 && s.cap === DAILY_CAP && s.clai
   const hf = await fire('unlabeled', sti.number, CLAIM);
   ok(hf.code === 0 && issues.get(133).labels.includes(WAKE) && fires.length === n0 + 1 && /#133/.test(fires.at(-1).body.text), 'K111: a failed hand-off\'s claim leaving spends no wake: the wake stays and starts the run');
   for (const i of issues.values()) i.labels = i.labels.filter((l) => l !== WAKE && l !== CLAIM);
+}
+{
+  // ended --next against the stand-in GitHub: wake goes on the named item first, the mark is in "Run ended",
+  // and the job's ended event starts that item ahead of an older queued wake
+  const sti = [...issues.values()].find((i) => isState(view(i)) && i.state === 'open');
+  for (const i of issues.values()) { i.comments = []; i.labels = i.labels.filter((l) => l !== WAKE && l !== CLAIM && l !== PAUSED && l !== STOPPED); }
+  const ago = (ms) => new Date(Date.now() - ms).toISOString();
+  add({ number: 140, labels: [WAKE] }).wakeAt = ago(1800e3);   // older queued work
+  add({ number: 141, labels: [] });                               // the run's next ranked item
+  add({ number: 142, labels: [STOPPED] });                        // stopped: skipped
+  sti.labels.push(CLAIM);
+  sti.comments.push({ id: ++commentId, user: bot, body: `${FIRE_MARK}${JSON.stringify({ issue: null, via: 'label' })} -->\nStarting a run.`, created_at: ago(60e3) });
+  const bad = await run(['ended', '--repo', 'o/r', '--next', 'abc']);
+  ok(bad.code === 4 && /^WAKE-END: REFUSED .*--next/m.test(bad.out) && !sti.comments.at(-1).body.startsWith(ENDED_MARK), 'ended refuses a --next that is not issue numbers, and records nothing');
+  const st2 = await run(['ended', '--repo', 'o/r', '--next', String(sti.number)]);
+  ok(st2.code === 4 && /STATE/.test(st2.out), 'ended refuses --next naming the STATE issue');
+  const before = fires.length;
+  const e = await run(['ended', '--repo', 'o/r', '--next', '142,141']);
+  ok(e.code === 0 && /^WAKE-END: OK .*next: #141/m.test(e.out) && /142 carries/.test(e.out) && issues.get(141).labels.includes(WAKE) && !issues.get(142).labels.includes(WAKE)
+    && sti.comments.at(-1).body.includes(`${NEXT_MARK}[141] -->`), 'ended --next puts wake on the named item (skipping a stopped one) and names it in "Run ended"');
+  const f = await fire('ended');
+  ok(f.code === 0 && fires.length === before + 1 && /#141/.test(fires.at(-1).body.text) && /named its next item/.test(f.out), 'the job then starts the named next item at once, ahead of the older queued wake');
+  // K118: the usage guard on --next: LOW names only top items, OUT none
+  for (const i of issues.values()) i.labels = i.labels.filter((l) => l !== WAKE && l !== CLAIM);
+  add({ number: 143, labels: [] }); add({ number: 144, labels: ['Now'] });
+  sti.labels.push(CLAIM);
+  sti.comments.push({ id: ++commentId, user: bot, body: `${FIRE_MARK}${JSON.stringify({ issue: null, via: 'label' })} -->\nStarting a run.`, created_at: new Date().toISOString() });
+  rateCore = { remaining: 3000, limit: 15000, reset: Math.floor(Date.now() / 1000) + 600 };
+  const low = await run(['ended', '--repo', 'o/r', '--next', '143,144']);
+  ok(low.code === 0 && /usage guard LOW/.test(low.out) && /not named next while the guard is LOW: #143/.test(low.out) && issues.get(144).labels.includes(WAKE) && !issues.get(143).labels.includes(WAKE)
+    && sti.comments.at(-1).body.includes(`${NEXT_MARK}[144] -->`), 'K118: near GitHub\'s hourly limit a run\'s end names only its top item (Now); the rest stay for a later run');
+  issues.get(144).labels = issues.get(144).labels.filter((l) => l !== WAKE);
+  rateCore = { remaining: 100, limit: 15000, reset: Math.floor(Date.now() / 1000) + 600 };
+  const out = await run(['ended', '--repo', 'o/r', '--next', '144']);
+  ok(out.code === 0 && /usage guard OUT/.test(out.out) && !issues.get(144).labels.includes(WAKE) && !sti.comments.at(-1).body.includes(NEXT_MARK), 'K118: with the hour used up it names none, not even a top item; the end is still recorded');
+  rateCore = { remaining: 15000, limit: 15000, reset: Math.floor(Date.now() / 1000) + 1800 };
+  issues.delete(140); issues.delete(141); issues.delete(142); issues.delete(143); issues.delete(144);
 }
 srv.close();
 
