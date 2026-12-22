@@ -35,7 +35,8 @@ Each run is short and fresh: it starts on an event, reads the state, acts, write
    neither extend nor end a chain, so continuous work is not paused by the chain stop; it stays bounded by the
    daily cap a repository, the per-issue caps and the stop for good. The usage guard (`budget.mjs`, K118,
    `github-budget.md`) holds it near a limit: when GitHub's hourly budget is low only top items (Now, P0;
-   `WAKE_TOP_LABELS`) are named, when it is used up none, and the queue waits for the reset.
+   `WAKE_TOP_LABELS`) are named, when it is used up none, and the queue waits for the reset. A run that has the
+   status feed adds it (`--feed <status.json>` or `--feed-git <clone>`): its allowances and runners count too.
 4. **The receipt.** Before firing, the job posts a receipt comment on the STATE issue; the caps count
    receipts, so no run starts uncounted. Then it fires the project's scheduled task (`/fire`) and posts
    the session link on the STATE issue and the woken issue. A failed fire is marked failed, releases

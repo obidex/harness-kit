@@ -3,6 +3,19 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.104.1 · 2026-12-22 · the next-item guard reads the feed too (K118)
+
+The pull-request second reviewer's two points on 0.104.0, both real. No always-loaded text changed, so no replay result.
+
+- **`wake.mjs ended --next … [--feed <file> | --feed-git <clone>]`**: the usage guard on a run's next item now counts
+  the status feed's allowances and runners as well as GitHub's budget, as K118 says (the weekly AI allowance at its
+  serious line names none). A feed that cannot be read is said, and GitHub's budget alone decides. `budget.mjs`
+  exports `loadFeed` for it.
+- **`test-budget`** now runs `budget.mjs check --alert` as a program, so the check fails if the alert's level comes
+  from the feed again; `test-wake` covers `--feed` and an unreadable feed. Both new checks fail on 0.104.0.
+
+TRIAL
+
 ## 0.104.0 · 2026-12-22 · a run's end starts the next; GitHub's hourly budget spent with care (K118)
 
 The owner's account used its whole GitHub hour on 22 Dec (18:38-19:00 UTC) and every project's writes were refused;

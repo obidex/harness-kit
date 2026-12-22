@@ -7,7 +7,8 @@
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { guardNext, askFor, mayWrite, writer as writes, writersOf, capOf, keepsStart, jobBacksOff, BACKOFF_MARK, HANDOFF_RULE, HANDOFF_SETTLE_MS, HANDOFF_READ_MS, handoffPlan, runTaskOf, labelStartOf, HANDOFF_MARK, HANDOFF_FAIL_MARK, RUN_TASK_FILE, decide, ledger, capFrom, fireUrlOk, isState, payload, signature, failStreak, chainLength, MOVABLE, WAKE, CLAIM, STOPPED, PAUSED, BACKSTOP_OFF, CHAIN_STOP, STATE, STATE_MARK, FIRE_MARK, FAIL_MARK, STUCK_MARK, EMPTY_MARK, START_MARK, USED_MARK, ENDED_MARK, KEEP_MARK, SPENT_MARK, NEXT_MARK, nextBy, nextArgs, afterRun, keptBy, spentWake, runEnded, CLAIM_TTL_H, startByLabel, startOk, startUnanswered, usedSince, START_WINDOW_MIN, DAILY_CAP, ISSUE_CAP, ISSUE_TOTAL, EMPTY_STOP, STUCK_STOP } from '../.harness/tools/wake.mjs';
 import { parseYaml } from '../.harness/tools/lib.mjs';
 
@@ -1040,6 +1041,17 @@ ok(s.state === st.number && s.emptyStreak === 0 && s.cap === DAILY_CAP && s.clai
   const out = await run(['ended', '--repo', 'o/r', '--next', '144']);
   ok(out.code === 0 && /usage guard OUT/.test(out.out) && !issues.get(144).labels.includes(WAKE) && !sti.comments.at(-1).body.includes(NEXT_MARK), 'K118: with the hour used up it names none, not even a top item; the end is still recorded');
   rateCore = { remaining: 15000, limit: 15000, reset: Math.floor(Date.now() / 1000) + 1800 };
+  // second review of K118: the status feed counts too when the run has it (--feed); the weekly AI allowance at its
+  // serious line names none, though GitHub's budget is full
+  const fdir = mkdtempSync(join(tmpdir(), 'wake-feed-')), ff = join(fdir, 'status.json');
+  writeFileSync(ff, JSON.stringify({ written_at: new Date().toISOString(), allowances: [{ id: 'claude-weekly', level: 'serious' }] }));
+  const fed = await run(['ended', '--repo', 'o/r', '--next', '144', '--feed', ff]);
+  rmSync(fdir, { recursive: true, force: true });
+  ok(fed.code === 0 && /usage guard OUT/.test(fed.out) && !issues.get(144).labels.includes(WAKE) && !sti.comments.at(-1).body.includes(NEXT_MARK),
+    'K118: ended --next --feed: the weekly AI allowance at its serious line names no next item, with GitHub\'s budget full');
+  const unread = await run(["ended", "--repo", "o/r", "--next", "144", "--feed", "/nonexistent/status.json"]);
+  ok(unread.code === 0 && /status feed could not be read/.test(unread.out) && issues.get(144).labels.includes(WAKE) && sti.comments.at(-1).body.includes(`${NEXT_MARK}[144] -->`),
+    'K118: a feed that cannot be read is said, and GitHub\'s budget alone decides');
   issues.delete(140); issues.delete(141); issues.delete(142); issues.delete(143); issues.delete(144);
 }
 srv.close();

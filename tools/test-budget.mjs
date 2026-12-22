@@ -6,6 +6,7 @@
 //   node tools/test-budget.mjs        exit 0 = every case held
 
 import { createServer } from 'node:http';
+import { execFile } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -69,6 +70,11 @@ const srv = createServer((q, res) => {
     if (hits.length === 1) { res.writeHead(403, { 'retry-after': '0', 'content-type': 'application/json' }); return res.end('{"message":"You have exceeded a secondary rate limit."}'); }
     res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"ok":true}');
   }
+  if (mode === 'cli') {   // budget.mjs run as a program: a full GitHub budget, no alert open; any write is counted
+    const body = q.url === '/rate_limit' ? { resources: { core: { remaining: 14000, limit: 15000, reset: Math.floor(Date.now() / 1000) + 1800 } } } : q.method === 'GET' ? [] : { number: 9 };
+    if (q.method !== 'GET') hits.push({ write: `${q.method} ${q.url}` });
+    res.writeHead(q.method === 'GET' ? 200 : 201, { 'content-type': 'application/json' }); return res.end(JSON.stringify(body));
+  }
   if (mode === 'usedup') { res.writeHead(403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(NOW / 1000 + 600), 'content-type': 'application/json' }); return res.end('{"message":"API rate limit exceeded for user ID 1."}'); }
 });
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -108,6 +114,17 @@ try {
   mode = 'usedup'; hits.length = 0;
   const u = await ghCall('GET', '/x', null, { token: 't1' });
   ok(u.status === 403 && hits.length === 1, 'a used-up hourly limit is not tried again (it only spends the wait)');
+  // the program itself (second review of K118): a serious feed line makes the guard OUT, yet the GitHub budget alert
+  // takes its level from that budget alone, so with a full budget it raises nothing
+  mode = 'cli'; hits.length = 0;
+  const fdir = mkdtempSync(join(tmpdir(), 'budget-feed-')), ff = join(fdir, 'status.json');
+  writeFileSync(ff, JSON.stringify({ written_at: new Date().toISOString(), allowances: [{ id: 'claude-weekly', level: 'serious' }] }));
+  const tool = new URL('../.harness/tools/budget.mjs', import.meta.url).pathname;
+  const cli = await new Promise((d) => execFile(process.execPath, [tool, 'check', '--feed', ff, '--alert', 'o/r', '--app', 'platform'],
+    { env: { ...process.env, GH_TOKEN: 't1', HARNESS_GH_CACHE: 'off' } }, (e, so, se) => d({ code: e ? e.code : 0, out: so + se })));
+  rmSync(fdir, { recursive: true, force: true });
+  ok(cli.code === 4 && /USAGE-GUARD: OUT/.test(cli.out) && /budget: alert none/.test(cli.out) && !hits.some((h) => h.write),
+    'budget.mjs check --alert: a serious feed line holds new work (OUT) but raises no GitHub budget alert while that budget is full');
 } finally {
   srv.close();
   rmSync(cache, { recursive: true, force: true });
