@@ -30,6 +30,10 @@ ok(JSON.stringify(cdp) === JSON.stringify(['/home/user/infra/README.md', '/home/
 const refs = nm('Bash', { command: 'git show HEAD:docs/STATE.md; git -C /home/user/infra show origin/main:AGENTS.md; cat "$ROOT/docs/a.md"; open https://x.io/a.md' }).map((x) => x.path);
 ok(JSON.stringify(refs) === JSON.stringify(['docs/STATE.md', 'AGENTS.md', 'ROOT/docs/a.md', 'https://x.io/a.md']), `a git ref before the path is dropped, a URL kept (review block 1: ${refs.join(' ')})`);
 ok(nm('Bash', { command: 'ls docs/' }).length === 0, 'a command naming no .md names nothing');
+{
+  const t0 = Date.now(), long = nm('Bash', { command: `echo ${'A'.repeat(200000)} && cat docs/a.md` });
+  ok(long.length === 1 && long[0].path === 'docs/a.md' && Date.now() - t0 < 2000, 'a 200 KB token (an encoded file) is read once, not once per character');
+}
 
 // ---------- paging ----------
 const ev = (t, content, extra = {}) => ({ created_at: t, assistant: { uuid: `a-${t}-${Math.random()}`, internal_anthropic_catchall: { message: { content }, ...extra } } });
@@ -62,6 +66,7 @@ put(join(kitRoot, '.harness/wake.md'), 'w'.repeat(9000));
 put(join(kitRoot, 'decisions/K001.md'), 'k1');
 put(join(kitRoot, 'decisions/K002.md'), 'k2');
 put(join(kitRoot, 'README.md'), 'r');
+put(join(kitRoot, 'docs/project-instructions.md'), 'i');
 put(join(infra, 'CLAUDE.md'), '@.harness/core.md\n@AGENTS.md\n');
 put(join(infra, 'AGENTS.md'), 'rules');
 put(join(infra, '.harness/core.md'), 'core\n');
@@ -111,6 +116,7 @@ ok(!not(KIT).includes('.harness/alerts.md') && not(KIT).includes('.harness/wake.
 ok(!not('infra').includes('.harness/alerts.md') && !l.unopened.some((u) => u.path === '.harness/core.md' || u.path === 'AGENTS.md'), 'kit copies are not listed again under the project, and always-loaded files are never listed');
 ok(JSON.stringify(not('infra')) === JSON.stringify(['docs/automations.md', '.claude/skills/verify/SKILL.md']), `a project's own unopened files, largest first (${not('infra').join(', ')})`);
 ok(!l.unopened.some((u) => /decisions\//.test(u.path)), 'decision records are never listed');
+ok(!l.unopened.some((u) => u.path === 'docs/project-instructions.md') && not('harness-kit').includes('README.md'), 'the source of a project\'s instructions, which no thread opens by design (K123), is never listed');
 ok(JSON.stringify(l.records) === JSON.stringify([{ group: 'harness-kit', records: 2, opened: 1 }, { group: 'infra', records: 1, opened: 0 }]), 'decision records are counted as opened of all');
 ok(l.unopened.find((u) => u.path === '.harness/wake.md').lists === 3, 'lists in a row counts back through the previous lists until the first gap');
 ok(l.top[0].file === 'infra: docs/STATE.md' && l.top[0].threads === 2 && l.top[0].reads === 2, 'opened most: by threads, then reads');

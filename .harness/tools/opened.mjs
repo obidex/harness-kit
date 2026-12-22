@@ -28,6 +28,7 @@
 //
 // Not listed. The always-loaded set of each clone (load.mjs: every thread has it), and decision records
 // kept one file each (`decisions/K123.md`): those are counted as opened of all, never listed.
+// `docs/project-instructions.md` too: no thread opens it by design (its coordinator saves it, the trial reads it, K123).
 //
 // Exit 0 = printed; 2 = usage; 3 = no thread records found.
 
@@ -42,6 +43,7 @@ import { loadSet } from './load.mjs';
 export const DEFAULTS = { threads: 20, pages: 40, max: 12 };
 export const KIT = 'kit';
 const DECISION_RECORD = /(^|\/)decisions\/[A-Z]{1,3}\d+\.md$/;
+const INSTRUCTIONS = 'docs/project-instructions.md';
 const EDITS = /^(Read|Edit|Write|MultiEdit|NotebookEdit)$/;
 
 // ---------- the records ----------
@@ -112,7 +114,8 @@ export function plan(threads, pages, { from, to, n, cap, max = DEFAULTS.max }) {
 
 // ---------- what a tool call names ----------
 
-const MD_IN_TEXT = /[\w~.@:+\-/*?]*[\w\-*?]\.md\b/g;
+// the look-behind starts a match only where a token starts, so one long token is read once, not once per character
+const MD_IN_TEXT = /(?<![\w~.@:+\-/*?])[\w~.@:+\-/*?]*[\w\-*?]\.md\b/g;
 // `git show HEAD:docs/a.md`, `origin/main:README.md`: the path is after the ref
 const unref = (t) => (/^[a-z]+:\/\//i.test(t) ? t : t.replace(/^[^:]*:/, ''));
 
@@ -266,7 +269,7 @@ export function list({ clones, touchList, threadsRead = [], active = 0, from, to
   for (const c of clones) for (const rel of c.always) always.add(`${groupOf(c, rel)}|${rel}`);
   for (const c of clones) for (const [rel, bytes] of c.files) {
     const g = groupOf(c, rel), k = `${g}|${rel}`;
-    if (always.has(k)) continue;
+    if (always.has(k) || rel === INSTRUCTIONS) continue;
     if (!groups.has(g)) groups.set(g, { files: new Set(), records: new Set() });
     (DECISION_RECORD.test(rel) ? groups.get(g).records : groups.get(g).files).add(rel);
     sizes.set(k, Math.max(sizes.get(k) || 0, bytes));
@@ -310,7 +313,7 @@ export function markdown(l) {
     `## Files no thread opened, ${l.from} to ${l.to || 'now'}`,
     '',
     `Read: ${l.threads.length} thread(s) of ${l.active} active in the window; ${full} read back to the window's start or their own${capped.length ? `; ${capped.length} stopped at the page cap (${capped.map((t) => t.title).join('; ')})` : ''}${open.length ? `; ${open.length} NOT fully paged (${open.map((t) => t.title).join('; ')})` : ''}. Plain code, no model.`,
-    'Not listed: each clone\'s always-loaded files (every thread has them) and decision records kept one file each (counted below).',
+    'Not listed: each clone\'s always-loaded files (every thread has them), its `docs/project-instructions.md` (K123) and decision records kept one file each (counted below).',
     '',
     '| Group | Files | Opened | Not opened | KB not opened |',
     '|---|---|---|---|---|',

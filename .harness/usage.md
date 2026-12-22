@@ -64,7 +64,7 @@ thread; the price is its proxy, and M2 below turns it into points of the week.
 
 The first Platform coordinator run of a month lists, for the month before, every Markdown file of its clones that
 none of its last 20 threads opened. Plain code (`opened.mjs`) makes the list; the paging worker only fetches pages.
-Always-loaded files are left out (every thread has them); decision records are counted, never listed; a kit file
+Always-loaded files are left out (every thread has them), and so is `docs/project-instructions.md` (K123); decision records are counted, never listed; a kit file
 opened in any copy is opened. It is a list of candidates, not a delete: a file in three lists in a row is a candidate
 for the next change that touches it, and an owner rule, a gate or a security rule is never removed for it.
 
@@ -77,9 +77,9 @@ for the next change that touches it, and an owner rule, a gate or a security rul
 2. Make the list, with last month's as previous: `node .harness/tools/opened.mjs list --from <from> --to <to> --repo <each clone> --previous <last list.json> --json > opened-<month>.json`,
    then the same with `--md`. Check: its second line reads "Read: 20 thread(s)" (or every thread of the month when
    fewer) and names any thread that stopped at the page cap.
-3. Post the Markdown on roadmap#258 (`gh issue comment 258 --repo obidex/roadmap --body-file <md>`) and keep the
-   JSON in the project's shared folder (`opened/<month>.json`) for next month's `--previous`. Check: the comment shows
-   the table and the window.
+3. Post the Markdown on the card that keeps these lists (Platform's is roadmap#258):
+   `gh issue comment <number> --repo <owner/name> --body-file <md>`. Keep the JSON in the project's shared folder
+   (`opened/<month>.json`) for next month's `--previous`. Check: the comment shows the table and the window.
 
 | What goes wrong | Do |
 |---|---|
