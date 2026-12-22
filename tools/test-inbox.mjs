@@ -196,11 +196,25 @@ ok(again.code === 0 && wakes.length === 2 && issues[0].comments.some((c) => c.st
   ok(ownJob.code === 0 && /hands-inbox job sets it/.test(ownJob.out) && wakeLabels.filter((x) => x === r4.number).length === 1, 'the receiver\'s own harness-inbox job stands aside for a label-woken repository');
   receiver = null;
 
+  // K121: a session's own `send` (a person's token) sets the label itself, with no hosted job
   person = true;
-  const l5 = await run(lab('kit/label-person'), { INBOX_WAIT_MS: '0' });
+  const d5 = dispatches.length;
+  const l5 = await run(lab('kit/label-person'));
   await settle();
   const r5 = issues.find((i) => parse(i.body).id === 'kit/label-person');
-  ok(!r5.labels.some((l) => l.name === 'wake') && r5.comments.some((c) => /NOT delivered|Not delivered/.test(c) && /own account/.test(c)), 'a person\'s token never sets the wake label: only the job wakes (K024)');
+  ok(l5.code === 0 && dispatches.length === d5 && wakeLabels.filter((x) => x === r5.number).length === 1 && r5.comments.at(-1).startsWith('<!-- inbox-woke -->'), 'a session\'s send sets the wake label itself and starts no hosted hands-inbox job (K121)');
+  const l5b = await run(lab('kit/label-person'));
+  ok(l5b.code === 0 && /already woken/.test(l5b.out) && wakeLabels.filter((x) => x === r5.number).length === 1, 'a plain resend from a session sets nothing again (K121)');
+  r5.comments = []; r5.labels = r5.labels.filter((l) => l.name !== 'wake');
+  const j5 = await run(['wake', '--repo', 'o/r', '--issue', String(r5.number)]);
+  ok(j5.code === 3 && !r5.labels.some((l) => l.name === 'wake') && /own account/.test(r5.comments.at(-1)), 'the wake job itself still refuses a person\'s token (K024)');
+  r5.labels.push({ name: 'wake-stopped' });
+  const l5c = await run(lab('kit/label-person'));
+  ok(l5c.code === 3 && !r5.labels.some((l) => l.name === 'wake') && /only a person lifts/.test(l5c.out), 'a session\'s send never labels a request that carries wake-stopped (K121)');
+  stateIssue.labels.push({ name: 'wake-paused' });
+  const l5d = await run(lab('kit/label-person-paused'));
+  ok(l5d.code === 3 && /wakes are paused in o\/r/.test(l5d.out) && dispatches.length === d5, 'a session\'s send says "Not delivered" while wakes are paused there (K121)');
+  stateIssue.labels.pop();
   person = false;
 
   refuse = true;
@@ -252,7 +266,7 @@ ok(again.code === 0 && wakes.length === 2 && issues[0].comments.some((c) => c.st
   await settle();
   ok(l8.code === 0 && wakes.length === w0 + 2 && !issues.find((i) => parse(i.body).id === 'kit/label-forged').labels.some((l) => l.name === 'wake'), 'a STATE issue a person opened does not count: that repository keeps its channel');
   stateIssue = null; channel = hadChannel;
-  for (const id of ['kit/label-1', 'kit/label-own', 'kit/label-person', 'kit/label-refused', 'kit/label-paused', 'kit/label-forged', 'kit/label-down', 'kit/label-unconfirmed', 'kit/label-stopped', 'kit/label-login', 'kit/label-flaky']) issues.find((i) => parse(i.body).id === id).labels = [];  // keep the rest about kit/proof-1
+  for (const id of ['kit/label-1', 'kit/label-own', 'kit/label-person', 'kit/label-person-paused', 'kit/label-refused', 'kit/label-paused', 'kit/label-forged', 'kit/label-down', 'kit/label-unconfirmed', 'kit/label-stopped', 'kit/label-login', 'kit/label-flaky']) issues.find((i) => parse(i.body).id === id).labels = [];  // keep the rest about kit/proof-1
 }
 ok(/wake channel is https:\/\/gh\.test\/o\/r\/pull\/99;/.test((await run(['channel', '--repo', 'o/r'])).out), 'channel names the open wake-channel PR');
 channel = false;
