@@ -121,6 +121,10 @@ ok(validate({ ...desired, rulesets: [], prune: { rulesets: true } }, root).some(
   ok(strictProblems(strictOn({ enforcement: 'disabled' })).length === 0 && strictProblems(strictOn({ conditions: { ref_name: { include: ['refs/heads/release/*'], exclude: [] } } })).length === 0
     && strictProblems(strictOn({ conditions: { ref_name: { include: ['~ALL'], exclude: ['~DEFAULT_BRANCH'] } } })).length === 0,
     'only an active ruleset that reaches the default branch counts: a disabled one, another branch, or the default branch excluded is left alone');
+  const reach = (include, exclude = []) => strictProblems(strictOn({ conditions: { ref_name: { include, exclude } } })).length;
+  ok(reach(['refs/heads/*']) === 1 && reach(['refs/heads/ma*']) === 1 && reach(['refs/heads/**/*']) === 1 && reach(['refs/heads/release/**']) === 0
+    && reach(['~ALL'], ['refs/heads/main']) === 0 && reach(['~DEFAULT_BRANCH'], ['refs/heads/release/*']) === 1 && reach(['refs/heads/main'], ['refs/heads/ma*']) === 0,
+    'a pattern that reaches the default branch counts, and an exclusion of it by name or pattern is honoured');
 }
 {
   // K120: a required check whose only workflow starts for some paths would hold every other pull request for ever

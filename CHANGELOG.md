@@ -3,14 +3,16 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
-## 0.106.0 · 2026-12-22 · content is tested once: no up-to-date rule, the default branch batches, waste measured (K126)
+## 0.106.0 · 2026-12-23 · content is tested once; a rule change needs no owner paste; no schedule that only skips; files nobody opens (K123, K124, K125, K126)
 
-Runner time spent re-checking content that did not change. No always-loaded text changed, so no replay result.
+Four finished changes in the day's one release. No always-loaded text and no adapter changed, so no replay result.
+
+**Content is tested once (K126)**
 
 - **The standard (`ci.md` §6):** no "must be up to date" rule (required checks stay required); the default branch's
   suite runs in one group that is never cancelled, so merges during a run collapse into one waiting run; a pull
   request's superseded run cancels itself; the default branch skips a tree its pull request already passed green.
-- **`hands.mjs validate` refuses** a settings file whose active ruleset on the default branch sets
+- **`hands.mjs validate` refuses** a settings file whose active ruleset on the default branch, by name or pattern, sets
   `strict_required_status_checks_policy` to `true` (a failure, like its other findings). A project that still has it
   turns it off by its own card with this update.
 - **`ci-repeats.mjs` reports waste**: same + retry + bot + base, in hours, a week and as a share of all runner time, in
@@ -18,7 +20,26 @@ Runner time spent re-checking content that did not change. No always-loaded text
   Every earlier field is unchanged. The limit is 15% a day (`metrics.md` §4).
 - **The kit itself:** its settings file turns the rule off; its `check` workflow cancels only pull request runs.
 
-Trial: 5 of 6 projects green; 1 red with the fix prepared at 48fa209069c3
+**A rule change needs no owner paste (K123)**
+
+- A project's claude.ai instructions have their source in its repository, `docs/project-instructions.md`; its
+  coordinator saves that text itself (`standing-approvals.md`, "Where a project keeps its instructions"; the
+  standing approvals block is unchanged).
+- **`trial.mjs`** reads that file: a release that rewords eight or more words in a row it repeats, or removes a rule it
+  names, makes the project RED until its own fix is prepared.
+
+**`hands-alerts` has no schedule (K124)**
+
+- It runs only when dispatched. The hourly schedule was off unless `ALERTS_TICK=on` and fired up to 15 skipped runs a
+  day; that variable is read by nothing now and can be deleted.
+
+**The files no thread opened (K125)**
+
+- **`opened.mjs`** lists, once a month and in plain code, the Markdown files that none of the last 20 threads opened: prune
+  candidates, never a delete (runbook in `usage.md`).
+- **`usage.mjs`** reads results saved as `<persisted-output>` too; those pages were skipped before.
+
+Checks: `test-hands`, `test-guard`, `test-ci-repeats`, `test-precheck`, `test-opened`, `test-usage`.
 
 ## 0.105.0 · 2026-12-22 · the short jobs start only when there is something to do; a request filed by hand wakes; tool faults (K120, K121, K122)
 

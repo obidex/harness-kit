@@ -218,7 +218,8 @@ reviewer started). Plain CI spends only the first.
    default branch.
 2. **The default branch batches.** Its full suite runs in one concurrency group with `cancel-in-progress: false`:
    merges during a run collapse into one waiting run of the newest tree (GitHub keeps only the newest waiting
-   run). A red default branch gets a fix-forward or a revert (C13).
+   run). A merge commit whose own run was dropped is confirmed (C13) by the next run of the default branch that holds
+   it. A red default branch gets a fix-forward or a revert.
 3. **A superseded pull request run cancels itself**: a group per pull request (or ref), `cancel-in-progress: true`.
    A project may let a run started by an edit wait instead of cancelling.
 4. **Unchanged content is never tested again**: the default branch skips a tree its pull request already passed
