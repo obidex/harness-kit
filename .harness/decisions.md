@@ -28,7 +28,9 @@ decision always conflict, and every ready card runs at once (`bulk.md`).
 The path is the number, so two threads that take the same number add the same file and git shows
 the clash on the later pull request before anything merges. The later thread renames its file to
 the next free number and corrects its own references; it never merges two texts. To make this rare,
-a thread takes its number late: after its work is built, with the default branch fetched.
+a thread takes its number late: after its work is built, with the default branch fetched. `next` and `new` also
+skip every number an open pull request adds or an open issue or pull request names (K122); where GitHub cannot be
+read they say so and give this copy's next number.
 
 ## The check
 

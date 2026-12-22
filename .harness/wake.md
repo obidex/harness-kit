@@ -190,6 +190,10 @@ The scheduled task's saved prompt says this. Each run:
    the job (`issue_comment`) takes the claim off and starts the next queued wake. A "Run ended" counts
    only from an account that may write, and only for starts before it; until one is posted the claim
    holds for 6 hours.
+   **A run with no thread tools** (no `send_later`, no `subscribe_pr_activity`: a scheduled or event-fired run may
+   lack them) sets no reminder and does not look for one again: for each wait it writes the C22 record in STATE,
+   named by the event that will start the next run, and ends. It never keeps itself alive with a sleep or a polling
+   loop, and never sets `wake` on an item that only waits: that would start the same run again (K122).
    With ranked work left and nothing queued, it ends with `wake.mjs ended --repo <repository> --next <n>`
    instead of removing the claim, so the next run starts at once on its top ranked item (above).
 

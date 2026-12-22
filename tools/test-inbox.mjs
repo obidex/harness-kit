@@ -321,6 +321,14 @@ ok((await run(['state', '--repo', 'o/r', '--issue', '1', '--to', 'done'])).code 
   ok(bare.code === 1 && /merged is not landed/.test(bare.out) && /landed\.mjs/.test(bare.out) && JSON.stringify(issues[0]) === before, 'done whose note reports a merge with no landing is refused, naming the fix, and writes nothing');
 }
 ok((await run(['state', '--repo', 'o/r', '--issue', '1', '--to', 'working'])).code === 0 && parse(issues[0].body).State === 'working', 'the coordinator marks it working');
+{ // K122: --id names the request; one that is not the --issue given, or none, writes nothing
+  const written = () => JSON.stringify(issues.map((i) => [i.body, i.comments, i.state])), before = written();
+  const other = await run(['state', '--repo', 'o/r', '--issue', '2', '--id', 'kit/proof-1', '--to', 'working']);
+  const none = await run(['state', '--repo', 'o/r', '--id', 'kit/none', '--to', 'working']);
+  const neither = await run(['state', '--repo', 'o/r', '--to', 'working']);
+  ok(other.code === 1 && /is #1, not #2/.test(other.out) && none.code === 1 && /no request with the ID/.test(none.out) && neither.code === 1 && /--issue <n> or --id/.test(neither.out) && written() === before, 'state refuses an --id that is another request or none, and writes nothing (fails without K122)');
+  ok((await run(['state', '--repo', 'o/r', '--id', 'kit/proof-1', '--to', 'working'])).code === 0 && parse(issues[0].body).State === 'working', 'state --id alone finds the request');
+}
 const w2 = await run(['wake', '--repo', 'o/r', '--issue', '1'], wired);
 ok(w2.code === 0 && /nobody woken/.test(w2.out) && fires.length === 1, 'a request already picked up never wakes the AI again');
 issues[0].body = setField(issues[0].body, 'Source', 'https://github.com/o/src/issues/12');   // asked from another project's item

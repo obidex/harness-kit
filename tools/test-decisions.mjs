@@ -7,9 +7,10 @@
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, cpSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
-import { problems, nextId, logIds, fileId, folderFor, load, verifiedMove, recordedEdit } from '../.harness/tools/decisions.mjs';
+import { problems, nextId, claimed, openWork, repoOf, logIds, fileId, folderFor, load, verifiedMove, recordedEdit } from '../.harness/tools/decisions.mjs';
 
 let n = 0;
 const ok = (cond, what) => { n++; if (!cond) { console.log(`test-decisions: FAIL ${n}. ${what}`); process.exit(1); } console.log(`test-decisions: ok ${n}. ${what}`); };
@@ -38,6 +39,20 @@ ok(problems({ log: `${log}## K002 · again\n`, files: {} }).some((p) => /holds K
 ok(nextId({ log, files: {} }) === 'K005' && nextId({ log, files: { 'K005.md': '', 'K009.md': '' } }) === 'K010' && nextId({ log: '**I099** · x', files: {} }) === 'I100' && nextId({ log: '', files: {} }) === null,
   'the next ID is one above the highest in the log and the folder, in the same shape');
 
+// K122: what open work claims
+{
+  const reg = { log, files: { 'K005.md': f('K005') }, folder: 'docs/decisions' };
+  ok(claimed(reg, { added: ['docs/decisions/K006.md', 'src/K009.md', 'docs/decisions/K004.md'], texts: ['K008 · proxy', null, 'see K002 and I007, XK007, K0009, K999'] }).join() === 'K006,K008',
+    'claimed: a file an open PR adds and a number open work names; not a taken one, another series, another width, a file elsewhere, or a number far above');
+  ok(claimed({ log: '', files: {} }, { texts: ['K001'] }).length === 0, 'claimed: nothing for a register with no decision yet');
+  const asked = [];
+  const own = { author_association: 'OWNER' };
+  const call = async (m, p) => { asked.push(p); return /\/files/.test(p) ? [{ filename: 'docs/decisions/K006.md', status: 'added' }, { filename: 'docs/decisions/K007.md', status: 'removed' }] : [{ number: 1, title: 'a', body: 'K010', pull_request: {}, ...own }, { number: 2, title: 'K011', body: null, author_association: 'NONE' }, { number: 3, title: 'b', body: '', pull_request: {}, author_association: 'NONE' }]; };
+  const got = await openWork(call, 'o/r');
+  ok(claimed(reg, got).join() === 'K006,K010' && asked.length === 2, 'openWork: one listing and each open PR\'s files; a removed file and a stranger\'s text claim nothing');
+  ok(repoOf(kit, 'o/r') === 'o/r' && repoOf(kit, 'nope') === null, 'repoOf: the repository given, or none when it is malformed');
+}
+
 // the command line, on disk, with the log where the profile says
 const d = mkdtempSync(join(tmpdir(), 'decisions-'));
 mkdirSync(join(d, '.harness')); mkdirSync(join(d, 'docs/decisions'), { recursive: true });
@@ -47,6 +62,15 @@ writeFileSync(join(d, 'docs/decisions/K005.md'), f('K005'));
 const run = (...a) => spawnSync(process.execPath, [tool, ...a, '--root', d], { encoding: 'utf8' });
 let r = run('check');
 ok(r.status === 0 && /OK · 4 in docs\/DECISIONS\.md \(closed\), 1 in docs\/decisions\//.test(r.stdout) && run('next').stdout.trim() === 'K006', 'check and next read the log the profile names and the folder beside it');
+{ // next, against a stand-in GitHub
+  const srv = createServer((q, res) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(/\/files/.test(q.url) ? [{ filename: 'docs/decisions/K006.md', status: 'added' }] : [{ number: 1, title: 'x', body: 'takes K007', pull_request: {}, author_association: 'OWNER' }])); });
+  await new Promise((go) => srv.listen(0, '127.0.0.1', go));
+  const live = (env, ...a) => new Promise((go) => { const c = spawn(process.execPath, [tool, ...a, '--root', d], { env: { PATH: process.env.PATH, GITHUB_API_URL: `http://127.0.0.1:${srv.address().port}`, HARNESS_GH_CACHE: 'off', ...env } }); let out = '', err = ''; c.stdout.on('data', (x) => { out += x; }); c.stderr.on('data', (x) => { err += x; }); c.on('close', () => go({ out: out.trim(), err })); });
+  const a = await live({ GH_TOKEN: 't' }, 'next', '--repo', 'o/r'), b = await live({}, 'next', '--repo', 'o/r'), c = await live({ GH_TOKEN: 't' }, 'next'), e = await live({ GH_TOKEN: 't' }, 'next', '--repo', 'o/r', '--offline');
+  srv.close();
+  ok(a.out === 'K008' && /already names K006, K007/.test(a.err), 'next skips the numbers open pull requests hold (fails without K122)');
+  ok(b.out === 'K006' && /were not looked at \(no GH_TOKEN\)/.test(b.err) && c.out === 'K006' && /no GitHub repository known/.test(c.err) && e.out === 'K006' && e.err === '', 'without a token or a repository it says so and gives this copy\'s number; --offline asks nothing');
+}
 writeFileSync(join(d, 'docs/decisions/K004.md'), f('K004'));
 mkdirSync(join(d, 'docs/decisions/sub'));
 r = run('check');

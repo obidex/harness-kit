@@ -10,7 +10,7 @@
 //                                         a resend of a queued request not yet woken tries again, and
 //                                         --again wakes a queued request once more after an earlier wake
 //   node .harness/tools/inbox.mjs pending --repo owner/name     the queued requests (JSON)
-//   node .harness/tools/inbox.mjs state --repo owner/name --issue <n> --to working|blocked|done
+//   node .harness/tools/inbox.mjs state --repo owner/name --issue <n>|--id <id> --to working|blocked|done
 //        [--note <text>]                  move a request; `done` needs --note with the evidence and
 //                                         closes the issue, `blocked` needs --note with the reason,
 //                                         which the State line carries too ("blocked: <reason>"). A
@@ -56,6 +56,7 @@
 // which a status page reads from the body alone. Replies and progress are comments on the issue; the sender reads the
 // result there. GH_TOKEN (or the session's own GitHub access) reads and writes the issues.
 
+import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -530,6 +531,15 @@ export function sourceOf(source) {
 const argv = process.argv.slice(2);
 const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
 
+/** Node's fetch ignores HTTPS_PROXY unless NODE_USE_ENV_PROXY is set when Node starts, so in a session behind a
+ *  proxy every call would miss it (a 401 or an unauthenticated limit). A command that finds a proxy and not the
+ *  switch starts itself again with it, same arguments, and ends with that run's exit code (K122). Not in Actions. */
+export function viaProxy(env = process.env) {
+  if (env.NODE_USE_ENV_PROXY || env.GITHUB_ACTIONS || !(env.HTTPS_PROXY || env.https_proxy) || Number(process.versions.node.split('.')[0]) < 22) return;
+  const r = spawnSync(process.execPath, ['--disable-warning=UNDICI-EHPA', ...process.execArgv, ...process.argv.slice(1)], { stdio: 'inherit', env: { ...env, NODE_USE_ENV_PROXY: '1' } });
+  process.exit(r.status ?? 1);
+}
+
 async function main() {
   const [cmd] = argv;
   const repo = opt('--repo');
@@ -567,7 +577,8 @@ async function main() {
     return;
   }
   if (cmd === 'state') {
-    const n = Number(opt('--issue')), to = opt('--to'), note = opt('--note');
+    const to = opt('--to'), note = opt('--note'), id = opt('--id');
+    let n = Number(opt('--issue'));
     if (!STATES.includes(to) || to === 'queued') throw new Error(`--to must be working, blocked or done`);
     if ((to === 'done' || to === 'blocked') && !note) throw new Error(`--to ${to} needs --note (${to === 'done' ? 'the completion evidence' : 'the reason'})`);
     // K107: a done note that reports a merge says what landed, or says it was not checked
@@ -575,6 +586,14 @@ async function main() {
     // K083: validated before any read, so a bad option writes nothing
     const given = (flag) => (argv.includes(flag) ? (opt(flag) ?? '') : undefined);
     const steps = stepLines({ lastStep: given('--last-step'), nextStep: given('--next-step'), progress: given('--progress') });
+    // K122: --id names the request too; alone it finds the issue, beside --issue the two must agree
+    if (argv.includes('--id')) {
+      const named = canonical(await requests(repo)).find((x) => x.fields.id === id);
+      if (!named) throw new Error(`no request with the ID ${id} in ${repo}; nothing written`);
+      if (argv.includes('--issue') && named.number !== n) throw new Error(`--id ${id} is #${named.number}, not #${n}; nothing written`);
+      n = named.number;
+    }
+    if (!Number.isInteger(n) || n < 1) throw new Error('--issue <n> or --id <id> names the request');
     const i = await api('GET', `/repos/${repo}/issues/${n}`);
     // a request filed by hand (the label, no inbox-id) is a request too: its State line is added (K076)
     const hand = !i.pull_request && (i.labels || []).some((l) => (l.name ?? l) === LABEL) && trusted(i);
@@ -638,5 +657,6 @@ async function main() {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  viaProxy();
   main().catch((e) => { console.error(`inbox: ${e.message}`); process.exit(1); });
 }

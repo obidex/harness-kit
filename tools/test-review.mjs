@@ -102,6 +102,20 @@ ok(checks([cr('ci-ok', 'completed', 'success'), cr('lint', 'completed', 'skipped
   && checks([cr('x', 'completed', 'success')], { statuses: [{ context: 'ci-ok', state: 'success' }] }, ['ci-ok']) === 'green' && checks([cr(MARK, 'in_progress')], { statuses: [] }) === 'green',
   'green means every check run and status on the commit is done and good and each required check is there; one still running is pending; a failed or cancelled one is red');
 const cr2 = (id, name, status, conclusion = null) => ({ id, name, status, conclusion });
+{ // K122: a cancelled run's `ci-ok` (if: always()) fails; a newer suite that repeats both checks replaces it
+  const cs = (suite, ...a) => ({ ...cr2(...a), check_suite: { id: suite } });
+  const old = [cs(1, 1, 'ci', 'completed', 'cancelled'), cs(1, 2, 'ci-ok', 'completed', 'failure')];
+  const st = { statuses: [] };
+  ok(checks([...old, cs(2, 3, 'ci', 'completed', 'success'), cs(2, 4, 'ci-ok', 'completed', 'success')], st, ['ci-ok']) === 'green'
+    && checks([...old, cs(2, 3, 'ci', 'completed', 'success'), cs(2, 4, 'ci-ok', 'completed', 'failure')], st) === 'red'
+    && checks([...old, cs(2, 3, 'ci', 'completed', 'success'), cs(2, 4, 'ci-ok', 'in_progress')], st) === 'pending',
+    'a failed job of a cancelled run that a newer run replaced says nothing; the newer one decides (fails without K122)');
+  ok(checks(old, st) === 'red' && checks([...old, cs(2, 3, 'ci', 'completed', 'success')], st) === 'red'
+    && checks([...old, cs(2, 3, 'other', 'completed', 'success'), cs(2, 4, 'ci-ok', 'completed', 'success')], st) === 'red'
+    && checks([cs(1, 1, 'ci', 'completed', 'success'), cs(1, 2, 'lint', 'completed', 'failure'), cs(2, 3, 'lint', 'completed', 'success')], st) === 'red'
+    && checks([...old, cs(2, 3, 'ci', 'completed', 'success'), cs(3, 4, 'ci-ok', 'completed', 'success')], st) === 'red',
+    'it stays red with no newer run, when the newer one is another workflow or lacks a name, and when nothing in the suite was cancelled');
+}
 ok(checks([cr2(1, 'guard', 'completed', 'cancelled'), cr2(2, 'guard', 'completed', 'success')], { statuses: [] }) === 'green'
   && checks([cr2(1, 'guard', 'completed', 'cancelled'), cr2(2, 'guard', 'in_progress')], { statuses: [] }) === 'pending'
   && checks([cr2(1, 'guard', 'completed', 'cancelled'), cr2(2, 'guard', 'completed', 'failure')], { statuses: [] }) === 'red'
