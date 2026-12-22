@@ -33,12 +33,13 @@
 //
 // The wake by label (K036): a repository whose coordinator runs are event-fired (kit K033, wake.md:
 // its STATE issue exists, opened by github-actions[bot]) is woken by the label `wake` on the request
-// itself, never by a comment. Only the control repository's hands-inbox job sets it, with the hands
-// App: a label set with a workflow's own GITHUB_TOKEN starts no workflow, so `send` always dispatches
-// hands-inbox for such a repository, and its own harness-inbox job (INBOX_OWN_TOKEN) stands aside.
-// The one exception (K120): a request filed by hand (the label, no inbox-id) had no `send`, so nobody
-// dispatched hands-inbox. There the own job sets the label, which queues the wake, and starts
-// harness-wake.yml itself: workflow_dispatch is the event GitHub lets a GITHUB_TOKEN start.
+// itself, never by a comment. A session's `send` sets it itself (K121): its token is a person's, whose
+// label starts the wake job, and no hosted job runs. Any other sender's token dispatches the control
+// repository's hands-inbox job, which sets it with the hands App. A label set with a workflow's own
+// GITHUB_TOKEN starts no workflow, so the receiver's own harness-inbox job (INBOX_OWN_TOKEN) stands aside.
+// The one exception (K120): a request filed by hand (the label, no inbox-id) had no `send`, so nobody set
+// `wake` for it. There the own job sets the label, which queues the wake, and starts harness-wake.yml
+// itself: workflow_dispatch is the event GitHub lets a GITHUB_TOKEN start.
 // "Woke" is written once GitHub accepted the label; that repository's wake job then starts a run or
 // queues it behind the one running. Its open wake channel, if any, is no longer used.
 //
@@ -401,17 +402,18 @@ export async function deliver(call, repo, r) {
 }
 
 /** K036: wake an event-fired coordinator by setting `wake` on the request itself. Set again (removed
- *  first) when it is already there, so GitHub sends a new labeled event. Same token rule as the
- *  channel: a person's label would start a run too, but only the job wakes (K024, one rule). */
-async function deliverByLabel(call, repo, r, lw) {
+ *  first) when it is already there, so GitHub sends a new labeled event. `session` (K121): `send` runs
+ *  with a person's token, whose label starts the wake job as the hands App's does; the wake job's own
+ *  `wake` command still refuses one. */
+async function deliverByLabel(call, repo, r, lw, { session } = {}) {
   let why = null;
   // the receiver's own job (its GITHUB_TOKEN) never sets the label, whatever path reaches here: that
   // label would start no workflow, and its "Woke" would stop hands-inbox from setting one that does
-  // (K120: except for a request filed by hand, where no `send` started hands-inbox: see below)
+  // (K120: except for a request filed by hand, where no `send` set the label or started hands-inbox: see below)
   const own = process.env.INBOX_OWN_TOKEN === 'true';
-  if (own && !r.hand) return { delivered: false, why: `${repo} wakes its coordinator by label; only the control repository's hands-inbox job sets it` };
-  const me = await tokenOwner(call);
-  if (me.user) why = `this token is ${me.user}'s own account; only the wake job (hands-inbox) sets the wake label`;
+  if (own && !r.hand) return { delivered: false, why: `${repo} wakes its coordinator by label; only \`send\` or the control repository's hands-inbox job sets it` };
+  const me = session ? { app: true } : await tokenOwner(call);
+  if (me.user) why = `this token is ${me.user}'s own account; only \`send\` or the wake job (hands-inbox) sets the wake label`;
   else if (!me.app) why = `could not confirm the token is an App's or Actions' (${me.why}), so no wake label is set under a person's account`;
   if (!why) {
     try {
@@ -533,6 +535,10 @@ async function wakeFromSend(repo, r, { fresh, again }) {
   const before = await comments(api, repo, r.number);
   if (!again && wakeState(before).woken) return { delivered: true, already: true };
   if (again) await api('POST', `/repos/${repo}/issues/${r.number}/comments`, { body: `${REWAKE_MARK}\nWaking the receiving coordinator again: the request is still queued.` });
+  // K121: a receiver that wakes by label needs no hosted job when this token is a person's (a session's).
+  // Anything unclear (an unreadable STATE, another kind of token) goes the old way, whose job decides.
+  const lw = await labelWakes(api, repo).catch(() => null);
+  if (lw && (await tokenOwner(api)).user) return deliverByLabel(api, repo, r, lw, { session: true });
   let job;
   try { job = await startWake(api, repo, r.number, { fresh }); }
   catch (e) { return { delivered: false, why: `the wake job could not start (${e.message.slice(0, 160)})` }; }

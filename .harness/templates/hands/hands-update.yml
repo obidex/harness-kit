@@ -229,6 +229,7 @@ jobs:
           git push -q --force origin "$branch"   # harness/* branches belong to this workflow
           url="$(gh pr create --repo "$REPO" --head "$branch" --title "chore(harness): $verb kit $current to $target" --body "$body")"
           echo "pr=${url##*/}" >> "$GITHUB_OUTPUT"
+          echo "fresh=1" >> "$GITHUB_OUTPUT"
           log "opened $url ($verb kit $current to $target)"
           supersede "${url##*/}"
           automerge "${url##*/}"
@@ -237,10 +238,12 @@ jobs:
         if: always() && steps.open.outputs.pr != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          FRESH: ${{ steps.open.outputs.fresh }}
         run: |
           set -euo pipefail
           gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/hands-keep.yml/enable"
-          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/hands-keep.yml/dispatches" -f ref=main
+          # a PR opened a moment ago is current: nothing to keep yet (K121). One found open may be behind.
+          [ "$FRESH" = 1 ] || gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/hands-keep.yml/dispatches" -f ref=main
           echo "hands-keep is on until no kit update PR is left open." >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

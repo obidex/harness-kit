@@ -84,8 +84,8 @@ copy fails by design.
 Under a strict required-checks rule a PR falls behind whenever its base moves, and auto-merge then waits
 forever. `hands-keep` (K012) brings every open kit update PR of the App's that is behind up to date
 through the App (GitHub's update-branch), so checks run again and auto-merge goes on; no session updates
-such a PR by hand. `hands-update` turns `hands-keep` on and runs it once whenever it opens or finds a kit
-update PR; it then runs hourly and turns itself off once none is open. A PR open longer than
+such a PR by hand. `hands-update` turns `hands-keep` on whenever it opens or finds a kit
+update PR, and runs it once for one it finds already open (a new one is current, K121); it then runs hourly and turns itself off once none is open. A PR open longer than
 `HANDS_KEEP_HOURS` (control repository variable, default 72) is left to the stale-work check. A
 conflicted or draft PR is never touched. Each update is a line in the hands log; a refused update fails
 the run, one problem under the alert standard. The newest `hands-keep` run replaces an older one

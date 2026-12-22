@@ -836,7 +836,22 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   const hu = parseYaml(files['hands-update.yml']).jobs.update;
   const on = hu.steps.find((x) => /hands-keep/.test(x.name || ''));
   ok(on && on.if === "always() && steps.open.outputs.pr != ''" && /hands-keep\.yml\/enable/.test(on.run) && /hands-keep\.yml\/dispatches/.test(on.run) && on.env.GH_TOKEN === '${{ github.token }}' && hu.permissions.actions === 'write',
-    'hands-update turns hands-keep on and runs it once whenever a kit PR is open, with this repository\'s own token');
+    'hands-update turns hands-keep on whenever a kit PR is open, with this repository\'s own token');
+  {
+    // K121: run the step itself with a stand-in gh: a PR just opened starts no hosted run, one found open does
+    const d = mkdtempSync(join(tmpdir(), 'hands-on-'));
+    writeFileSync(join(d, 'gh'), '#!/bin/sh\necho "$*" >> "$GH_LOG"\n', { mode: 0o755 });
+    const go = (fresh) => {
+      const log = join(d, `log-${fresh || 'found'}`); writeFileSync(log, '');
+      const x = spawnSync('bash', ['-c', on.run], { encoding: 'utf8', env: { ...process.env, PATH: `${d}:${process.env.PATH}`, GH_LOG: log, GITHUB_REPOSITORY: 'o/control', GITHUB_STEP_SUMMARY: join(d, 'sum'), FRESH: fresh } });
+      return { code: x.status, gh: readFileSync(log, 'utf8') };
+    };
+    const f1 = go('1'), f0 = go('');
+    ok(on.env.FRESH === '${{ steps.open.outputs.fresh }}' && f1.code === 0 && /hands-keep\.yml\/enable/.test(f1.gh) && !/dispatches/.test(f1.gh), 'a kit PR hands-update has just opened turns hands-keep on and starts no run of it (K121)');
+    ok(f0.code === 0 && /enable/.test(f0.gh) && /hands-keep\.yml\/dispatches -f ref=main/.test(f0.gh), 'a kit PR found already open may be behind, so hands-keep runs once for it (K121)');
+    ok((files['hands-update.yml'].match(/echo "fresh=1"/g) || []).length === 1 && files['hands-update.yml'].indexOf('echo "fresh=1"') > files['hands-update.yml'].indexOf('url="$(gh pr create'), 'only the path that creates the PR marks it fresh (K121)');
+    rmSync(d, { recursive: true, force: true });
+  }
   ok((files['hands-update.yml'].match(/echo "pr=/g) || []).length === 2, 'both paths that leave a PR open (opened now, or found open) say so');
 }
 
