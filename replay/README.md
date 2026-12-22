@@ -3,7 +3,7 @@
 
 > Lookup only. Part of K034 (roadmap #48, P7). Projects do not install it: it checks the kit.
 
-**What.** `tasks.json` holds 33 situations the agents already got wrong once, rewritten without any
+**What.** `tasks.json` holds 35 situations the agents already got wrong once, rewritten without any
 project's names: a refused command retried, a turn that ended with no wake, a rulebook never loaded,
 a merge reported DONE on a red default branch, a secret pasted in chat, and so on. Each names its
 source and the rules it tests, and offers four actions; one is right by the rules.
@@ -13,7 +13,7 @@ an adapter changes. Adapter A23 is the only place the models are named, so a new
 and is replayed too. `tools/check-version.mjs` fails a kit PR that changes those files without
 `replay/results/<new version>.json`, and that file must pass `node tools/replay.mjs check`.
 
-**Once per release, on the final text.** One run costs about $9 of the weekly allowance (33 fresh agents
+**Once per release, on the final text.** One run costs about $9 of the weekly allowance (35 fresh agents
 each reading the rules; roadmap#202 measured three runs, 11% of one project's use in a day). Replay after
 the independent review's blocks are fixed, never on a draft; tasks added to the set are graded in that
 same run, not in a run of their own. Rule text changed after the replay is the only reason to run again.
@@ -51,4 +51,4 @@ stored result; nothing is taken on trust except that a model wrote the answers.
 below, and the release's changelog entry says "replay set". `check-version` refuses a release that
 removes a task or changes an expected answer.
 
-Frozen set: sha256 14cbe8a69fd8f7e5b982814d6e93beec46dce2c531049ce7f0c8a0fac7b3cf95
+Frozen set: sha256 03b7b8728785e0fa75d7048d14c1d7271c2083d8b14d05e0e6aac6908464b65c
