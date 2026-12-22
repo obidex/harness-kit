@@ -410,7 +410,7 @@ async function deliverByLabel(call, repo, r, lw, { session } = {}) {
   let why = null;
   // the receiver's own job (its GITHUB_TOKEN) never sets the label, whatever path reaches here: that
   // label would start no workflow, and its "Woke" would stop hands-inbox from setting one that does
-  // (K120: except for a request filed by hand, where no `send` set the label or started hands-inbox: see below)
+  // (K120: except for a request filed by hand, where no `send` set the label: see below)
   const own = process.env.INBOX_OWN_TOKEN === 'true';
   if (own && !r.hand) return { delivered: false, why: `${repo} wakes its coordinator by label; only \`send\` or the control repository's hands-inbox job sets it` };
   const me = session ? { app: true } : await tokenOwner(call);
@@ -658,12 +658,12 @@ async function main() {
     const first = mine && !mine.hand && canonical(await requests(repo)).find((x) => x.fields.id === mine.fields.id);
     // only a queued request wakes anyone: a request already picked up or done never re-runs the AI
     if (!mine || !queued(mine) || (first && first.number < n)) { console.log(`inbox: #${n} is not a queued request; nobody woken`); return; }
-    // K036: an event-fired receiver is woken by the `wake` label, which only the hands App's label
-    // starts at once; the receiver's own job (its GITHUB_TOKEN) stands aside, since `send` starts hands-inbox,
-    // unless the request was filed by hand, with no `send` behind it (K120).
+    // K036: an event-fired receiver is woken by the `wake` label, which a session's `send` (K121) or the
+    // hands App sets; the receiver's own job (its GITHUB_TOKEN) stands aside, since a label it set would
+    // start nothing, unless the request was filed by hand, with no `send` behind it (K120).
     let lw = null;
     try { lw = await labelWakes(api, repo); } catch { report(await deliver(api, repo, mine)); return; }   // deliver fails closed and says why
-    if (lw && !mine.hand && process.env.INBOX_OWN_TOKEN === 'true') { console.log(`inbox: ${repo} wakes its coordinator by label; the control repository's hands-inbox job sets it (a label this job's own token set would start nothing)`); return; }
+    if (lw && !mine.hand && process.env.INBOX_OWN_TOKEN === 'true') { console.log(`inbox: ${repo} wakes its coordinator by label; \`send\` or the control repository's hands-inbox job sets it (a label this job's own token set would start nothing)`); return; }
     if (lw) { report(await deliver(api, repo, mine)); return; }
     // This job posts the wake: its author is a bot, which a subscribed session receives (K024).
     // A lookup this token may not make counts as no channel.
