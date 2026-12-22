@@ -13,14 +13,16 @@ Always-loaded text changed, so this release carries a replay result.
   while the work carries on.
 - **O01, O02, O12** (K117): design approval leaves the reserved list; his computer and browsers are used without
   asking; at most one click left to him; two irreversible readings: the more reversible one, said.
+- **Core C32 Hill climb** (K117): no project idles; a finished card starts its project's next backlog item at
+  once, swarmed; the finish starts it, never a timer; near a usage limit only the top items run, with an alert.
 - **Core**: C03, C04, C14, C19, C23, C24, C27, C28, C29 shorter or clearer; no meaning changed. core.md 8,348 to
-  8,224 bytes; owner-defaults.md 4,541 to 4,540 with the new rule in.
+  8,610 bytes with C32 in; owner-defaults.md 4,541 to 4,540 with the new rule in.
 - **Lookup docs**: adapter, models (Opus 5.6), wake, review, hands, alerts, ci, README, metrics, inbox,
   owner-steps, bulk, decisions, permission-line, usage, owner-pulls, playground, project-specific and the
   `correct` and `inbox` skills: history, old version conditions and repeats removed, stale statements fixed. The
   inbox skill's refused-tool fallback is gone (C14). Changed files 315,267 to about 290,000 bytes.
 - **Tools**: `verify.mjs`'s FLAKY message follows C08; `check.yml` runs test-landed and test-state-note.
-- **Replay set**: R36 and R37.
+- **Replay set**: R36, R37 and R38.
 
 ## 0.102.0 · 2026-12-22 · think for yourself about other agents' notes; test once (K116)
 

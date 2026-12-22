@@ -97,6 +97,10 @@
   its wakes and subscriptions (C23) and ends `STOPPED — handed over (C29)`. The coordinator continues
   the card in a fresh thread, never the old one; a coordinator hands over on its state issue and starts
   its successor first.
+- **C32 Hill climb.** No project idles: when a card finishes, its project's next item starts at once, a
+  feature, fix or improvement from its ranked backlog (which always holds one), swarmed with subagents;
+  the finish starts it, never a timer. When weekly plan usage, hosted minutes, builds or runners near a
+  limit, only the top items run and a Control Center alert goes up (O13).
 
 ## Finishing work
 
