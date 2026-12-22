@@ -15,7 +15,7 @@ wrong and sent sessions to read a SKILL.md by hand that was already loaded.
   the session does not list the skill.
 
 Replay: 38/38 (builder)
-Trial: TRIAL
+Trial: 4 of 4 projects green at 5de96ea8f9de
 
 ## 0.104.0 · 2026-12-22 · a run's end starts the next; GitHub's hourly budget spent with care (K118)
 
