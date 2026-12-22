@@ -203,7 +203,7 @@ ok(/hands\.mjs drift/.test(files['hands-settings.yml']) && /needs\.discover\.out
 ok(/!cancelled\(\)/.test(hs.jobs.apply.if) && !/always\(\)/.test(hs.jobs.apply.if), 'a cancelled run starts no apply');
 ok(hs.jobs.discover.steps.find((x) => x.id === 'find').env.HANDS_READ_ONLY, 'the drift check runs read-only');
 
-// the alert standard (O10, K010): every hands alert goes through notify.mjs, and the hourly tick costs nothing until turned on
+// the alert standard (O10, K010): every hands alert goes through notify.mjs, and hands-alerts has no schedule (K124)
 ok(!Object.values(files).some((t) => /api\.telegram\.org/.test(t)), 'no control workflow calls the Telegram API itself');
 ok(/notify\.mjs ops --key "hands\/\$JOB"/.test(files['hands-report.yml']) && !/notify\.mjs problem/.test(files['hands-report.yml']) && /notify\.mjs resolve --key "hands\/\$JOB"/.test(files['hands-report.yml']), 'hands-report records an ops row on failure (never the owner\'s Telegram, K039) and resolves it on success');
 {

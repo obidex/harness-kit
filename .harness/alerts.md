@@ -117,8 +117,8 @@ dispatched again; existing topics are kept.
 
 | Sender | Store (`ALERTS_STORE`) | Topic (older `problem` form) | Runs `tick` |
 |---|---|---|---|
-| hands workflows (control repo) | `github:<control repo>`: one issue per problem | `kit` | the daily drift check; `hands-alerts` when on |
-| a project's workflows | `github:<the project>` | its own (kit-installed ones: the profile's `alerts.topic`) | `hands-alerts` when on, or a host |
+| hands workflows (control repo) | `github:<control repo>`: one issue per problem | `kit` | the daily drift check; `hands-alerts` when dispatched (mode `tick`) |
+| a project's workflows | `github:<the project>` | its own (kit-installed ones: the profile's `alerts.topic`) | a host, or `hands-alerts` when dispatched (mode `tick`) |
 | VPS alerts job | `file:/var/lib/harness-alerts/state.json` | `ops` (or `--outage`) | its own cron |
 | home server watcher | `file:/var/lib/harness-alerts/state.json` | `ops` | its own cron |
 
