@@ -211,7 +211,7 @@ reviewer started). Plain CI spends only the first.
 - **Without the "must be up to date" rule, do not bring a pull request up to date** except to clear a
   conflict GitHub reports; each merge of the base is a full run of every check.
 
-**The standard: content is tested once (K124).** Four parts, $0, no merge queue (a personal account has none):
+**The standard: content is tested once (K126).** Four parts, $0, no merge queue (a personal account has none):
 
 1. **No "must be up to date" rule.** Required checks stay required; `strict_required_status_checks_policy` is
    `false`, so a pull request merges on its own green checks. `hands.mjs validate` refuses it `true` on the

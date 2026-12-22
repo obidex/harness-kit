@@ -3,7 +3,7 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
-## 0.106.0 · 2026-12-22 · content is tested once: no up-to-date rule, the default branch batches, waste measured (K124)
+## 0.106.0 · 2026-12-22 · content is tested once: no up-to-date rule, the default branch batches, waste measured (K126)
 
 Runner time spent re-checking content that did not change. No always-loaded text changed, so no replay result.
 

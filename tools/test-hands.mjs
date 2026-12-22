@@ -112,7 +112,7 @@ ok(validate({ repository: { allow_auto_merge: true } }, root).some((e) => e.incl
 ok(validate({ repository: { allow_auto_merge: 'yes' } }, root).length > 0 && validate({ repository: {}, extra: 1 }, root).length > 0, 'the schema refuses wrong types and unknown keys');
 ok(validate({ ...desired, rulesets: [], prune: { rulesets: true } }, root).some((e) => e.includes('delete all branch protection')), 'pruning rulesets with no active branch ruleset named is refused');
 {
-  // K124: the "must be up to date" rule on the default branch re-runs every other ready pull request after each merge
+  // K126: the "must be up to date" rule on the default branch re-runs every other ready pull request after each merge
   const strictOn = (over = {}) => ({ ...desired, rulesets: [{ ...ruleset(true), ...over }] });
   const said = (f) => validate(f, root).filter((e) => /strict_required_status_checks_policy true on the default branch/.test(e));
   ok(said(strictOn()).length === 1 && /ruleset "main-protection".*set it false; the required checks stay required/.test(said(strictOn())[0]) && said(desired).length === 0

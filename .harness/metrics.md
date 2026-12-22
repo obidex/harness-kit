@@ -83,7 +83,7 @@ was open (GitHub's run listing often leaves the number out), never by branch alo
 | Ready to green | per pull request merged in the window (its default-branch run's "(#N)"): from the first run on its last own commit (neither a merge of the base nor a bot's) to when the newest run of each workflow on its merged head had finished green; median and p90 |
 | Check runs per merged change | runs of the project's check (its biggest pull-request workflow, the kit's chores left out) on the pull request and its merge |
 | Merged a day | the guard beside every fix: it must not fall |
-| Waste (K124) | same + retry + bot + base: runner time that tested no new content of its own; hours, a week, and its share of the total (every cause, other included). `--waste-limit P` marks each repository over or under P%; a report, never a gate (exit 0) |
+| Waste (K126) | same + retry + bot + base: runner time that tested no new content of its own; hours, a week, and its share of the total (every cause, other included). `--waste-limit P` marks each repository over or under P%; a report, never a gate (exit 0) |
 
 **Waste limit: 15% a day.** Measured before the standard (`ci.md` §6): two products at 46% and 17%, most of it
 re-runs after the default branch moved. With the standard's four parts a healthy repository spends its time on

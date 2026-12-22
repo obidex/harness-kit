@@ -28,7 +28,7 @@
 //   change     a pull request's own new content
 //   other      everything a change did not start (schedules, issues, comments, dispatches, workflow_run)
 // A push to another branch is a change (or a repeat of one, by its tree); a merge queue's run is main.
-// Waste (K124) = same + retry + bot + base: runner time that tested no new content of its own; its share is of the
+// Waste (K126) = same + retry + bot + base: runner time that tested no new content of its own; its share is of the
 // total (every cause). --waste-limit P marks each repository over or under P percent; a report, never a gate (exit 0).
 // Avoidable = same + bot. "Cancelled" is a flag on any of them, never a cause of its own, so the causes add
 // up to the total exactly. Ready to green: per pull request merged in the window, from the first run on its
@@ -53,7 +53,7 @@ const ON_PURPOSE = /\[expect-fail\]|\bexpected to fail\b|\bdeliberately fail|\bf
 const OK = new Set(['success', 'skipped', 'neutral']);
 export const AVOIDABLE = ['same', 'bot'];
 export const WASTE = ['same', 'retry', 'bot', 'base'];
-/** The daily waste limit, in percent of all runner time (metrics.md §4, K124). */
+/** The daily waste limit, in percent of all runner time (metrics.md §4, K126). */
 export const WASTE_LIMIT = 15;
 export const PR_EVENTS = new Set(['pull_request', 'pull_request_target']);
 export const MAX_CALLS = 1500;

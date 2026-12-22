@@ -65,7 +65,7 @@ ok(a.merged === 2 && a.readyToGreen.measured === 1 && a.readyToGreen.medianMinut
 ok(a.checkRunsPerMerge.measured === 2 && a.checkRunsPerMerge.median !== null && linkPulls([{ event: 'pull_request', head_branch: 'feat', created: at(500) }], pulls)[0].pr === undefined,
   'a run is tied to its pull request by the branch while that pull request was open; a run after it closed is not');
 
-// --- waste (K124): what tested nothing new, as a share of all runner time ---------------------------------
+// --- waste (K126): what tested nothing new, as a share of all runner time ---------------------------------
 ok(WASTE.join() === 'same,retry,bot,base' && a.waste.hours === Math.round((52 / 60) * 10) / 10 && a.waste.share === Math.round((1000 * 52) / 92) / 10 && a.waste.perWeek === Math.round((52 / 60) * 10) / 10,
   `waste = same + retry + bot + base (22 + 10 + 10 + 10 = 52 of 92 minutes: ${a.waste.share}% of all causes, other included)`);
 ok(WASTE_LIMIT === 15 && overLimit(a, 15) === 'over' && overLimit(a, 60) === 'under' && overLimit(a, null) === null && overLimit({ error: 'x' }, 15) === null,

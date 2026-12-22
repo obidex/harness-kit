@@ -12,7 +12,7 @@ permissions:
   contents: read
   pull-requests: read
 
-# One group per pull request (its ref) and one for main (K124, .harness/ci.md §6): a newer push cancels its pull
+# One group per pull request (its ref) and one for main (K126, .harness/ci.md §6): a newer push cancels its pull
 # request's older run; a run on main is never cancelled, so merges during it collapse into one waiting run.
 concurrency:
   group: check-${{ github.ref }}
