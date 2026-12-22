@@ -3,7 +3,7 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
-## 0.104.1 · 2026-12-22 · the next-item guard reads the feed too (K118)
+## 0.104.2 · 2026-12-22 · the next-item guard reads the feed too (K118)
 
 The pull-request second reviewer's two points on 0.104.0, both real. No always-loaded text changed, so no replay result.
 
@@ -12,9 +12,22 @@ The pull-request second reviewer's two points on 0.104.0, both real. No always-l
   serious line names none). A feed that cannot be read is said, and GitHub's budget alone decides. `budget.mjs`
   exports `loadFeed` for it.
 - **`test-budget`** now runs `budget.mjs check --alert` as a program, so the check fails if the alert's level comes
-  from the feed again; `test-wake` covers `--feed` and an unreadable feed. Both new checks fail on 0.104.0.
+  from the feed again; `test-wake` covers `--feed` and an unreadable feed. Both new checks fail on 0.104.1.
 
-Trial: 4 of 4 projects green at e339dff53fff
+TRIAL
+## 0.104.1 · 2026-12-22 · a cloud thread may load a repository's skills (A15, K119)
+
+A prompt audit run by the owner on 22 Dec saw a several-repository cloud thread list the repositories' own skills
+(`inbox`, `verify`, `door` and scoped copies), so "skills do not load" in A15 and in the two CLAUDE.md texts was
+wrong and sent sessions to read a SKILL.md by hand that was already loaded.
+
+- **A15** now says a cloud thread may not load a repository's skills; settings, hooks and `.mcp.json` still do not
+  load, and identity still comes from `git config`.
+- **`CLAUDE.md`** and **`examples/CLAUDE.md`** (the template a new project starts from): read
+  `.claude/skills/<name>/SKILL.md` only when the session does not list the skill.
+
+Replay: 38/38 (builder)
+Trial: 4 of 4 projects green at 5de96ea8f9de
 
 ## 0.104.0 · 2026-12-22 · a run's end starts the next; GitHub's hourly budget spent with care (K118)
 
