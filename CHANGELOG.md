@@ -41,7 +41,7 @@ always-loaded text changed, so no replay result.
 Checks: `test-scrub`, `test-stale`, `test-review`, `test-harness`, `test-hands`, `test-guard`, `test-inbox`, `test-wake`,
 `test-metrics`, `test-sweep`, `test-decisions`, `test-ask`.
 
-Trial: not yet run on this version
+Trial: 6 of 6 projects green at c1a49a1dd3eb
 
 ## 0.104.2 · 2026-12-22 · the next-item guard reads the feed too (K118)
 
