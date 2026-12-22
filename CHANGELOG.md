@@ -22,7 +22,7 @@ the owner wants continuous work with no idle gaps (C32, K117): this is its mecha
 - Checks: `test-budget` (guard, alert, ETag, secondary limit, used-up hour, day window); `test-wake` (`--next`, its
   marks, the chain, the guard on `--next`). They fail on 0.103.0.
 
-Trial: 4 of 4 projects green at 3ebe9235bdab
+Trial: 4 of 4 projects green at f2868493cd26
 
 ## 0.103.0 · 2026-12-22 · never ask the owner; use his computer; shorter rules (K117)
 
