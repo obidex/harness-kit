@@ -18,7 +18,7 @@ Runner time spent re-checking content that did not change. No always-loaded text
   Every earlier field is unchanged. The limit is 15% a day (`metrics.md` §4).
 - **The kit itself:** its settings file turns the rule off; its `check` workflow cancels only pull request runs.
 
-Trial: TRIAL_LINE
+Trial: 5 of 6 projects green; 1 red with the fix prepared at 48fa209069c3
 
 ## 0.105.0 · 2026-12-22 · the short jobs start only when there is something to do; a request filed by hand wakes; tool faults (K120, K121, K122)
 
