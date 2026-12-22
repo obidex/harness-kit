@@ -21,12 +21,12 @@ and the thread. Entries are comments with the marker `<!-- owner-pull -->`; nobo
 
 | Cause | Whose | Means |
 |---|---|---|
-| `money` | his own | spending: his to decide |
-| `design` | his own | a design pick: his to decide |
+| `money` | his own | spending: his one decision (O03) |
 | `sign-in` | his own | his password or a code (owner-steps.md §3) |
 | `secret` | his own | a secret only he holds |
 | `account` | his own | a new account |
 | `machine` | his own | a physical step on his own machine |
+| `design` | avoidable | a design pick put to him; agents take their recommendation (O03, K117) |
 | `decision` | avoidable | a call that was not his to make (technical, operational) |
 | `confirm` | avoidable | asked to check or confirm what a session could detect (O02) |
 | `setting` | avoidable | a setting an agent could have changed, or prepared to his last tap |
@@ -43,8 +43,8 @@ and the thread. Entries are comments with the marker `<!-- owner-pull -->`; nobo
 - `none`: only for his own causes. An avoidable cause always names a fix or the card that owes one; the tool
   refuses `none` for it.
 
-His own causes still count toward the week: a design pick he makes is a pull-in, and a fix that brings it to him
-prepared (one tap, a clickable prototype) or removes it is still worth naming.
+His own causes still count toward the week: a priced money choice he makes is a pull-in, and a fix that brings it
+to him prepared (one tap) or removes it is still worth naming.
 
 ## Logging one (any thread, the same turn)
 

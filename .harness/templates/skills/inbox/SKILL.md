@@ -86,7 +86,7 @@ When an inbox wake or a routine wakes you, or at the start of a coordinator turn
 
 | If | Do |
 |---|---|
-| No cover for a request you would send | File nothing; the missing decision is the owner's (O01): put it in his batch. |
+| No cover for a request you would send | File nothing (O14); say in the report which owner decision is missing. |
 | `send` prints `inbox: NOT delivered` (exit 3) | The request is filed but nobody was woken, so it stays queued. Note it for your next scheduled check, where a resend tries again (`--again` for one already woken); still run step 3. |
 | A 401 or 403 in a cloud session | Attach the repository with push access (`add_repo`), then run the same command. |
 | The `fire_trigger` call is refused or answers an error | Run the same handoff command with `--failed "<error>"`, nothing else. |

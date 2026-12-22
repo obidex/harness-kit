@@ -49,8 +49,8 @@ Each run is short and fresh: it starts on an event, reads the state, acts, write
 7. **What the note asks of the owner (K082).** Owner asks live in one field, the heading `OWNER ASKS`,
    one item each:
    `- Do: <what he must do> · Why only you: <kind> — <why only he can> · Answer: <https link where he answers>`.
-   `<kind>` is one of what the owner keeps (O01): `money`, `design`, `decision`, `sign-in`, `secret`,
-   `account`, `his machine`, `setting`, `refused`. With none, the field holds `- None.` (an empty field
+   `<kind>` is one of what the owner keeps (O01, O03): `money`, `sign-in`, `secret`, `account`,
+   `his machine`, `setting`, `refused`; `design` and `decision` are still read in older notes but never go to him (K117). With none, the field holds `- None.` (an empty field
    is refused); a line shaped like an ask anywhere else is refused too. Everything else for him (what was
    checked, what an agent holds, what may reach him later) goes under `REMARKS`, which nothing counts.
    Write an item only after the checks before "needs you" (an agent may hold it, he may have approved

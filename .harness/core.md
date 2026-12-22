@@ -100,7 +100,7 @@
 - **C32 Hill climb.** No project idles: when a card finishes, its project's next item starts at once, a
   feature, fix or improvement from its ranked backlog (which always holds one), swarmed with subagents;
   the finish starts it, never a timer. When weekly plan usage, hosted minutes, the GitHub API rate,
-  builds or runners near a limit, only the top items run and a Control Center alert goes up (O13).
+  builds or runners near a limit, only the top items run and an Ops-board alert goes up (O10, O13); C13, C29, O19 hold.
 
 ## Finishing work
 
