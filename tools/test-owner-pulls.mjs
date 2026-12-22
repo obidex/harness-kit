@@ -25,7 +25,7 @@ ok(problems({ ...e, fix: 'owed https://example.test/issues/9' }).length === 0, '
 ok(problems({ ...e, at: '2999-01-01' }).length === 1, 'a future date is refused: it would sit in no window');
 ok(problems({ ...e, at: '2026-13-40' }).length === 1 && problems({ ...e, at: '20 Dec' }).length === 1 && problems({ ...e, at: '2026-12-19' }).length === 0, '--at is a real date');
 ok(problems({ ...e, why: `paste ghp_${'a'.repeat(36)}` }).some((p) => /secret/.test(p)), 'a secret-shaped value is refused');
-ok(CAUSES.length === OWN.length + AVOIDABLE.length && OWN.includes('money') && OWN.includes('design'), 'his two decisions are his own causes');
+ok(CAUSES.length === OWN.length + AVOIDABLE.length && OWN.includes('money') && AVOIDABLE.includes('design') && !OWN.includes('design'), 'money is his own cause; a design pick put to him is avoidable (K117)');
 const c1 = comment(e, { version: '0.99.0', today: '2026-12-20' });
 ok(c1.startsWith('<!-- owner-pull -->') && c1.includes('· 2026-12-20 · cause `decision` · from Some thread · kit 0.99.0') && c1.includes('- **Fix:** rule https://example.test/pr/1'), 'the comment carries the marker, the date, the cause, the thread, the version and the fix');
 ok(comment({ ...e, at: '2026-12-18' }, { today: '2026-12-20' }).includes('· 2026-12-18 ·'), '--at dates an entry logged late');
