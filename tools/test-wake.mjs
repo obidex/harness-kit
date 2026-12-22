@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { askFor, mayWrite, writer as writes, writersOf, capOf, keepsStart, jobBacksOff, BACKOFF_MARK, HANDOFF_RULE, HANDOFF_SETTLE_MS, HANDOFF_READ_MS, handoffPlan, runTaskOf, labelStartOf, HANDOFF_MARK, HANDOFF_FAIL_MARK, RUN_TASK_FILE, decide, ledger, capFrom, fireUrlOk, isState, payload, signature, failStreak, chainLength, MOVABLE, WAKE, CLAIM, STOPPED, PAUSED, BACKSTOP_OFF, CHAIN_STOP, STATE, STATE_MARK, FIRE_MARK, FAIL_MARK, STUCK_MARK, EMPTY_MARK, START_MARK, USED_MARK, ENDED_MARK, KEEP_MARK, SPENT_MARK, NEXT_MARK, nextBy, nextArgs, afterRun, keptBy, spentWake, runEnded, CLAIM_TTL_H, startByLabel, startOk, startUnanswered, usedSince, START_WINDOW_MIN, DAILY_CAP, ISSUE_CAP, ISSUE_TOTAL, EMPTY_STOP, STUCK_STOP } from '../.harness/tools/wake.mjs';
+import { guardNext, askFor, mayWrite, writer as writes, writersOf, capOf, keepsStart, jobBacksOff, BACKOFF_MARK, HANDOFF_RULE, HANDOFF_SETTLE_MS, HANDOFF_READ_MS, handoffPlan, runTaskOf, labelStartOf, HANDOFF_MARK, HANDOFF_FAIL_MARK, RUN_TASK_FILE, decide, ledger, capFrom, fireUrlOk, isState, payload, signature, failStreak, chainLength, MOVABLE, WAKE, CLAIM, STOPPED, PAUSED, BACKSTOP_OFF, CHAIN_STOP, STATE, STATE_MARK, FIRE_MARK, FAIL_MARK, STUCK_MARK, EMPTY_MARK, START_MARK, USED_MARK, ENDED_MARK, KEEP_MARK, SPENT_MARK, NEXT_MARK, nextBy, nextArgs, afterRun, keptBy, spentWake, runEnded, CLAIM_TTL_H, startByLabel, startOk, startUnanswered, usedSince, START_WINDOW_MIN, DAILY_CAP, ISSUE_CAP, ISSUE_TOTAL, EMPTY_STOP, STUCK_STOP } from '../.harness/tools/wake.mjs';
 import { parseYaml } from '../.harness/tools/lib.mjs';
 
 let n = 0;
@@ -170,6 +170,11 @@ ok(isState({ user: bot, body: `${STATE_MARK}\nState` }) && !isState({ user: { lo
 ok(fireUrlOk('https://api.anthropic.com/v1/claude_code/routines/trig_01AbC/fire') && !fireUrlOk('https://evil.test/v1/claude_code/routines/trig_01/fire') && !fireUrlOk('https://api.anthropic.com/v1/claude_code/routines/trig_01/fire?x=1') && !fireUrlOk(''), 'the token goes only to a scheduled task\'s /fire endpoint');
 ok(/#7/.test(payload({ repo: 'o/r', why: 'w', target: 7, stateIssue: 1 })) && /remove `coordinator-running` from #1 as the very last step/.test(payload({ repo: 'o/r', why: 'w', target: null, stateIssue: 1 })), 'the run is told the issue, the STATE issue and to release the claim last');
 
+ok(guardNext({ level: 'OK', items: [{ number: 1, labels: [] }] }).next.join() === '1'
+  && guardNext({ level: 'LOW', items: [{ number: 1, labels: [] }, { number: 2, labels: ['Now'] }] }).next.join() === '2'
+  && guardNext({ level: 'OUT', items: [{ number: 2, labels: ['Now'] }] }).next.length === 0
+  && guardNext({ level: 'LOW', items: [{ number: 3, labels: ['urgent'] }], top: ['urgent'] }).next.join() === '3', 'K118: the guard names every next item at OK, only top ones at LOW (labels the project may set), none at OUT');
+
 // --- the job, end to end against stand-ins -------------------------------------------------------------
 let commentId = 100, raceUsed = false, postAs = null, hideUsedOnce = 0, hideNewest = false, failAtUnclaim = null;   // hideNewest: the repository listing lags one comment behind
 // raceUsed: another run's record lands just before this run's own
@@ -189,6 +194,7 @@ let receiptAtClaim = null;   // receipts already on the issue at the moment its 
 const add = (i) => { issues.set(i.number, { state: 'open', labels: [], comments: [], user: { login: 'owner', type: 'User' }, body: '', ...((i.labels || []).includes(WAKE) ? { wakeAt: new Date().toISOString() } : {}), ...i }); return issues.get(i.number); };
 const view = (i) => ({ number: i.number, state: i.state, body: i.body, user: i.user, labels: i.labels.map((name) => ({ name })), html_url: `https://gh.test/o/r/issues/${i.number}` });
 const ghHeads = [];
+let rateCore = { remaining: 15000, limit: 15000, reset: Math.floor(Date.now() / 1000) + 1800 };   // K118: GitHub's hourly budget as the stand-in answers it
 const perms = {};          // K065: login -> the permission endpoint's answer; a login not here is no collaborator (404); 'down' answers 500
 const permAsks = [];       // each login whose permission was asked
 const srv = createServer((q, res) => {
@@ -198,6 +204,7 @@ const srv = createServer((q, res) => {
     const u = new URL(q.url, 'http://x');
     const send = (code, j) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(j)); };
     if (!u.pathname.endsWith('/fire')) ghHeads.push(q.headers);
+    if (u.pathname === '/rate_limit') return send(200, { resources: { core: rateCore } });   // K118: the usage guard's free read
     if (u.pathname.endsWith('/fire')) { fires.push({ auth: q.headers.authorization, body: JSON.parse(data) }); return fireStatus === 200 ? send(200, { type: 'routine_fire', claude_code_session_id: `session_0${fires.length}`, claude_code_session_url: `https://claude.ai/code/session_0${fires.length}` }) : send(fireStatus, { error: 'x' }); }
     if (u.pathname === '/repos/o/r/issues' && q.method === 'GET') {
       if (u.searchParams.get('page') !== '1') return send(200, []);
@@ -1019,7 +1026,21 @@ ok(s.state === st.number && s.emptyStreak === 0 && s.cap === DAILY_CAP && s.clai
     && sti.comments.at(-1).body.includes(`${NEXT_MARK}[141] -->`), 'ended --next puts wake on the named item (skipping a stopped one) and names it in "Run ended"');
   const f = await fire('ended');
   ok(f.code === 0 && fires.length === before + 1 && /#141/.test(fires.at(-1).body.text) && /named its next item/.test(f.out), 'the job then starts the named next item at once, ahead of the older queued wake');
-  issues.delete(140); issues.delete(141); issues.delete(142);
+  // K118: the usage guard on --next: LOW names only top items, OUT none
+  for (const i of issues.values()) i.labels = i.labels.filter((l) => l !== WAKE && l !== CLAIM);
+  add({ number: 143, labels: [] }); add({ number: 144, labels: ['Now'] });
+  sti.labels.push(CLAIM);
+  sti.comments.push({ id: ++commentId, user: bot, body: `${FIRE_MARK}${JSON.stringify({ issue: null, via: 'label' })} -->\nStarting a run.`, created_at: new Date().toISOString() });
+  rateCore = { remaining: 3000, limit: 15000, reset: Math.floor(Date.now() / 1000) + 600 };
+  const low = await run(['ended', '--repo', 'o/r', '--next', '143,144']);
+  ok(low.code === 0 && /usage guard LOW/.test(low.out) && /not named next while the guard is LOW: #143/.test(low.out) && issues.get(144).labels.includes(WAKE) && !issues.get(143).labels.includes(WAKE)
+    && sti.comments.at(-1).body.includes(`${NEXT_MARK}[144] -->`), 'K118: near GitHub\'s hourly limit a run\'s end names only its top item (Now); the rest stay for a later run');
+  issues.get(144).labels = issues.get(144).labels.filter((l) => l !== WAKE);
+  rateCore = { remaining: 100, limit: 15000, reset: Math.floor(Date.now() / 1000) + 600 };
+  const out = await run(['ended', '--repo', 'o/r', '--next', '144']);
+  ok(out.code === 0 && /usage guard OUT/.test(out.out) && !issues.get(144).labels.includes(WAKE) && !sti.comments.at(-1).body.includes(NEXT_MARK), 'K118: with the hour used up it names none, not even a top item; the end is still recorded');
+  rateCore = { remaining: 15000, limit: 15000, reset: Math.floor(Date.now() / 1000) + 1800 };
+  issues.delete(140); issues.delete(141); issues.delete(142); issues.delete(143); issues.delete(144);
 }
 srv.close();
 

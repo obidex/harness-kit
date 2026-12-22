@@ -38,7 +38,9 @@ each run is short and fresh: it starts on an event, reads the state, acts, write
    skipped, never the STATE issue), then posts "Run ended" with a `<!-- wake-next [n] -->` mark, and the job
    starts the first named item that is queued and under its caps, ahead of older wakes (`via: next`). Such runs
    neither extend nor end a chain, so continuous work is not paused by the chain stop; it stays bounded by the
-   daily cap a repository, the per-issue caps and the stop for good, and a usage guard may hold it.
+   daily cap a repository, the per-issue caps and the stop for good. The usage guard (`budget.mjs`, K118,
+   `github-budget.md`) holds it near a limit: when GitHub's hourly budget is low only top items (Now, P0;
+   `WAKE_TOP_LABELS`) are named, when it is used up none, and the queue waits for the reset.
 4. **The receipt.** Before firing, the job posts a receipt comment on the STATE issue, which is what
    the caps count, so no run ever starts uncounted. Then it fires the project's scheduled task
    (`/fire`, below) and posts the session link on the STATE issue and on the woken issue. A fire that

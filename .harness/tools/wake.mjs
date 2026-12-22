@@ -74,6 +74,7 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ghClient, ghPages } from './lib.mjs';
+import { guard } from './budget.mjs';
 
 export const WAKE = 'wake';
 export const CLAIM = 'coordinator-running';
@@ -194,6 +195,15 @@ export function nextArgs(raw, stateNumber = null) {
   if (!next.length || next.some((n) => !Number.isInteger(n) || n < 1)) return { error: '--next takes issue numbers (12 or 12,15)' };
   if (stateNumber != null && next.includes(stateNumber)) return { error: `--next cannot name the STATE issue #${stateNumber}` };
   return { next: [...new Set(next)] };
+}
+
+/** K118, the usage guard on a run's next item: OK names every one; LOW only top items (a label of `top`, default the
+ *  board's Now and P0); OUT none (the queue waits for the reset). in: { level, items: [{ number, labels: [name] }], top }
+ *  out: { next: [n], held: [n] }. Pure. */
+export const TOP_LABELS = ['Now', 'P0', 'priority:top'];
+export function guardNext({ level = 'OK', items = [], top = TOP_LABELS }) {
+  const ok = (i) => level === 'OK' || (level === 'LOW' && i.labels.some((l) => top.includes(l)));
+  return { next: items.filter(ok).map((i) => i.number), held: items.filter((i) => !ok(i)).map((i) => i.number) };
 }
 
 /** After a run ended: the first open queued wake the run named as its next (via `next`), else the oldest (via `queue`). */
@@ -478,11 +488,17 @@ async function wokenAt(repo, n) {
   } catch { return null; }
 }
 async function recentComments(repo, now = Date.now()) {
-  const since = new Date(now - LEDGER_DAYS * DAY).toISOString();
+  // K118: the listing asks from the start of the day, so its address stays the same all day and each page
+  // GitHub has not changed answers 304 (free of the hourly limit); the exact window is cut here instead
+  const from = now - LEDGER_DAYS * DAY, since = sinceDay(from);
   const max = 200, { items, cut } = await ghPages(gh, `/repos/${repo}/issues/comments?since=${since}&sort=created&direction=asc`, { max });
   if (cut) throw new Error(`more than ${max * 100} comments in ${LEDGER_DAYS} days: the receipts cannot all be read, so no run starts`);
-  return items;
+  return inWindow(items, from);
 }
+/** K118: the start of the UTC day of `ms`, as GitHub's `since` (a stable address all day). Pure. */
+export const sinceDay = (ms) => `${new Date(ms).toISOString().slice(0, 10)}T00:00:00Z`;
+/** K118: the comments last updated at or after `from` (ms), as the exact `since` would have listed them. Pure. */
+export const inWindow = (items, from) => items.filter((c) => !(Date.parse(c?.updated_at) < from));
 /** #98: the STATE issue's own comments from `back` ms before now. Every start's receipt, failed start and "started"
  *  record is written there, and an issue's own listing shows a comment as soon as it exists, while the
  *  repository-wide listing can lag one written seconds ago. So every start decision after a receipt reads this
@@ -930,12 +946,28 @@ async function main() {
     const asked = nextArgs(argv.includes('--next') ? (opt('--next') ?? '') : null, st.number);
     if (asked.error) return refuse(asked.error);
     // run end names the next item: `wake` goes on first, so the job's "Run ended" decision sees it queued
-    const next = [];
+    const next = [], read = [];
     for (const n of asked.next) {
       let i;
       try { i = await gh('GET', `/repos/${repo}/issues/${n}`); } catch (e) { console.log(`wake: #${n} could not be read (${String(e.message).slice(0, 100)}); not named next`); continue; }
       if (i.state !== 'open') { console.log(`wake: #${n} is closed; not named next`); continue; }
       if (names(i).includes(STOPPED)) { console.log(`wake: #${n} carries ${STOPPED}; skipped (a person lifts that)`); continue; }
+      read.push(i);
+    }
+    // K118: the usage guard (budget.mjs): near a limit only top items are named; at OUT none, the queue waits for the reset
+    let level = 'OK';
+    if (read.length) {
+      let core = null;
+      try { core = (await gh('GET', '/rate_limit'))?.resources?.core ?? null; } catch { /* unread counts as LOW */ }
+      const g = guard({ core });
+      level = g.level;
+      if (level !== 'OK') console.log(`wake: usage guard ${level}${g.reasons.length ? ` (${g.reasons.join('; ')})` : ''}`);
+    }
+    const top = (process.env.WAKE_TOP_LABELS || '').split(',').map((x) => x.trim()).filter(Boolean);
+    const gn = guardNext({ level, items: read.map((i) => ({ number: i.number, labels: names(i) })), top: top.length ? top : TOP_LABELS });
+    if (gn.held.length) console.log(`wake: not named next while the guard is ${level}: ${gn.held.map((n) => `#${n}`).join(' ')} (left for a later run)`);
+    for (const n of gn.next) {
+      const i = read.find((x) => x.number === n);
       try { if (!names(i).includes(WAKE)) await gh('POST', `/repos/${repo}/issues/${n}/labels`, { labels: [WAKE] }); next.push(n); }
       catch (e) { console.log(`wake: \`${WAKE}\` could not be put on #${n} (${String(e.message).slice(0, 100)}); not named next`); }
     }
