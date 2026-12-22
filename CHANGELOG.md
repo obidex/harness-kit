@@ -41,7 +41,7 @@ Four finished changes in the day's one release. No always-loaded text and no ada
 
 Checks: `test-hands`, `test-guard`, `test-ci-repeats`, `test-precheck`, `test-opened`, `test-usage`.
 
-Trial: 5 of 6 projects green; 1 red with the fix prepared at fb5632a495f8
+Trial: 5 of 6 projects green; 1 red with the fix prepared at 721657aea3e5
 
 ## 0.105.0 · 2026-12-22 · the short jobs start only when there is something to do; a request filed by hand wakes; tool faults (K120, K121, K122)
 
