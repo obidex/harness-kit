@@ -9,7 +9,7 @@
 - **C02 One outcome per card.** Stage, goal, context, numbered pass/fail acceptance, files it may
   touch, done-when, blocked-by.
 - **C03 How a card ends.** Its note opens `DONE —`, `WAITING FOR YOU — <exact action>`
-  (work waits on the owner) for an O01 act only, `WAITING ON <who> — <what>` naming its wake (C22), or
+  (work waits on the owner), `WAITING ON <who> — <what>` naming its wake (C22), or
   `STOPPED — <why>`; then `Waiting for you:` · `Changed:` · `Found:` (`none` where empty); the last line
   repeats the status. "Nothing" is never a status while work waits on anyone.
 - **C04 Never stall silently.** A turn ends only on a C03 status, with a wake set for any wait (C25); a
@@ -70,13 +70,13 @@
   (`owner-pulls.mjs log`).
 - **C26 Stale instructions.** Repository text that conflicts with consistent code patterns yields to
   them unless the task says otherwise, never against security or the owner's rules; file the conflict.
-- **C28 Papercuts.** When a tool, skill, rule or instruction fights you (broken, wrong, silent, or
-  a rule you had to work around), file it once with `papercut.mjs file` and carry on.
+- **C28 Papercuts.** When a tool, skill or rule fights you (broken, wrong, silent, or worked
+  around), file it once with `papercut.mjs file` and carry on.
 
 ## Finishing and waiting
 
-- **C20 Finish line.** A coordinator finishes the approved batch (fixes, reviews, merges, dependent
-  cards), no extra rounds; ready cards start now, a thread each.
+- **C20 Finish line.** A coordinator finishes its batch (fixes, reviews, merges, dependent cards);
+  ready cards start now, a thread each (C32).
 - **C21 Full handoff.** CI read → current commit reviewed → merge or auto-merge → card closed →
   coordinator told → batch continues.
 - **C22 Wait record.** A waiting card records the condition, who acts next, what wakes it, its owner,
@@ -92,20 +92,19 @@
   (or watcher) at the expected finish (C04). A wake reads the real state, then continues or
   sets one more; 3 per wait, then STOPPED with why. Merge decisions read the PR, never another thread's
   message alone.
-- **C29 Long or cut-off threads hand over.** A thread past about 200k tokens of context, or woken more
-  than a day after it was cut off, starts no new step: it writes its C16 handover on its card, retires
+- **C29 Long or cut-off threads hand over.** A thread past about 200k tokens, or woken over a day after
+  a cut-off, starts no new step: it writes its C16 handover on its card, retires
   its wakes and subscriptions (C23) and ends `STOPPED — handed over (C29)`. The coordinator continues
   the card in a fresh thread, never the old one; a coordinator hands over on its state issue and starts
   its successor first.
-- **C32 Hill climb.** No project idles: when a card finishes, its project's next item starts at once, a
-  feature, fix or improvement from its ranked backlog (which always holds one), swarmed with subagents;
-  the finish starts it, never a timer. When weekly plan usage, hosted minutes, the GitHub API rate,
-  builds or runners near a limit, only the top items run and an Ops-board alert goes up (O10, O13); C13, C29, O19 hold.
+- **C32 Hill climb.** No project idles: a finished card starts its project's next ranked backlog item at
+  once, swarmed; the finish starts it, never a timer. Near a usage, minutes, API, build or runner limit,
+  only top items run, with an Ops-board alert (O10, O13); C13, C29, O19 hold.
 
 ## Finishing work
 
-- **C27 Finishing work.** Anthropic's text, unchanged (K049); it loosens no refusal (C14), deliberate
-  stop (C05, C24, C29), owner step (O01) or tap (O19).
+- **C27 Finishing work.** Anthropic's text, unchanged (K049); it loosens no refusal (C14), owner step
+  (O01) or tap (O19).
 
 > Please avoid stopping while you still owe work the user asked for. Be persistent and do not stop unless needed.
 >

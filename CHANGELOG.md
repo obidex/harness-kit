@@ -16,8 +16,8 @@ Always-loaded text changed, so this release carries a replay result.
 - **Core C32 Hill climb** (K117): no project idles; a finished card starts its project's next backlog item at
   once, swarmed; the finish starts it, never a timer; near a usage or rate limit only the top items run, with an
   Ops-board alert; C13, C29 and O19 still hold.
-- **Core**: C03, C04, C14, C19, C23, C24, C27, C28, C29 shorter or clearer; no meaning changed. core.md 8,348 to
-  8,652 bytes with C32 in; owner-defaults.md 4,541 to 4,540 with the new rule in.
+- **Core**: C04, C14, C19, C20, C23, C24, C28, C29 shorter or clearer; no meaning changed. core.md 8,348 to
+  8,389 bytes with C32 in; owner-defaults.md 4,541 to 4,498 with the new rules in (O06's state-note clause is A23's).
 - **Lookup docs**: adapter, models (Opus 5.6), wake, review, hands, alerts, ci, README, metrics, inbox,
   owner-steps, bulk, decisions, permission-line, usage, owner-pulls, playground, project-specific and the
   `correct` and `inbox` skills: history, old version conditions and repeats removed, stale statements fixed. The
