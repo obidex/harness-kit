@@ -32,6 +32,13 @@ each run is short and fresh: it starts on an event, reads the state, acts, write
    a run that died without "Run ended") spends nothing. Setting a label already on gives no event: to wake an
    issue again, remove `wake` and set it. So a run that finds its issue waiting on other work simply ends: the next
    run is never started for the same thing (seen 13 Dec 2026: eight such runs in a row paused a project).
+   **Run end names the next item.** The finish event starts the next run: a run that leaves ranked work on its
+   board and no `wake` queued ends with `wake.mjs ended --repo <repository> --next <n>` (its top ranked open
+   item; `12,15` names more, in order). That puts `wake` on each named open issue first (a `wake-stopped` one is
+   skipped, never the STATE issue), then posts "Run ended" with a `<!-- wake-next [n] -->` mark, and the job
+   starts the first named item that is queued and under its caps, ahead of older wakes (`via: next`). Such runs
+   neither extend nor end a chain, so continuous work is not paused by the chain stop; it stays bounded by the
+   daily cap a repository, the per-issue caps and the stop for good, and a usage guard may hold it.
 4. **The receipt.** Before firing, the job posts a receipt comment on the STATE issue, which is what
    the caps count, so no run ever starts uncounted. Then it fires the project's scheduled task
    (`/fire`, below) and posts the session link on the STATE issue and on the woken issue. A fire that
@@ -219,6 +226,8 @@ The scheduled task's saved prompt says this. Each run:
    posts "Run ended" on the STATE issue, and the job (`issue_comment`) takes the claim off itself and
    starts the next queued wake. A "Run ended" counts only from an account that may write, and only for
    starts before it; until one is posted the claim holds for 6 hours as before.
+   With ranked work left and nothing queued, it ends with `wake.mjs ended --repo <repository> --next <n>`
+   instead of removing the claim, so the next run starts at once on its top ranked item (above).
 
 A run never changes its own scheduled task, the workflow or the caps. It never sets
 `coordinator-running`, on any issue: only the job claims (and `wake.mjs handoff`, K056), and with the
