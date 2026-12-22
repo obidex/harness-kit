@@ -3,7 +3,7 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
-## 0.104.1 · 2026-12-22 · a cloud thread may load a repository's skills (A15)
+## 0.104.1 · 2026-12-22 · a cloud thread may load a repository's skills (A15, K119)
 
 A prompt audit run by the owner on 22 Dec saw a several-repository cloud thread list the repositories' own skills
 (`inbox`, `verify`, `door` and scoped copies), so "skills do not load" in A15 and in the two CLAUDE.md texts was
@@ -11,8 +11,8 @@ wrong and sent sessions to read a SKILL.md by hand that was already loaded.
 
 - **A15** now says a cloud thread may not load a repository's skills; settings, hooks and `.mcp.json` still do not
   load, and identity still comes from `git config`.
-- **`CLAUDE.md`** and **`examples/CLAUDE.md`** (the projects' copy): read `.claude/skills/<name>/SKILL.md` only when
-  the session does not list the skill.
+- **`CLAUDE.md`** and **`examples/CLAUDE.md`** (the template a new project starts from): read
+  `.claude/skills/<name>/SKILL.md` only when the session does not list the skill.
 
 Replay: 38/38 (builder)
 Trial: 4 of 4 projects green at 5de96ea8f9de
