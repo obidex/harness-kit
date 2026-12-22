@@ -3,6 +3,22 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## Unreleased · one start path: a project's run task starts itself (K127)
+
+For the next release; no version is set here. No always-loaded text and no adapter changed, so no replay result.
+
+- **`wake.mjs gate --repo <r> [--inbox-repos …]`**, the first step of every run: `WAKE-GATE: START | NOTHING | OFF |
+  FAILED`. NOTHING while a run started under 120 minutes ago has no "Run ended"; START for an ask no run took (a start
+  receipt under 240 minutes old, a `wake` item woken since the last run, a queued inbox request 30 minutes old); OFF
+  while paused; FAILED with exit 1 when a read fails. START writes "Run started", which spends the ask.
+- **`wake.mjs next --repo <r>`, or `ended … --chain`**, the last step: the job's own decision on "Run ended" (K100,
+  K111, K118), taken by the run with every cap and stop; on `WAKE-NEXT: START <runTask>` the run calls `fire_trigger`
+  once. Its receipt is a hand-off receipt marked `chain`.
+- **`wake.md` "One start path"**: why, the windows, setup, and the run prompt's start and end to copy.
+  `.github/wake.json` may name the project's own start comment (`startMark`).
+
+Checks: `test-wake` (the K127 cases).
+
 ## 0.106.0 · 2026-12-23 · content is tested once; a rule change needs no owner paste; no schedule that only skips; files nobody opens (K123, K124, K125, K126)
 
 Four finished changes in the day's one release. No always-loaded text and no adapter changed, so no replay result.
