@@ -114,8 +114,10 @@ async function main(argv = process.argv.slice(2)) {
     if (!/^[\w.-]+\/[\w.-]+$/.test(repo || '') || !/^[a-z0-9-]+$/.test(app || '')) { console.error('budget: --alert <owner/repo> needs --app <app>'); process.exit(2); }
     try {
       const open = await gh('GET', `/repos/${repo}/issues?state=open&labels=${ALERT_LABEL}&per_page=100`);
-      const a = alertAct({ level: d.level, open: Array.isArray(open) ? open : [], app });
-      const text = `GitHub's hourly request budget for the owner's account is ${d.level === 'OUT' ? 'used up' : 'low'}: ${d.api ? `${d.api.remaining} of ${d.api.limit} left` : 'unread'}${d.reset ? `, back at ${d.reset.slice(11, 16)} UTC` : ''}. ${HOLD[d.level]}.`;
+      // the alert is GitHub's budget's own: its level comes from that budget alone, never the feed's lines (those the feed raises itself)
+      const g = guard({ core, need: 0 });
+      const a = core ? alertAct({ level: g.level, open: Array.isArray(open) ? open : [], app }) : { act: 'none' };
+      const text = `GitHub's hourly request budget for the owner's account is ${g.level === 'OUT' ? 'used up' : 'low'}: ${g.api ? `${g.api.remaining} of ${g.api.limit} left` : 'unread'}${g.reset ? `, back at ${g.reset.slice(11, 16)} UTC` : ''}. ${HOLD[g.level]}.`;
       if (a.act === 'raise') await gh('POST', `/repos/${repo}/issues`, { title: `GitHub request budget ${a.level === 'serious' ? 'used up' : 'low'}`, labels: [ALERT_LABEL], body: `${alertHead(app, a.level)}\n${text}` });
       if (a.act === 'update') await gh('PATCH', `/repos/${repo}/issues/${a.number}`, { body: `${alertHead(app, a.level)}\n${text}` });
       if (a.act === 'close') for (const n of a.numbers) await gh('PATCH', `/repos/${repo}/issues/${n}`, { state: 'closed', state_reason: 'completed' });

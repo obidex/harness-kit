@@ -178,8 +178,8 @@ export function triggers(wf) {
  *  before (K075). A write is sent once: a 502 does not say it did not land, and a second comment, label
  *  or merge is worse than a red run that the next run repeats.
  *  K118, GitHub's hourly limit: every account's tokens share one budget, so a read costs nothing when it can.
- *  A GET with a token keeps each answer's ETag (HARNESS_GH_CACHE, a folder; default the system's temp folder
- *  outside Actions, none inside; `off` for none) and asks again with If-None-Match: GitHub's 304 costs none of
+ *  A GET with a token keeps each answer's ETag (HARNESS_GH_CACHE, a folder; default one per user in the system's
+ *  temp folder, only if that user owns it, outside Actions; none inside; `off` for none) and asks again with If-None-Match: GitHub's 304 costs none of
  *  the limit and the kept answer stands. A read refused by the secondary limit (403 or 429 that says so, or
  *  with retry-after) waits as GitHub asks, at most HARNESS_GH_WAIT_S (60) s, inside the same three tries. A
  *  used-up hourly limit is never tried again: one line names when it comes back. */
@@ -188,11 +188,14 @@ export async function ghCall(method, path, data, { agent = 'harness-kit', token,
   const step = Number(process.env.HARNESS_GH_RETRY_MS ?? 2000);
   const url = `${process.env.GITHUB_API_URL || 'https://api.github.com'}${path}`;
   const fs = await import('node:fs');
-  const dir = method === 'GET' && token ? (process.env.HARNESS_GH_CACHE ?? (process.env.GITHUB_ACTIONS ? 'off' : `${(await import('node:os')).tmpdir()}/harness-gh-cache`)) : 'off';
+  const os = await import('node:os');
+  const dir = method === 'GET' && token && !path.startsWith('/rate_limit') ? (process.env.HARNESS_GH_CACHE ?? (process.env.GITHUB_ACTIONS ? 'off' : `${os.tmpdir()}/harness-gh-cache-${os.userInfo().uid}`)) : 'off';
   let kept = null, file = '';
-  if (dir && dir !== 'off') {
+  // a folder another user made, or anyone may write, is never trusted with an answer: read nothing from it, keep nothing in it
+  const ours = (d) => { try { const o = fs.statSync(d); return typeof process.getuid !== 'function' || (o.uid === process.getuid() && !(o.mode & 0o022)); } catch { return true; } };
+  if (dir && dir !== 'off' && ours(dir)) {
     file = `${dir}/${(await import('node:crypto')).createHash('sha256').update(`${token}\n${accept}\n${url}`).digest('hex')}.json`;
-    try { kept = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { kept = null; }
+    try { kept = JSON.parse(fs.readFileSync(file, 'utf8')); if (!kept?.etag || !Number.isInteger(kept.status) || typeof kept.text !== 'string') kept = null; } catch { kept = null; }
   }
   for (let n = 1; ; n++) {
     let status, text, h = null;
@@ -213,7 +216,11 @@ export async function ghCall(method, path, data, { agent = 'harness-kit', token,
     }
     if (status === 304 && kept) { status = kept.status; text = kept.text; }
     else if (file && status === 200 && h?.get('etag')) {
-      try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); fs.writeFileSync(file, JSON.stringify({ etag: h.get('etag'), status, text }), { mode: 0o600 }); } catch { /* a cache that cannot be written only costs a read */ }
+      try {
+        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+        if (!ours(dir)) throw new Error('not ours');
+        fs.writeFileSync(file, JSON.stringify({ etag: h.get('etag'), status, text }), { mode: 0o600 });
+      } catch { /* a cache that cannot be written only costs a read */ }
     }
     const limited = (status === 403 || status === 429) && h && (h.get('retry-after') != null || /rate limit/i.test(text || ''));
     const usedUp = limited && h.get('x-ratelimit-remaining') === '0' && h.get('retry-after') == null;

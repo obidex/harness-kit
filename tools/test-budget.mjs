@@ -6,7 +6,7 @@
 //   node tools/test-budget.mjs        exit 0 = every case held
 
 import { createServer } from 'node:http';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { guard, exitOf, line, alertAct, alertHead } from '../.harness/tools/budget.mjs';
@@ -45,6 +45,13 @@ ok(alertAct({ level: 'OUT', open: [{ number: 4, body: `${alertHead('platform', '
 ok(alertAct({ level: 'LOW', open: [{ number: 4, body: `${alertHead('platform', 'watch')}\nx` }], app: 'platform' }).act === 'none', 'the same level again writes nothing');
 ok(alertAct({ level: 'OK', open: [{ number: 4, body: `${alertHead('platform', 'serious')}\nx` }, { number: 5, body: '<!-- feed-alert {"id":"platform/other"} -->' }], app: 'platform' }).numbers.join() === '4', 'OK closes only its own alert');
 
+{
+  // the alert is GitHub's budget's own: a serious feed line with a full GitHub budget raises none (review of K118)
+  const core9 = core(14000), d = guard({ core: core9, feed: feed({ allowances: [{ id: 'claude-weekly', level: 'serious' }] }), now: NOW });
+  const g = guard({ core: core9, need: 0 });
+  ok(d.level === 'OUT' && g.level === 'OK' && alertAct({ level: g.level, open: [], app: 'platform' }).act === 'none', 'the GitHub budget alert takes its level from that budget alone, never from the feed\'s lines');
+}
+
 // --- wake.mjs: one comment address all day ---------------------------------------------------------------
 ok(sinceDay(Date.parse('2026-11-22T18:40:12.345Z')) === '2026-11-22T00:00:00Z' && sinceDay(Date.parse('2026-11-22T23:59:59Z')) === '2026-11-22T00:00:00Z', 'the listing asks from the start of the day, so its address holds all day');
 ok(inWindow([{ updated_at: '2026-11-22T10:00:00Z' }, { updated_at: '2026-11-22T18:40:12Z' }, { updated_at: '2026-11-23T01:00:00Z' }], Date.parse('2026-11-22T18:40:12Z')).length === 2, 'and the exact window is cut after reading');
@@ -79,6 +86,16 @@ try {
   ok(hits[2].inm === null, 'another token keeps its own answers (none shared across accounts)');
   await ghCall('POST', '/repos/o/r/issues', { title: 'x' }, { token: 't1' });
   ok(hits[3].inm === null && readdirSync(cache).length === 2, 'a write is never conditional and keeps nothing');
+  for (const f of readdirSync(cache)) writeFileSync(join(cache, f), JSON.stringify({ etag: 'W/"v1"' }));   // kept answers with no status (damaged)
+  const dmg = await ghCall('GET', '/repos/o/r/issues', null, { token: 't1' });
+  ok(dmg.status === 200 && hits.at(-1).inm === null, 'a damaged kept answer is never used: the read asks plainly (no endless 304 loop)');
+  await ghCall('GET', '/rate_limit', null, { token: 't1' }); await ghCall('GET', '/rate_limit', null, { token: 't1' });
+  ok(hits.at(-1).inm === null, 'the budget read itself is never answered from a kept copy');
+  const open = mkdtempSync(join(tmpdir(), 'test-budget-open-')); chmodSync(open, 0o777);
+  process.env.HARNESS_GH_CACHE = open;
+  await ghCall('GET', '/repos/o/r/issues', null, { token: 't1' }); await ghCall('GET', '/repos/o/r/issues', null, { token: 't1' });
+  ok(readdirSync(open).length === 0 && hits.at(-1).inm === null, 'a folder anyone may write is never trusted: nothing kept, nothing read');
+  rmSync(open, { recursive: true, force: true });
   process.env.HARNESS_GH_CACHE = 'off';
   await ghCall('GET', '/repos/o/r/issues', null, { token: 't1' });
   ok(hits[4].inm === null, 'HARNESS_GH_CACHE=off asks plainly');
