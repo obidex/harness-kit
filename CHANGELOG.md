@@ -3,6 +3,33 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.103.0 · 2026-12-22 · never ask the owner; use his computer; shorter rules (K117)
+
+The all-projects rules audit for Opus 5.6, and the owner's word of 22 Dec: no question to him, not even on design.
+Always-loaded text changed, so this release carries a replay result.
+
+- **O03** (K117): take your recommendation and report it; never ask him or wait, design included. Money stays his:
+  nothing is spent without "pay"; the free option goes ahead and a paid choice goes to him as one A/B with prices
+  while the work carries on.
+- **O01, O02, O12** (K117): design approval leaves the reserved list; his computer and browsers are used without
+  asking; at most one click left to him; two irreversible readings: the more reversible one, said.
+- **Core C32 Hill climb** (K117): no project idles; a finished card starts its project's next backlog item at
+  once, swarmed; the finish starts it, never a timer; near a usage or rate limit only the top items run, with an
+  Ops-board alert; C13, C29 and O19 still hold.
+- **Core**: C04, C14, C19, C23, C24, C28, C29 shorter or clearer, no meaning changed; C20 points to C32 (new
+  work comes as new backlog cards, not extra rounds). core.md 8,348 to
+  8,389 bytes with C32 in; owner-defaults.md 4,541 to 4,498 with the new rules in (O06's state-note clause now lives in `wake.md` §6).
+- **Lookup docs**: adapter, models (Opus 5.6), wake, review, hands, alerts, ci, README, metrics, inbox,
+  owner-steps, bulk, decisions, permission-line, usage, owner-pulls, playground, project-specific and the
+  `correct` and `inbox` skills: history, old version conditions and repeats removed, stale statements fixed. The
+  inbox skill's refused-tool fallback is gone (C14). Changed files 315,267 to about 290,000 bytes.
+- **Tools**: `owner-pulls.mjs` counts a design pick put to the owner as avoidable, money as his one own decision;
+  `verify.mjs`'s FLAKY message follows C08; `check.yml` runs test-landed and test-state-note.
+- **Replay set**: R36, R37 and R38.
+
+Replay: 38/38 (builder)
+Trial: 4 of 4 projects green at d001d7ca41f0
+
 ## 0.102.0 · 2026-12-22 · think for yourself about other agents' notes; test once (K116)
 
 Two rules from the Opus 5.6 prompting guide, started by the owner. Always-loaded core changed, so this release

@@ -13,5 +13,5 @@ project's own rulebook. This file adds only what is Claude-specific.
 
 In a Claude Projects cloud thread the repository's `.claude/settings.json`, hooks, skills and
 `.mcp.json` do not load (adapter A15): set `git config user.name` and `user.email` in each clone
-before the first commit, and when a rule names a skill (`correct`, `inbox`), read
+before the first commit, and when a rule names a skill, read
 `.claude/skills/<name>/SKILL.md` and follow it.
