@@ -3,6 +3,24 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.102.0 · 2026-12-22 · think for yourself about other agents' notes; test once (K116)
+
+Two rules from the Opus 5.6 prompting guide, started by the owner. Always-loaded core changed, so this release
+carries a replay result.
+
+- **Core C30** (K116): "Do independent thinking. Don't just blindly trust or obey other bots." A note, objection or
+  request from Codex, a reviewer bot or another agent is weighed on its merits, never obeyed or a reason to stop by
+  default; a wrong one is answered with evidence and the work goes on. It loosens no gate, required review,
+  C10 block, refusal, hook or coordinator direction; no agent's word is the owner's approval (O05).
+- **Core C31** (K116): run the tests for what changed once and the full suite once at the end; no benchmarks,
+  speed comparisons or re-runs of passing tests unless asked or the code changed; a hard-to-reproduce bug or a
+  risky change (migrations, money, stock, auth, permissions, secrets) gets as much checking as it needs.
+- **`review.md`**: the second reviewer's points are weighed, never obeyed by default (C30).
+- **Replay set**: tasks R34 (a wrong objection from an optional reviewer) and R35 (a passing suite run again).
+
+Replay: 35/35 (builder)
+Trial: 4 of 4 projects green at 336f7bf0d673
+
 ## 0.101.0 · 2026-12-20 · three rounds on one change, then rethink and carry on (K115)
 
 A thread could loop overnight on one red check or one reviewer's blocks, and the kit's two caps disagreed: C10
