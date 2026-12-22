@@ -19,6 +19,7 @@ carries a replay result.
 - **Replay set**: tasks R34 (a wrong objection from an optional reviewer) and R35 (a passing suite run again).
 
 Replay: 35/35 (builder)
+Trial: 4 of 4 projects green at 336f7bf0d673
 
 ## 0.101.0 · 2026-12-20 · three rounds on one change, then rethink and carry on (K115)
 
