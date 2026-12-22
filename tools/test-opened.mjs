@@ -91,6 +91,7 @@ ok(h({ path: 'README.md' }) === 'harness-kit:README.md roadmap:README.md', 'a re
 ok(h({ path: '.claude/skills/verify/SKILL.md' }) === 'infra:.claude/skills/verify/SKILL.md' && h({ path: '/elsewhere/nothing.md' }) === '', 'a relative path is the clone path; a path matching no clone file opens nothing');
 ok(h({ path: '/home/user/infra/.claude/worktrees/w/docs/STATE.md' }) === 'infra:docs/STATE.md' && h({ path: 'ROOT/docs/STATE.md' }) === 'infra:docs/STATE.md', 'a worktree path or a $VAR prefix still opens the file (review block 1, 3)');
 ok(h({ path: '/home/user/infra/docs/*.md' }) === 'infra:docs/STATE.md infra:docs/automations.md' && h({ path: 'docs/auto*.md' }) === 'infra:docs/automations.md', 'a glob opens every file it matches (review block 2)');
+ok(h({ path: '/home/user/infra/docs/**/*.md' }) === 'infra:docs/STATE.md infra:docs/automations.md infra:docs/decisions/I001.md', '** matches any depth, none included');
 const nest = [clone(infra), { ...clone(roadmap), name: 'site', files: new Map([['docs/infra/x.md', 1]]) }];
 ok(hits({ path: '/home/user/site/docs/infra/x.md' }, nest).map(([c, r]) => `${c.name}:${r}`).join() === 'site:docs/infra/x.md', 'a clone named inside another clone\'s path does not take its file, whatever the order (review block 3)');
 ok(h({ path: 'https://github.com/o/infra/blob/main/docs/STATE.md' }) === 'infra:docs/STATE.md', 'a GitHub file link opens that repository\'s file');

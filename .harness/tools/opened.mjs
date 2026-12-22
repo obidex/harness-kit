@@ -212,7 +212,7 @@ function matching(c, rel, glob) {
   const re = globRe(rel);
   return [...c.files.keys()].filter((f) => re.test(f));
 }
-const globRe = (g) => new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]')}$`);
+const globRe = (g) => new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\//g, '\0').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]').replace(/\0/g, '(?:.*/)?')}$`);
 function endsWith(p, f, glob) {
   if (!glob) return p === f || p.endsWith(`/${f}`);
   const tails = [p, ...[...p.matchAll(/\//g)].map((m) => p.slice(m.index + 1))];
