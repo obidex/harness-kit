@@ -3,6 +3,46 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.105.0 · 2026-12-22 · the short jobs start only when there is something to do; a request filed by hand wakes; tool faults (K120, K121, K122)
+
+What the kit's own workflows cost while idle, one request nobody heard, and the tool faults two projects listed. No
+always-loaded text changed, so no replay result.
+
+**The short jobs and hand-filed requests (K120)**
+
+- **`harness-scrub`** starts only for a text that may hold something to clean (`GATE` in `scrub.mjs`, wider than every
+  pattern); any other comment is skipped before a runner is asked.
+- **`harness-review`** does not start while its switch is off: the end time of `.github/harness-review.json` is written
+  into the workflow (`harness.mjs lanes`; `review.mjs window --write` for a repository's own copy), and `status`, the audit
+  (A04) and `control-check` fail while the two disagree. It no longer starts after `harness-scrub`.
+- **`harness-audit`** starts only for the files it reads, and not for an edited description. It must never be a
+  required check: `hands.mjs validate` and the audit (A11) refuse one that only a path-bound workflow makes.
+- **`harness-inbox`**: a trusted author's `inbox` issue with no inbox-id wakes the coordinator too, once, and
+  `inbox.mjs pending` lists it. Where runs start by label, the job sets `wake` and starts `harness-wake.yml` itself
+  (new permission on this job alone: `actions: write`).
+- Concurrency groups of scrub, review and inbox are on the job, so a skipped run never replaces a waiting one.
+- The wake channel's commit ends `[skip ci]`; `models.md` names model versions in one paragraph.
+
+**A session's request needs no hosted job (K121)**
+
+- **`inbox.mjs send`** from a session sets the `wake` label itself where runs start by label; other senders still go
+  through `hands-inbox`.
+- **`hands-update`** starts no `hands-keep` run for a pull request it has just opened.
+
+**Tool faults (K122)**
+
+- **`metrics.mjs`** and **`review.mjs`** leave out the failure a cancelled, replaced run leaves behind; a real failure
+  still counts. `metrics.mjs --now` ends the window.
+- **`sweep.mjs`** records an answer that ran out of room as cut, not as a refusal, and reads that area once more.
+- **`decisions.mjs next`** and **`new`** skip numbers that open pull requests and issues already claim.
+- **`inbox.mjs`**, **`ask.mjs`** and **`decisions.mjs`** work behind a cloud session's proxy; `inbox.mjs state` takes `--id`.
+- The kit's workflows run Node 24. `wake.md` says what a run without thread tools does about a wait.
+
+Checks: `test-scrub`, `test-stale`, `test-review`, `test-harness`, `test-hands`, `test-guard`, `test-inbox`, `test-wake`,
+`test-metrics`, `test-sweep`, `test-decisions`, `test-ask`.
+
+Trial: 6 of 6 projects green at c1a49a1dd3eb
+
 ## 0.104.2 · 2026-12-22 · the next-item guard reads the feed too (K118)
 
 The pull-request second reviewer's two points on 0.104.0, both real. No always-loaded text changed, so no replay result.

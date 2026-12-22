@@ -130,6 +130,22 @@ ok(r.status === 0 && res('A01') === 'PASS' && res('A04') === 'PASS', `audit on t
   ok(/# Runs on the chore lane \(CHORE_RUNNER, K059\)/.test(wf('scrub')), 'comment lines are left as they are');
   x = lt(['lanes']);
   ok(x.status === 0 && /already matches/.test(x.stdout), 'lanes again changes nothing');
+  {
+    // the reviewer's end time is written into its workflow's condition the same way (K120): turning it on without that is
+    // caught on the pull request that does it (status and A04), never a reviewer that silently reviews nothing
+    const sf = join(lp, '.github/harness-review.json'), open = /updated_at < \('2026-12-22T20:59:00Z' \|\|/;
+    writeFileSync(sf, JSON.stringify({ until: '2026-12-22T23:59+03:00', command: 'owner, in a test' }));
+    const st = lt(['status']), au = a04();
+    ok(st.status === 1 && /on until 2026-12-22T20:59:00Z/.test(st.stdout) && /harness\.mjs lanes/.test(st.stdout) && au.result === 'FAIL' && /harness\.mjs lanes/.test(au.evidence), `a settings file that switches the reviewer on, with the workflow not rewritten, fails status and A04, which name the command (${au.evidence.slice(0, 120)})`);
+    x = lt(['lanes']);
+    ok(x.status === 0 && /review window '' → '2026-12-22T20:59:00Z'/.test(x.stdout) && open.test(wf('review')) && /'chores'\)/.test(wf('review')) && lt(['status']).status === 0 && a04().result === 'PASS', 'lanes writes the end time beside the lane, with the lock; status and A04 pass');
+    git(lp, 'add', '-A'); git(lp, 'commit', '-q', '-m', 'window');
+    x = lt(['update', '--version', v2]);
+    const carried = x.status === 0 && open.test(wf('review')) && lt(['status']).status === 0;
+    ok(carried && lt(['rollback']).status === 0 && open.test(wf('review')), 'an update and a rollback carry the window');
+    rmSync(sf);
+    ok(lt(['lanes']).status === 0 && /updated_at < \('' \|\|/.test(wf('review')), 'without the settings file the window goes again');
+  }
   git(lp, 'add', '-A'); git(lp, 'commit', '-q', '-m', 'lane');
   x = lt(['update', '--version', v2]);
   ok(x.status === 0 && /'chores'\)/.test(wf('audit')) && lt(['status']).status === 0, `an update installs the new release's workflows with the profile's lane (${x.stdout.trim()})`);

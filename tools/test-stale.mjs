@@ -425,10 +425,12 @@ for (const f of readdirSync(dir)) {
 // --- one scrub run per burst (K059): one group for the repository; a read-only event has its own --------
 for (const [f, prefix] of [[join(dir, 'harness-scrub.yml'), 'harness-scrub-'], [join(kit, '.github/workflows/scrub.yml'), 'scrub-']]) {
   const wf = parseYaml(readFileSync(f, 'utf8'));
-  const g = (github) => evalExpr(wf.concurrency.group.replace(prefix, ''), { github: { repository: 'o/r', run_id: '77', actor: 'someone', ...github } });
+  const cc = wf.jobs.scrub.concurrency;
+  ok(wf.concurrency === undefined && cc?.group, `${f.split('/').pop()}: the group is the job's, not the workflow's (K120): a comment skipped by the job's condition never replaces a waiting run that has a body to clean`);
+  const g = (github) => evalExpr(cc.group.replace(prefix, ''), { github: { repository: 'o/r', run_id: '77', actor: 'someone', ...github } });
   const sweepOn = (github) => evalExpr(wf.jobs.scrub.steps.at(-1).env.SCRUB_SWEEP, { github: { repository: 'o/r', actor: 'someone', ...github } });
   const pr = (full_name, actor = 'someone') => ({ actor, event: { pull_request: { number: 5, head: { repo: full_name ? { full_name } : null } } } });
-  ok(String(wf.concurrency['cancel-in-progress']) === 'false' && wf.concurrency.group.startsWith(prefix)
+  ok(String(cc['cancel-in-progress']) === 'false' && cc.group.startsWith(prefix)
     && g({ event: { comment: { id: 1 }, issue: { number: 2, pull_request: {} } } }) === 'all' && g({ event: { issue: { number: 3 } } }) === 'all' && String(g(pr('o/r'))) === '5',
     `${f.split('/').pop()}: comments and issues share one group (one running, one waiting); a pull request's own events keep one group per pull request, so its head commit never shows a scrub cancelled by a comment`);
   ok(g(pr('fork/r')) === '77' && g(pr(null)) === '77' && g(pr('o/r', 'dependabot[bot]')) === '77' && g({ actor: 'github-actions[bot]', event: {} }) === '77',

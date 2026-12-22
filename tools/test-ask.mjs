@@ -5,7 +5,7 @@
 //   node tools/test-ask.mjs        exit 0 = every case held
 
 import { createServer } from 'node:http';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { question, askBody, answerBody, withdrawBody, parse, api, ask, withdraw, open, answer, dispatch, settle, appLogin, LABEL } from '../.harness/tools/ask.mjs';
@@ -151,6 +151,21 @@ ok(/inputs\.id/.test(wf.concurrency.group) && String(wf.concurrency['cancel-in-p
 ok(Object.keys(wf.on).join() === 'workflow_dispatch' && /github\.ref == 'refs\/heads\/main'/.test(job.if) && job['timeout-minutes'] <= 3 && job.environment === 'hands' && !controlProblems({ 'hands-answer.yml': text }).length, 'hands-answer runs only when dispatched, only from main, and is short');
 ok(/steps\.input\.outputs\.name/.test(tok.repositories) && tok['permission-issues'] === 'write' && tok['permission-pull-requests'] === 'write' && !Object.keys(tok).some((k) => /permission-(contents|administration|workflows|actions)/.test(k)) && /only this owner/.test(job.steps[0].run), 'its App token is for the one named repository of this owner and writes only comments; the inputs are checked first');
 ok(!/\$\{\{\s*inputs\./.test(job.steps.at(-1).run) && /--by "\$BY"/.test(job.steps.at(-1).run), 'the pressed values reach the tool only through the environment, never pasted into the script');
+
+// --- behind a session's proxy (K122): the command starts itself again with Node's own switch on
+{
+  const seen = [];
+  const proxy = createServer((q, res) => { seen.push(q.url); res.writeHead(200); res.end('[]'); }).on('connect', (q, s) => { seen.push(`CONNECT ${q.url}`); s.end('HTTP/1.1 403 Forbidden\r\n\r\n'); });
+  await new Promise((d) => proxy.listen(0, '127.0.0.1', d));
+  const at = `http://127.0.0.1:${proxy.address().port}`;
+  const file = new URL('../.harness/tools/ask.mjs', import.meta.url).pathname;
+  const go = (env) => new Promise((d) => { const c = spawn(process.execPath, [file, 'withdraw', '--repo', 'o/r', '--issue', '1', '--id', 'x'], { env: { PATH: process.env.PATH, GH_TOKEN: 't', HARNESS_GH_RETRY_MS: '0', HARNESS_GH_CACHE: 'off', GITHUB_API_URL: 'https://api.invalid', HTTPS_PROXY: at, ...env } }); let out = ''; c.stdout.on('data', (x) => { out += x; }); c.stderr.on('data', (x) => { out += x; }); c.on('close', (code) => d({ code, out })); });
+  const through = await go({}); const n1 = seen.length;
+  const off = await go({ GITHUB_ACTIONS: 'true' });
+  proxy.close();
+  ok(through.code === 1 && n1 > 0 && seen.every((u) => /api\.invalid/.test(u)), 'with HTTPS_PROXY set its calls go through the proxy, and the exit code comes back (fails without K122)');
+  ok(off.code === 1 && seen.length === n1, 'in Actions it starts nothing again');
+}
 
 // --- its GitHub client, pinned before the clean-up that shares it (0.56.1): what it sends, how it answers
 const pinServer = async () => {
