@@ -9,16 +9,13 @@
 # - `board` (text: the board's repository, owner/name) opens the Ops board as the App and pins it, once,
 #   before any host writes to it (S-034 A: the owner's own token never opens it); `retire` (text: the
 #   topics, e.g. kit,ops,daily) closes topics the owner no longer keeps (K039).
-# - hourly from 08:00 to 22:00 Damascus time, the tick: escalates every enrolled repository's silent
-#   problems open 3 hours to "Needs you" and sends problems held by a cap. OFF until the owner turns it
-#   on (Actions variable ALERTS_TICK=on): about 450 GitHub-hosted minutes a month (15 one-minute jobs a
-#   day, O13). While it is off, the daily drift check of hands-settings ticks this repository once a day,
-#   and a host's cron can tick every repository for free (alerts.md "Ticking").
+# - No schedule (K124): the hourly tick it carried was off unless ALERTS_TICK=on, and off its 15 starts a
+#   day were runs skipped by `if:`, rows in the Actions list and nothing else. The daily drift check of
+#   hands-settings ticks this repository once a day, a host's cron can tick every repository for free
+#   (alerts.md "Ticking"), and `tick` here runs by hand.
 name: hands-alerts
 
 on:
-  schedule:
-    - cron: '23 5-19 * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -41,8 +38,7 @@ concurrency:
 
 jobs:
   alerts:
-    # a skipped scheduled job starts no runner and costs no minutes
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.ALERTS_TICK == 'on')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: hands
@@ -69,7 +65,7 @@ jobs:
           permission-issues: write
       - env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
-          MODE: ${{ github.event_name == 'schedule' && 'tick' || inputs.mode }}
+          MODE: ${{ inputs.mode }}
           TOPIC: ${{ inputs.topic }}
           TEXT: ${{ inputs.text }}
           SELF: ${{ github.repository }}
