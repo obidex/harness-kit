@@ -14,7 +14,8 @@ The pull-request second reviewer's two points on 0.104.0, both real. No always-l
 - **`test-budget`** now runs `budget.mjs check --alert` as a program, so the check fails if the alert's level comes
   from the feed again; `test-wake` covers `--feed` and an unreadable feed. Both new checks fail on 0.104.1.
 
-TRIAL
+Trial: 4 of 4 projects green at 14455ca54bf4
+
 ## 0.104.1 · 2026-12-22 · a cloud thread may load a repository's skills (A15, K119)
 
 A prompt audit run by the owner on 22 Dec saw a several-repository cloud thread list the repositories' own skills
