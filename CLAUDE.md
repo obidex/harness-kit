@@ -20,8 +20,8 @@ is no `AGENTS.md` and no profile here. What is this repository's own:
 - **Decisions.** One file each, `decisions/K###.md` (`node .harness/tools/decisions.mjs next`; K052);
   `DECISIONS.md` holds K001-K050 and is closed. A rule's record is its catalogue row.
 
-In a Claude Projects cloud thread the repository's `.claude/settings.json`, hooks, skills and
-`.mcp.json` do not load (adapter A15): set `git config user.name` and `user.email` in each clone
-before the first commit, and edit files with the file tools (A16). This repository installs no
-`.claude/skills/`: when a rule names a kit skill (`correct`, `inbox`), read
-`.harness/templates/skills/<name>/SKILL.md` and follow it.
+In a Claude Projects cloud thread the repository's `.claude/settings.json`, hooks and `.mcp.json` do
+not load (adapter A15): set `git config user.name` and `user.email` in each clone before the first
+commit, and edit files with the file tools (A16). This repository installs no `.claude/skills/`: when
+a rule names a kit skill (`correct`, `inbox`), read `.harness/templates/skills/<name>/SKILL.md` and
+follow it.

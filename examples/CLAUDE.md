@@ -11,7 +11,7 @@ the kit files or the lock here: changes come through the kit's maintenance PRs (
 `.harness/profile.json` is this project's own: it changes by card. `AGENTS.md` is this
 project's own rulebook. This file adds only what is Claude-specific.
 
-In a Claude Projects cloud thread the repository's `.claude/settings.json`, hooks, skills and
-`.mcp.json` do not load (adapter A15): set `git config user.name` and `user.email` in each clone
-before the first commit, and when a rule names a skill, read
-`.claude/skills/<name>/SKILL.md` and follow it.
+In a Claude Projects cloud thread the repository's `.claude/settings.json`, hooks and `.mcp.json` do
+not load (adapter A15): set `git config user.name` and `user.email` in each clone before the first
+commit. When a rule names a skill the session does not list, read `.claude/skills/<name>/SKILL.md`
+and follow it.
