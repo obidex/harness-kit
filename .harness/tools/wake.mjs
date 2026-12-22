@@ -92,6 +92,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ghClient, ghPages } from './lib.mjs';
 import { guard, loadFeed } from './budget.mjs';
+import { viaProxy } from './inbox.mjs';
 
 export const WAKE = 'wake';
 export const CLAIM = 'coordinator-running';
@@ -129,7 +130,10 @@ export const START_WINDOW_MIN = 15;  // K057: a label-started run works only wit
 export const LEDGER_DAYS = 30;       // how far back the receipts are read
 export const CHAIN_VIAS = ['next', 'queue'];   // K127: a hand-off receipt's `chain`: the run that ended started its successor itself, for a named next item or the queue
 export const GATE_LIVE_MIN = 120;    // K127: a run that started this recently and wrote no "Run ended" is on: a gate start ends quietly
-export const GATE_ASK_MIN = 240;     // K127: a start receipt (job, hand-off, chain) this recent that no run took yet is still owed (over one 3-hour clock period)
+export const GATE_ASK_MIN = 300;     // K127: a start receipt (job, hand-off, chain) this recent that no run took yet is still owed: live plus one 3-hour clock period, so a
+                                     // run that ended late hides no ask; after a run that never ended an ask has no age limit
+export const GATE_OUTSIDE_MARK = '<!-- wake-gate-outside -->';   // K127: in a gate's "Run started": no chain receipt started this run, so it breaks a chain
+export const CHAIN_WINDOW_H = 24;    // K127: chain links older than this no longer count toward CHAIN_STOP for a run's own chain
 export const INBOX_LATE_MIN = 30;    // K127: a queued inbox request this old that no run started after starts a run (R030's 30 minutes)
 const HOUR = 3600e3, DAY = 24 * HOUR;
 
@@ -241,7 +245,7 @@ export function afterRun(open, next = []) {
  *  in: { event, label, issue: { number, open, labels, isState } | null, claim, paused, backstopOff,
  *        ledger, queue: [n] (issues stopped for good left out), work: [items], now, cap }
  *  out: { act: fire|release|empty|stuck|pause|stop-item|capped|none, why, target, via, sig, items, clearClaim, last, n } */
-export function decide({ event, label, issue = null, claim = false, paused = false, backstopOff = false, ledger: led = [], queue = [], work = [], now = Date.now(), cap = DAILY_CAP, unanswered = false, ended = false, spent = null, next = [] }) {
+export function decide({ event, label, issue = null, claim = false, paused = false, backstopOff = false, ledger: led = [], queue = [], work = [], now = Date.now(), cap = DAILY_CAP, unanswered = false, ended = false, spent = null, next = [], chainFrom = -Infinity }) {
   // K111: a wake the run that just ended spent (spentWake) is no queued wake: it never starts that run again
   if ((event === 'ended' || event === 'unlabeled') && spent != null) queue = queue.filter((n) => n !== spent);
   const fires = led.filter((e) => e.kind === 'fire');
@@ -311,7 +315,7 @@ export function decide({ event, label, issue = null, claim = false, paused = fal
     if (paused) return { act: 'none', why: `wakes are paused (${PAUSED}); only a run started by hand lifts it`, target };
     const fails = failStreak(led);
     if (fails >= STUCK_STOP) return { act: 'pause', why: `the last ${fails} starts failed`, target };
-    if (via === 'queue' && chainLength(fires) >= CHAIN_STOP) return { act: 'pause', why: `${CHAIN_STOP} runs in a row were started only by hand-offs between runs`, target };
+    if (via === 'queue' && chainLength(fires.filter((f) => f.at > chainFrom)) >= CHAIN_STOP) return { act: 'pause', why: `${CHAIN_STOP} runs in a row were started only by hand-offs between runs`, target };
   }
   if (recent.length >= cap) return { act: 'capped', why: `the daily cap is reached (${recent.length} of ${cap} runs in 24 h)`, target };
   if (target != null && total(target) >= ISSUE_TOTAL) return { act: 'stop-item', why: `#${target} already started ${total(target)} runs in ${LEDGER_DAYS} days`, target, items: [target] };
@@ -812,18 +816,19 @@ export function startMarkOf(text) {
   return typeof v === 'string' && v.trim().length >= 3 && v.trim().length <= 80 && !v.includes('\n') ? v.trim() : null;
 }
 
-/** K127: when runs started (USED_MARK, or the receiver's own start mark) and when a run said it ended (ENDED_MARK), in
- *  ms, oldest first; only comments by an account that may write. Pure. */
+/** K127: when runs started (USED_MARK, or the receiver's own start mark), which of those a gate started with no chain
+ *  receipt among its asks (GATE_OUTSIDE_MARK: an outside start, which breaks a chain), and when a run said it ended
+ *  (ENDED_MARK), in ms, oldest first; only comments by an account that may write. Pure. */
 export function runMarks({ comments = [], writers = new Set(), startMark = null }) {
-  const starts = [], ends = [];
+  const starts = [], ends = [], outside = [];
   for (const c of comments) {
     if (!writer(c, writers)) continue;
     const b = String(c.body || '').trimStart(), at = Date.parse(c.created_at);
     if (!Number.isFinite(at)) continue;
-    if (b.startsWith(USED_MARK) || (startMark && b.startsWith(startMark))) starts.push(at);
+    if (b.startsWith(USED_MARK) || (startMark && b.startsWith(startMark))) { starts.push(at); if (b.startsWith(USED_MARK) && b.includes(GATE_OUTSIDE_MARK)) outside.push(at); }
     else if (b.startsWith(ENDED_MARK)) ends.push(at);
   }
-  return { starts: starts.sort((a, b) => a - b), ends: ends.sort((a, b) => a - b) };
+  return { starts: starts.sort((a, b) => a - b), ends: ends.sort((a, b) => a - b), outside: outside.sort((a, b) => a - b) };
 }
 
 /** K127: the start receipts that are asks: every receipt (the job's, a hand-off's, a chain's) that was not marked
@@ -860,8 +865,9 @@ export function gateDecide({ now = Date.now(), starts = [], ends = [], asks = []
     return { act: 'nothing', why: `a run started ${Math.round((now - lastRun) / 60e3)} minutes ago and has not ended: it reads the queue, and its end chains the next run`, keys: [] };
   if (fires24h >= cap) return { act: 'nothing', why: `the daily cap is reached (${fires24h} of ${cap} starts in 24 h)`, keys: [] };
   const keys = [];
-  for (const a of asks) if ((lastRun == null || a.at > lastRun) && now - a.at < ask * 60e3 && !stopped.includes(a.issue)) keys.push(askKey(a));
   const died = lastRun != null && !ended;
+  // a run that never ended took nothing written after its start: such an ask has no age limit (it may have hidden a clock start)
+  for (const a of asks) if ((lastRun == null || a.at > lastRun) && (died || now - a.at < ask * 60e3) && !stopped.includes(a.issue)) keys.push(askKey(a));
   for (const q of queue) if (lastRun == null || died || q.wokenAt == null || q.wokenAt > lastRun || kept.includes(q.number)) keys.push(`wake:#${q.number}`);
   for (const r of inbox) if (now - r.createdAt >= late * 60e3 && (lastRun == null || lastRun < r.createdAt + late * 60e3)) keys.push(`inbox:${r.key}`);
   const uniq = [...new Set(keys)];
@@ -875,20 +881,24 @@ export function gateDecide({ now = Date.now(), starts = [], ends = [], asks = []
  *  in: { ledger, runStart (ms, this run's start; null when none was recorded), endedAt (ms, its "Run ended" after that
  *        start; null when none), named: [n] (its next items, open and not stopped), kept: [n], queue: [{ number,
  *        wokenAt }] (as gateDecide), during: [n|null] (issues of receipts written while it ran, open and not stopped;
- *        null for one that named none), paused, cap, now, task (runTask), byLabel }
+ *        null for one that named none), outside (runMarks: outside starts), paused, cap, now, task (runTask), byLabel }
  *  out: { act: start|nothing, why, target, chain: next|queue }
  *  Every cap and stop of decide holds: the daily and per-issue caps, a stop for good, the failed-start pause and the
- *  chain stop (CHAIN_STOP queue starts in a row; a named next item neither extends nor ends a chain, K118). A session
+ *  chain stop (CHAIN_STOP queue starts in a row since the last outside start and within CHAIN_WINDOW_H; a named next
+ *  item neither extends nor ends a chain, K118). A session
  *  sets no stop: where the job would pause or stop an item, the chain only ends and the clock takes the rest. */
-export function chainDecide({ ledger: led = [], runStart = null, endedAt = null, named = [], kept = [], queue = [], during = [], paused = false, cap = DAILY_CAP, now = Date.now(), task = null, byLabel = false }) {
+export function chainDecide({ ledger: led = [], runStart = null, endedAt = null, named = [], kept = [], queue = [], during = [], outside = [], paused = false, cap = DAILY_CAP, now = Date.now(), task = null, byLabel = false }) {
   const no = (why) => ({ act: 'nothing', why });
   if (endedAt == null) return no(`no "Run ended" after this run's start: post it first (\`wake.mjs ended\`)`);
   if (led.some((e) => e.kind === 'fire' && e.at >= endedAt)) return no('a start was already written after this run ended: one chain per run end, never twice');
   const fresh = queue.filter((q) => runStart == null || q.wokenAt == null || q.wokenAt > runStart).map((q) => q.number);
   const q = [...new Set([...named, ...kept, ...fresh, ...during.filter((n) => n != null)])];
-  let d = decide({ event: 'ended', ended: true, claim: false, paused, ledger: led, queue: q, next: named, now, cap });
+  // the chain stop counts only links after the last outside start (a clock or other gate start no chain receipt asked
+  // for: GATE_OUTSIDE_MARK) and within CHAIN_WINDOW_H, so old links never refuse every later chain
+  const chainFrom = Math.max(now - CHAIN_WINDOW_H * HOUR, ...outside);
+  let d = decide({ event: 'ended', ended: true, claim: false, paused, ledger: led, queue: q, next: named, now, cap, chainFrom });
   if (d.act === 'none' && !q.length && during.includes(null)) {
-    d = decide({ event: 'handoff', issue: null, paused, ledger: led, now, cap });
+    d = decide({ event: 'handoff', issue: null, paused, ledger: led, now, cap, chainFrom });
     if (d.act === 'fire') d = { ...d, via: 'queue', why: 'a start asked for while this run was on named no item' };
   }
   if (d.act === 'pause' || d.act === 'stop-item') return no(`${d.why}: the chain ends here and the clock start takes the rest (a session sets no stop)`);
@@ -1046,7 +1056,7 @@ async function readRun(repo) {
   const comments = [...byId.values()].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id ?? 0) - (b.id ?? 0));
   const writers = await writersOf(repo, comments);
   const led = ledger(comments, { writers });
-  const { starts, ends } = runMarks({ comments, writers, startMark: startMarkOf(file) });
+  const { starts, ends, outside } = runMarks({ comments, writers, startMark: startMarkOf(file) });
   const stopped = (await pages(`/repos/${repo}/issues?state=open&labels=${STOPPED}`)).map((i) => i.number);
   const paused = (await pages(`/repos/${repo}/issues?state=open&labels=${PAUSED}`)).length > 0;
   const queue = [];
@@ -1054,7 +1064,7 @@ async function readRun(repo) {
     if (i.number === st.number || names(i).includes(STOPPED)) continue;
     queue.push({ number: i.number, wokenAt: await wokenAtOrThrow(repo, i.number) });
   }
-  return { st, file, comments, writers, led, starts, ends, stopped, paused, queue, now, cap: Math.min(capOf(file), capFrom(process.env.WAKE_DAILY_CAP)) };
+  return { st, file, comments, writers, led, starts, ends, outside, stopped, paused, queue, now, cap: Math.min(capOf(file), capFrom(process.env.WAKE_DAILY_CAP)) };
 }
 
 /** K127: the queued inbox requests (inbox.mjs `requestOf`: the `inbox` label, a trusted author, State queued) of these
@@ -1089,11 +1099,14 @@ async function runGate(repo, { dry = false, inboxRepos = [repo] } = {}) {
   // the start is spent by one "Run started" record on the STATE issue (the mark `started` writes); of two gates at once
   // the older record wins, and the other takes its own back and ends quietly
   let mine;
-  try { mine = await gh('POST', `/repos/${repo}/issues/${s.st.number}/comments`, { body: `${USED_MARK}\nRun started (gate, K127: ${g.keys.join(' ')}).` }); }
+  const outside = !g.keys.some((k) => k.startsWith('chain'));
+  try { mine = await gh('POST', `/repos/${repo}/issues/${s.st.number}/comments`, { body: `${USED_MARK}\nRun started (gate, K127: ${g.keys.join(' ')}).${outside ? `\n${GATE_OUTSIDE_MARK}` : ''}` }); }
   catch (e) { return failed(`the start could not be recorded on #${s.st.number} (${String(e.message).slice(0, 160)})`); }
-  const takeBack = async () => { if (mine?.id) await gh('DELETE', `/repos/${repo}/issues/comments/${mine.id}`).catch(() => {}); };
+  // a record that cannot be taken back would hold every start for the live window: that is a failure, said so
+  const takeBack = async () => { if (!mine?.id) return true; return gh('DELETE', `/repos/${repo}/issues/comments/${mine.id}`).then(() => true, () => false); };
+  const kept = (ok) => (ok ? 'taken back' : `and could not be taken back (comment ${mine?.id}): remove it, or starts wait ${GATE_LIVE_MIN} minutes`);
   try {
-    if (!mine?.id || !writer(mine, await writersOf(repo, [mine]))) { await takeBack(); return failed(`the start was recorded on #${s.st.number} by an account that may not write there, so it would not count; taken back`); }
+    if (!mine?.id || !writer(mine, await writersOf(repo, [mine]))) return failed(`the start was recorded on #${s.st.number} by an account that may not write there, so it would not count; ${kept(await takeBack())}`);
     let seen = [];
     for (let i = 0; i < 4; i++) {
       const now2 = await stateComments(repo, s.st.number, DAY);
@@ -1102,8 +1115,11 @@ async function runGate(repo, { dry = false, inboxRepos = [repo] } = {}) {
       await new Promise((ok) => setTimeout(ok, Number(process.env.WAKE_REREAD_MS ?? 1500)));
     }
     const first = [...seen.filter((c) => c.id !== mine.id), mine].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id)[0];
-    if (first.id !== mine.id) { await takeBack(); return say('NOTHING', 'another run took this start first: it reads the queue'); }
-  } catch (e) { await takeBack(); return failed(`the start could not be read back (${String(e.message).slice(0, 160)}); its record is taken back`); }
+    if (first.id !== mine.id) {
+      if (!(await takeBack())) return failed(`another run took this start first, and this run's record ${kept(false)}`);
+      return say('NOTHING', 'another run took this start first: it reads the queue');
+    }
+  } catch (e) { return failed(`the start could not be read back (${String(e.message).slice(0, 160)}); its record is ${kept(await takeBack())}`); }
   say('START', g.why);
 }
 
@@ -1118,7 +1134,7 @@ async function runNext(repo, { dry = false } = {}) {
     const live = async (n) => { if (n == null) return null; if (n === s.st.number) return undefined; const i = await gh('GET', `/repos/${repo}/issues/${n}`); return i.state === 'open' && !names(i).includes(STOPPED) ? n : undefined; };
     const keepOpen = async (l) => { const out = []; for (const n of l) { const v = await live(n); if (v !== undefined) out.push(v); } return out; };
     const during = end ? await keepOpen(receiptAsks(s.led).filter((a) => (runStart == null || a.at > runStart) && a.at < end.at).map((a) => a.issue)) : [];
-    d = chainDecide({ ledger: s.led, runStart, endedAt: end?.at ?? null, named: end ? await keepOpen(end.next) : [], kept: end ? await keepOpen(end.keep) : [], queue: s.queue, during,
+    d = chainDecide({ ledger: s.led, runStart, endedAt: end?.at ?? null, named: end ? await keepOpen(end.next) : [], kept: end ? await keepOpen(end.keep) : [], queue: s.queue, during, outside: s.outside,
       paused: s.paused, cap: s.cap, now: Date.now(), task: runTaskOf(s.file), byLabel: labelStartOf(s.file) });
   } catch (e) { return failed(`a read failed, so no chain is decided (${String(e.message).slice(0, 200)})`); }
   if (d.act !== 'start') return say('NOTHING', d.why);
@@ -1130,8 +1146,10 @@ async function runNext(repo, { dry = false } = {}) {
   try { mine = await gh('POST', `/repos/${repo}/issues/${s.st.number}/comments`, { body: `${HANDOFF_MARK}${JSON.stringify({ issue: d.target, via: 'handoff', from: repo, seen, rule: HANDOFF_RULE, chain: d.chain })} -->\nChained start (K127): the run ended and work waits${at ? ` (${at.trim()})` : ''}; the run starts its successor itself.` }); }
   catch (e) { return failed(`the chain receipt could not be written on #${s.st.number} (${String(e.message).slice(0, 160)})`); }
   let counts = false;
-  try { counts = !!mine?.id && writer(mine, await writersOf(repo, [mine])); } catch { /* unread: not a receipt that counts */ }
-  if (!counts) { if (mine?.id) await gh('DELETE', `/repos/${repo}/issues/comments/${mine.id}`).catch(() => {}); return say('NOTHING', `this account's receipt does not count in ${repo} (it may not write there), so nothing starts`); }
+  const drop = () => (mine?.id ? gh('DELETE', `/repos/${repo}/issues/comments/${mine.id}`).then(() => 'taken back', () => `not taken back (comment ${mine.id})`) : 'none written');
+  try { counts = !!mine?.id && writer(mine, await writersOf(repo, [mine])); }
+  catch (e) { return failed(`whether this account may write in ${repo} could not be read (${String(e.message).slice(0, 120)}), so nothing starts; the receipt is ${await drop()}`); }
+  if (!counts) { const how = await drop(); return how === 'taken back' ? say('NOTHING', `this account's receipt does not count in ${repo} (it may not write there), so nothing starts`) : failed(`this account's receipt does not count in ${repo}, and it is ${how}`); }
   // the item waits as a queued wake too, so the run that starts sees it in its queue
   if (d.target != null) await gh('POST', `/repos/${repo}/issues/${d.target}/labels`, { labels: [WAKE] }).catch(() => {});
   say('START', `${task} (${repo}${at}): ${d.why}. Call fire_trigger once with this id and no text; never twice. If the call is refused, run \`node .harness/tools/wake.mjs handoff --repo ${repo}${d.target != null ? ` --issue ${d.target}` : ''} --failed "<the error>"\``);
@@ -1263,5 +1281,6 @@ async function main() {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  viaProxy();   // K122, as inbox.mjs: in a session behind a proxy, start again with NODE_USE_ENV_PROXY so fetch uses it
   main().catch((e) => { console.error(`wake: ${e.message}`); process.exit(1); });
 }

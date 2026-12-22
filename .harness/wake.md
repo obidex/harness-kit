@@ -185,7 +185,7 @@ the next run, and a task a session creates can carry its own clock.
 
 | Line | When | The run |
 | --- | --- | --- |
-| `WAKE-GATE: START <why>` | an ask no run took yet: a start receipt (the job's, a hand-off's, a chain's) newer than the last run start and under 4 hours old; an open `wake` item (not `wake-stopped`) labelled after the last run start, kept by its end, or left by a run that never ended; a queued `inbox` request 30 minutes old that no run started after | goes on; the gate wrote "Run started" on the STATE issue, which spends the ask (of two gates at once the older record wins) |
+| `WAKE-GATE: START <why>` | an ask no run took yet: a start receipt (the job's, a hand-off's, a chain's) newer than the last run start and under 5 hours old (with no age limit when that run never ended); an open `wake` item (not `wake-stopped`) labelled after the last run start, kept by its end, or left by a run that never ended; a queued `inbox` request 30 minutes old that no run started after | goes on; the gate wrote "Run started" on the STATE issue, which spends the ask (of two gates at once the older record wins) |
 | `WAKE-GATE: NOTHING <why>` | a run started under 2 hours ago and wrote no "Run ended" (it reads the queue, and its end chains the next); the daily cap; nothing asked | writes nothing anywhere, resolves its thread, ends |
 | `WAKE-GATE: OFF <why>` | `wake-paused` is on | the same as NOTHING |
 | `WAKE-GATE: FAILED <why>` (exit 1) | any read failed (a 403, an outage, a cut-off listing): never a quiet NOTHING | tells the coordinator in one line, resolves, ends |
@@ -193,15 +193,19 @@ the next run, and a task a session creates can carry its own clock.
 A run start is the gate's "Run started" (the mark `started` writes) or the project's own first comment on the STATE
 issue, named as `"startMark"` in `.github/wake.json` (the text it starts with); "Run ended" is `wake.mjs ended`'s mark.
 Only comments by an account that may write count (K065). The windows fit the 3-hour clock: **live 120 minutes** (under
-the clock, so a run that died never hides more than one clock start), **ask 240 minutes** (over the clock, so the next
-clock start always sees an ask that no session start took), **inbox 30 minutes**. A `wake` item or a request is state, not
+the clock, so a run that died never hides more than one clock start), **ask 300 minutes** (live plus one clock
+period, so an ask written early in a run that hid one clock start is still seen at the next), and no age limit for an ask
+written after the start of a run that never ended (it may have hidden a clock start), **inbox 30 minutes**. A `wake` item or a request is state, not
 an ask, so it has no age limit: one run takes it, and it asks again only when it is woken again (K111's spent wake). A run
 still going after 2 hours no longer counts as on, so a clock start may run beside it: keep runs short.
 
 **The chain, the last step:** `node .harness/tools/wake.mjs ended --repo <owner/name> [--next <n>] [--keep <n>] --chain`
 (or `ended` and then `wake.mjs next --repo <owner/name>`). It posts "Run ended" as before, then takes the job's own
 decision on "Run ended" (K100, K111, K118) itself, with every cap and stop: the daily and per-issue caps, a stop for good,
-the failed-start pause, and the chain stop for queue starts (a named next item neither extends nor ends a chain). It
+the failed-start pause, and the chain stop for queue starts (a named next item neither extends nor ends a chain). The
+chain stop counts only links of the last 24 hours after the last outside start: a gate start that no chain receipt
+asked for (a clock start, a hand-off, a person's `wake`) marks its "Run started" so and breaks a chain, as an outside
+wake does for the job; a `wake` set while a run is on is counted as a link, since it cannot be told from the run's own. It
 chains a named next or kept item, a `wake` set while the run was on, or a start some session asked for while the run was
 on (a hand-off the run's own gate turned away); a `wake` the run saw at its start and left is spent. A session sets no
 stop: where the job would pause or stop an item, the chain only ends and the clock takes the rest. Its last line:
@@ -230,8 +234,9 @@ triggers, the old run task) once the new task has shown one clock start and one 
    no such line: send the coordinator one line naming the error, resolve this thread, and end.
 …  (the project's own steps: read STATE, the board and the `wake` queue; work; rewrite STATE.)
 N. As the very last GitHub step, remove `coordinator-running` from the STATE issue if it is there. Then run
-   `node .harness/tools/wake.mjs ended --repo <owner/name> --chain`, adding `--next <n>` (the top ranked open item you
-   did not finish) when ranked work remains and no `wake` is queued. Only when its last line starts `WAKE-NEXT: START`,
+   `node .harness/tools/wake.mjs ended --repo <owner/name> --chain`, adding `--next <n>` only for a card a run could
+   move now: the top ranked open item you did not finish that no thread, product, date or other wait holds. When every
+   card left is held, name none: chains of runs that find nothing to move waste starts. Only when its last line starts `WAKE-NEXT: START`,
    call fire_trigger once, with no text, on the id that line names: that starts the next run now. Never fire on any
    other line and never twice; if the call is refused, run the `--failed` line it printed. Then post your one
    DONE/WAITING/STOPPED reply and resolve the thread when nothing is owed.

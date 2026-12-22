@@ -9,11 +9,14 @@ For the next release; no version is set here. No always-loaded text and no adapt
 
 - **`wake.mjs gate --repo <r> [--inbox-repos …]`**, the first step of every run: `WAKE-GATE: START | NOTHING | OFF |
   FAILED`. NOTHING while a run started under 120 minutes ago has no "Run ended"; START for an ask no run took (a start
-  receipt under 240 minutes old, a `wake` item woken since the last run, a queued inbox request 30 minutes old); OFF
+  receipt under 300 minutes old, or any age after a run that never ended; a `wake` item woken since the last run; a
+  queued inbox request 30 minutes old); OFF
   while paused; FAILED with exit 1 when a read fails. START writes "Run started", which spends the ask.
 - **`wake.mjs next --repo <r>`, or `ended … --chain`**, the last step: the job's own decision on "Run ended" (K100,
   K111, K118), taken by the run with every cap and stop; on `WAKE-NEXT: START <runTask>` the run calls `fire_trigger`
-  once. Its receipt is a hand-off receipt marked `chain`.
+  once. Its receipt is a hand-off receipt marked `chain`; the chain stop counts only links of the last 24 hours after
+  the last outside start (a gate start no chain asked for marks its "Run started" so).
+- **`wake.mjs` starts itself again through the session's proxy** (`NODE_USE_ENV_PROXY`), as `inbox.mjs` does (K122).
 - **`wake.md` "One start path"**: why, the windows, setup, and the run prompt's start and end to copy.
   `.github/wake.json` may name the project's own start comment (`startMark`).
 
