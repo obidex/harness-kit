@@ -8,12 +8,13 @@ Each version is the tag `v<version>` on this repository, never moved (K003). Pro
 The all-projects rules audit for Opus 5.6, and the owner's word of 22 Dec: no question to him, not even on design.
 Always-loaded text changed, so this release carries a replay result.
 
-- **O03** (K117): take your recommendation and report it; never ask him or wait, design included. Money unchanged:
-  nothing is spent without "pay"; do the free thing and report the paid option.
+- **O03** (K117): take your recommendation and report it; never ask him or wait, design included. Money stays his:
+  nothing is spent without "pay"; the free option goes ahead and a paid choice goes to him as one A/B with prices
+  while the work carries on.
 - **O01, O02, O12** (K117): design approval leaves the reserved list; his computer and browsers are used without
   asking; at most one click left to him; two irreversible readings: the more reversible one, said.
 - **Core**: C03, C04, C14, C19, C23, C24, C27, C28, C29 shorter or clearer; no meaning changed. core.md 8,348 to
-  8,224 bytes; owner-defaults.md 4,541 to 4,538 with the new rule in.
+  8,224 bytes; owner-defaults.md 4,541 to 4,540 with the new rule in.
 - **Lookup docs**: adapter, models (Opus 5.6), wake, review, hands, alerts, ci, README, metrics, inbox,
   owner-steps, bulk, decisions, permission-line, usage, owner-pulls, playground, project-specific and the
   `correct` and `inbox` skills: history, old version conditions and repeats removed, stale statements fixed. The
