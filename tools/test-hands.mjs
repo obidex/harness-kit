@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { plan, envProtections, covers, validate, controlProblems, controlUpdate, controlCopyProblems, unsafe, paused, keepAction, keepHours, watched, api, mergeWaits, mergeRequest, mergeRequestId, autoCandidate, autoPick, checksState, keepsAutoMerge, kitHold, staleRed } from '../.harness/tools/hands.mjs';
+import { plan, envProtections, covers, validate, strictProblems, controlProblems, controlUpdate, controlCopyProblems, unsafe, paused, keepAction, keepHours, watched, api, mergeWaits, mergeRequest, mergeRequestId, autoCandidate, autoPick, checksState, keepsAutoMerge, kitHold, staleRed } from '../.harness/tools/hands.mjs';
 import { body as inboxBody, parse as inboxParse } from '../.harness/tools/inbox.mjs';
 import { parseYaml, validateSchema } from '../.harness/tools/lib.mjs';
 import { glob, renderWindow } from '../.harness/tools/review.mjs';
@@ -25,19 +25,19 @@ const ruleset = (strict) => ({
 });
 const desired = {
   repository: { allow_auto_merge: true, delete_branch_on_merge: true, squash_merge_commit_title: 'PR_TITLE', squash_merge_commit_message: 'BLANK' },
-  rulesets: [ruleset(true)],
+  rulesets: [ruleset(false)],
   labels: [{ name: 'blocker', color: 'B60205', description: 'Blocks the merge' }],
 };
 // what GitHub returns: more fields than the file names, rules in another order
 const liveRuleset = (strict) => ({ id: 7, source_type: 'Repository', ...ruleset(strict), rules: [...ruleset(strict).rules].reverse().map((r) => ({ ...r, parameters: { ...r.parameters, extra_default: false } })) });
-const matching = { repository: { allow_auto_merge: true, delete_branch_on_merge: true, squash_merge_commit_title: 'PR_TITLE', squash_merge_commit_message: 'BLANK', has_wiki: true }, rulesets: [liveRuleset(true)], labels: [{ name: 'blocker', color: 'b60205', description: 'Blocks the merge' }, { name: 'other', color: '000000' }] };
+const matching = { repository: { allow_auto_merge: true, delete_branch_on_merge: true, squash_merge_commit_title: 'PR_TITLE', squash_merge_commit_message: 'BLANK', has_wiki: true }, rulesets: [liveRuleset(false)], labels: [{ name: 'blocker', color: 'b60205', description: 'Blocks the merge' }, { name: 'other', color: '000000' }] };
 
 // plan: no writes when live already matches, extra live fields and order aside
 ok(plan('o/r', desired, matching).length === 0, 'a live repository that matches its file needs no write');
 ok(covers({ a: 1, b: { c: 2, d: 3 } }, { b: { c: 2 } }) && !covers({ b: { c: 2 } }, { b: { c: 3 } }), 'covers: live may carry more, never differ');
 
 // plan: each difference is one write of the right shape
-const drifted = { ...matching, repository: { allow_auto_merge: false, delete_branch_on_merge: true, squash_merge_commit_title: 'PR_TITLE', squash_merge_commit_message: 'BLANK' }, rulesets: [liveRuleset(false)], labels: [] };
+const drifted = { ...matching, repository: { allow_auto_merge: false, delete_branch_on_merge: true, squash_merge_commit_title: 'PR_TITLE', squash_merge_commit_message: 'BLANK' }, rulesets: [liveRuleset(true)], labels: [] };
 const steps = plan('o/r', desired, drifted);
 ok(steps.length === 3, `three writes for three differences (${steps.map((s) => s.what).join(' | ')})`);
 ok(steps[0].call.method === 'PATCH' && steps[0].call.path === '/repos/o/r' && JSON.stringify(steps[0].call.body) === '{"allow_auto_merge":true}', 'repository: only the differing key is sent');
@@ -106,15 +106,26 @@ ok(validate({ ...desired, repository: { ...desired.repository, squash_merge_comm
 ok(validate({ ...desired, repository: { allow_auto_merge: true, squash_merge_commit_message: 'BLANK' } }, root).some((e) => e.includes('"PR_TITLE"')), 'a blank squash body with no title in the file is refused: the live title may be the one GitHub refuses with it');
 ok(validate(desired, root).every((e) => !e.includes('"PR_TITLE"')), 'the pull-request title with a blank body is accepted');
 ok(unsafe(defaultBody).length === 0, 'apply still accepts a live file it accepted before (the body rule is checked on the pull request only)');
-const ghost = { ...desired, rulesets: [{ ...ruleset(true), rules: [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'ci-ok' }] } }] }] };
+const ghost = { ...desired, rulesets: [{ ...ruleset(false), rules: [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'ci-ok' }] } }] }] };
 ok(validate(ghost, root).some((e) => e.includes('"ci-ok" is not a job')), 'a required check no job produces is refused (it would block every merge)');
 ok(validate({ repository: { allow_auto_merge: true } }, root).some((e) => e.includes('auto-merge would merge at once')), 'auto-merge without a required check is refused');
 ok(validate({ repository: { allow_auto_merge: 'yes' } }, root).length > 0 && validate({ repository: {}, extra: 1 }, root).length > 0, 'the schema refuses wrong types and unknown keys');
 ok(validate({ ...desired, rulesets: [], prune: { rulesets: true } }, root).some((e) => e.includes('delete all branch protection')), 'pruning rulesets with no active branch ruleset named is refused');
 {
+  // K124: the "must be up to date" rule on the default branch re-runs every other ready pull request after each merge
+  const strictOn = (over = {}) => ({ ...desired, rulesets: [{ ...ruleset(true), ...over }] });
+  const said = (f) => validate(f, root).filter((e) => /strict_required_status_checks_policy true on the default branch/.test(e));
+  ok(said(strictOn()).length === 1 && /ruleset "main-protection".*set it false; the required checks stay required/.test(said(strictOn())[0]) && said(desired).length === 0
+    && strictProblems(strictOn({ conditions: { ref_name: { include: ['refs/heads/main'], exclude: [] } } })).length === 1 && strictProblems(strictOn({ conditions: { ref_name: { include: ['~ALL'], exclude: [] } } })).length === 1,
+    'a settings file that turns the up-to-date rule on for the default branch is refused, by name, with the fix; off, the same file passes');
+  ok(strictProblems(strictOn({ enforcement: 'disabled' })).length === 0 && strictProblems(strictOn({ conditions: { ref_name: { include: ['refs/heads/release/*'], exclude: [] } } })).length === 0
+    && strictProblems(strictOn({ conditions: { ref_name: { include: ['~ALL'], exclude: ['~DEFAULT_BRANCH'] } } })).length === 0,
+    'only an active ruleset that reaches the default branch counts: a disabled one, another branch, or the default branch excluded is left alone');
+}
+{
   // K120: a required check whose only workflow starts for some paths would hold every other pull request for ever
   const wfAt = (f, t) => writeFileSync(join(root, '.github/workflows', f), t);
-  const needs = (context) => ({ ...desired, rulesets: [{ ...ruleset(true), rules: [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context }] } }] }] });
+  const needs = (context) => ({ ...desired, rulesets: [{ ...ruleset(false), rules: [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context }] } }] }] });
   const auditText = readFileSync(join(new URL('..', import.meta.url).pathname, '.harness/templates/workflows/harness-audit.yml'), 'utf8');
   wfAt('harness-audit.yml', auditText);
   ok(validate(needs('harness-audit'), root).some((e) => /"harness-audit" comes only from harness-audit\.yml, which starts for some paths only/.test(e)) && validate(needs('ci'), root).length === 0,
@@ -133,13 +144,13 @@ ok(validate({ ...desired, rulesets: [], prune: { rulesets: true } }, root).some(
 rmSync(root, { recursive: true, force: true });
 
 // the writes keep what the file does not manage
-const noBypass = { ...desired, rulesets: [(({ bypass_actors, ...r }) => r)(ruleset(true))] };
+const noBypass = { ...desired, rulesets: [(({ bypass_actors, ...r }) => r)(ruleset(false))] };
 const admin = { actor_id: 5, actor_type: 'RepositoryRole', bypass_mode: 'always' };
-const keep = plan('o/r', noBypass, { ...matching, rulesets: [{ ...liveRuleset(false), bypass_actors: [admin] }] });
+const keep = plan('o/r', noBypass, { ...matching, rulesets: [{ ...liveRuleset(true), bypass_actors: [admin] }] });
 ok(keep.length === 1 && keep[0].call.method === 'PUT' && JSON.stringify(keep[0].call.body.bypass_actors) === JSON.stringify([admin]), 'a bypass list the file leaves out is kept on a replace');
 ok(!covers([{ actor_id: 1, actor_type: 'Team' }], [{ actor_id: 1, actor_type: 'Integration' }]), 'bypass actors are matched by type and id, not id alone');
 const tagRs = { id: 9, name: 'tags', target: 'tag', enforcement: 'active', conditions: {}, rules: [{ type: 'deletion' }] };
-ok(!plan('o/r', { ...desired, prune: { rulesets: true } }, { ...matching, rulesets: [liveRuleset(true), tagRs] }).some((s) => s.call.method === 'DELETE'), 'pruning branch rulesets never deletes a tag ruleset');
+ok(!plan('o/r', { ...desired, prune: { rulesets: true } }, { ...matching, rulesets: [liveRuleset(false), tagRs] }).some((s) => s.call.method === 'DELETE'), 'pruning branch rulesets never deletes a tag ruleset');
 ok(unsafe({ repository: { allow_auto_merge: true } }).length === 1, 'plan and apply refuse the same unsafe files as validate');
 
 // the control repository: the App key only on main, never on a repository event
@@ -253,8 +264,8 @@ ok(paused('o/r', 'x/y, o/r') && paused('O/R', '*') && !paused('o/r', 'o/rr x/y')
 
 // drift and apply end to end, against a stand-in GitHub API (K008: unchanged repos cost no job)
 const world = () => ({
-  'o/same': { file: desired, repository: { ...matching.repository }, rulesets: [liveRuleset(true)], labels: [...matching.labels] },
-  'o/drift': { file: desired, repository: { ...matching.repository }, rulesets: [liveRuleset(true)], labels: [] },
+  'o/same': { file: desired, repository: { ...matching.repository }, rulesets: [liveRuleset(false)], labels: [...matching.labels] },
+  'o/drift': { file: desired, repository: { ...matching.repository }, rulesets: [liveRuleset(false)], labels: [] },
   'o/none': { file: null, repository: {}, rulesets: [], labels: [] },
 });
 const serve = (state, { sticky = true } = {}) => new Promise((done) => {
@@ -307,7 +318,7 @@ const run = (srv, args, env = {}) => new Promise((done) => {
 });
 {
   // export: a private repository answers 405 for interaction limits (it has none): the field is left out, not a failure
-  const state = { ...world(), 'o/private': { private: true, file: null, repository: { ...matching.repository }, rulesets: [liveRuleset(true)], labels: [...matching.labels] },
+  const state = { ...world(), 'o/private': { private: true, file: null, repository: { ...matching.repository }, rulesets: [liveRuleset(false)], labels: [...matching.labels] },
     'o/limited': { file: null, repository: { ...matching.repository }, rulesets: [], labels: [], interaction: { limit: 'existing_users', origin: 'repository', expires_at: '2027-01-01T00:00:00Z' } } };
   const srv = await serve(state);
   const ex = await run(srv, ['export', '--repo', 'o/private']);

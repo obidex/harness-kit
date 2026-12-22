@@ -3,6 +3,23 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.106.0 · 2026-12-22 · content is tested once: no up-to-date rule, the default branch batches, waste measured (K124)
+
+Runner time spent re-checking content that did not change. No always-loaded text changed, so no replay result.
+
+- **The standard (`ci.md` §6):** no "must be up to date" rule (required checks stay required); the default branch's
+  suite runs in one group that is never cancelled, so merges during a run collapse into one waiting run; a pull
+  request's superseded run cancels itself; the default branch skips a tree its pull request already passed green.
+- **`hands.mjs validate` refuses** a settings file whose active ruleset on the default branch sets
+  `strict_required_status_checks_policy` to `true` (a failure, like its other findings). A project that still has it
+  turns it off by its own card with this update.
+- **`ci-repeats.mjs` reports waste**: same + retry + bot + base, in hours, a week and as a share of all runner time, in
+  `--json` (`waste`) and `--md` (a last column); `--waste-limit P` marks each repository over or under and exits 0.
+  Every earlier field is unchanged. The limit is 15% a day (`metrics.md` §4).
+- **The kit itself:** its settings file turns the rule off; its `check` workflow cancels only pull request runs.
+
+Trial: TRIAL_LINE
+
 ## 0.105.0 · 2026-12-22 · the short jobs start only when there is something to do; a request filed by hand wakes; tool faults (K120, K121, K122)
 
 What the kit's own workflows cost while idle, one request nobody heard, and the tool faults two projects listed. No

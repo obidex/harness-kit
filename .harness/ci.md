@@ -211,6 +211,21 @@ reviewer started). Plain CI spends only the first.
 - **Without the "must be up to date" rule, do not bring a pull request up to date** except to clear a
   conflict GitHub reports; each merge of the base is a full run of every check.
 
+**The standard: content is tested once (K124).** Four parts, $0, no merge queue (a personal account has none):
+
+1. **No "must be up to date" rule.** Required checks stay required; `strict_required_status_checks_policy` is
+   `false`, so a pull request merges on its own green checks. `hands.mjs validate` refuses it `true` on the
+   default branch.
+2. **The default branch batches.** Its full suite runs in one concurrency group with `cancel-in-progress: false`:
+   merges during a run collapse into one waiting run of the newest tree (GitHub keeps only the newest waiting
+   run). A red default branch gets a fix-forward or a revert (C13).
+3. **A superseded pull request run cancels itself**: a group per pull request (or ref), `cancel-in-progress: true`.
+   A project may let a run started by an edit wait instead of cancelling.
+4. **Unchanged content is never tested again**: the default branch skips a tree its pull request already passed
+   green (`ci-repeats` counts such a run as `same`).
+
+Waste (`metrics.md` §4) shows whether it holds: under 15% of runner time a day.
+
 ## 7. Records a check compares against (K104)
 
 Some checks compare a file's bytes with a record written beside the code, such as an issue that shows

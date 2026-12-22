@@ -261,6 +261,8 @@ ok(String(hc.on.push?.branches).replace(/[\[\]\s]/g, '') === 'main' && hcBody.if
   && hc.concurrency['cancel-in-progress'] === "${{ github.event_name == 'pull_request' }}", 'hands-check also runs on each merge to main: every check but the description\'s, and a run on main is never cancelled');
 const kc = parseYaml(readFileSync(join(kit, '.github/workflows/check.yml'), 'utf8'));
 ok(kc.on.pull_request.types.includes('edited') && kc.jobs.kit.steps.some((s) => /guard\.mjs pr-body/.test(s.run || '')), 'the kit\'s own check-kit judges the description too');
+ok(kc.concurrency.group === 'check-${{ github.ref }}' && kc.concurrency['cancel-in-progress'] === "${{ github.event_name == 'pull_request' }}" && String(kc.on.push?.branches).replace(/[\[\]\s]/g, '') === 'main',
+  'the kit\'s own check: a newer push cancels its pull request\'s older run; a run on main is never cancelled, so merges batch into one waiting run (K124)');
 
 // --- every kit workflow template and the kit's own workflows follow A18 and A19 ------------------------
 const all = [...readdirSync(tplDir).map((f) => join(tplDir, f)), ...readdirSync(join(kit, '.harness/templates/hands')).map((f) => join(kit, '.harness/templates/hands', f)),
