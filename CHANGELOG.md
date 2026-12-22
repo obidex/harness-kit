@@ -3,6 +3,27 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.105.0 · 2026-12-22 · the short jobs start only when there is something to do; a request filed by hand wakes (K120)
+
+What the kit's own workflows cost while idle, and one request nobody heard. No always-loaded text changed, so no replay result.
+
+- **`harness-scrub`** starts only for a text that may hold something to clean (`GATE` in `scrub.mjs`, wider than every
+  pattern); any other comment is skipped before a runner is asked.
+- **`harness-review`** does not start while its switch is off: the end time of `.github/harness-review.json` is written
+  into the workflow (`harness.mjs lanes`; `review.mjs window --write` for a repository's own copy), and `status`, the audit
+  (A04) and `control-check` fail while the two disagree. It no longer starts after `harness-scrub`.
+- **`harness-audit`** starts only for the files it reads, and not for an edited description. It must never be a
+  required check: `hands.mjs validate` and the audit (A11) refuse one that only a path-bound workflow makes.
+- **`harness-inbox`**: a trusted author's `inbox` issue with no inbox-id wakes the coordinator too, once, and
+  `inbox.mjs pending` lists it. Where runs start by label, the job sets `wake` and starts `harness-wake.yml` itself
+  (new permission on this job alone: `actions: write`).
+- Concurrency groups of scrub, review and inbox are on the job, so a skipped run never replaces a waiting one.
+- The wake channel's commit ends `[skip ci]`; `models.md` names model versions in one paragraph.
+- Checks: `test-scrub`, `test-stale`, `test-review`, `test-harness`, `test-hands`, `test-guard`, `test-inbox`, `test-wake`; the
+  new ones fail on 0.104.2.
+
+Trial: not yet run on this version
+
 ## 0.104.2 · 2026-12-22 · the next-item guard reads the feed too (K118)
 
 The pull-request second reviewer's two points on 0.104.0, both real. No always-loaded text changed, so no replay result.

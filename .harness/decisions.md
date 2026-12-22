@@ -34,7 +34,7 @@ a thread takes its number late: after its work is built, with the default branch
 
 Where the edit is made (K079): `node .harness/tools/precheck.mjs` holds this change in about a second (a
 decision edited, the log losing lines, the register, a cap), and `--install` makes it the clone's pre-commit
-hook; `harness-audit` runs it on every pull request. A laptop session may also run it after each edit of a
+hook; `harness-audit` runs it on every pull request that touches a decision, a state file or the kit (K120). A laptop session may also run it after each edit of a
 decision file (a `PostToolUse` hook on Edit and Write in the project's own `.claude/settings.json`).
 
 `node .harness/tools/decisions.mjs check` fails when a file is not named `<ID>.md`, when its first

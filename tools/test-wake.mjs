@@ -1068,6 +1068,9 @@ ok(/created/.test(String(wf.on.issue_comment?.types)) && /issue_comment:\n    ty
   'K100: a new comment runs the job only when it starts with the "Run ended" mark, as the `ended` event, with no issue');
 ok(String(wf.on.schedule?.[0]?.cron || wf.on.schedule).includes('* * *') && job.concurrency?.group === 'harness-wake' && !wf.concurrency, 'one daily backstop, one decision at a time, the group on the job so a skipped comment displaces no pending decision (K100)');
 
+ok(Object.hasOwn(wf.on.workflow_dispatch.inputs, 'via') && /inputs\.via == 'inbox' && 'labeled' \|\| github\.event_name \}\}/.test(text) && /LABEL: \$\{\{ github\.event\.label\.name \|\| inputs\.via == 'inbox' && 'wake' \|\| '' \}\}/.test(text),
+  'K120: a start by harness-inbox (`via: inbox`) counts as the wake label, never as a start by hand, which would lift a pause');
+
 // its GitHub client, pinned before the clean-up that shares it (0.56.1)
 ok(ghHeads.filter((h) => h['user-agent'] === 'harness-wake').length > 50 && ghHeads.every((h) => h.authorization === 'Bearer t' && ['harness-wake', 'harness-stale'].includes(h['user-agent']) && h.accept === 'application/vnd.github+json'),
   'its GitHub client sends GH_TOKEN and its own user-agent (the backstop\'s stale-work read keeps the stale tool\'s)');

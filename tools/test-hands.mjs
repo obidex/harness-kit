@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { plan, envProtections, covers, validate, controlProblems, controlUpdate, controlCopyProblems, unsafe, paused, keepAction, keepHours, watched, api, mergeWaits, mergeRequest, mergeRequestId, autoCandidate, autoPick, checksState, keepsAutoMerge, kitHold, staleRed } from '../.harness/tools/hands.mjs';
 import { body as inboxBody, parse as inboxParse } from '../.harness/tools/inbox.mjs';
 import { parseYaml, validateSchema } from '../.harness/tools/lib.mjs';
+import { glob, renderWindow } from '../.harness/tools/review.mjs';
 import { spawnSync } from 'node:child_process';
 
 let n = 0;
@@ -110,6 +111,25 @@ ok(validate(ghost, root).some((e) => e.includes('"ci-ok" is not a job')), 'a req
 ok(validate({ repository: { allow_auto_merge: true } }, root).some((e) => e.includes('auto-merge would merge at once')), 'auto-merge without a required check is refused');
 ok(validate({ repository: { allow_auto_merge: 'yes' } }, root).length > 0 && validate({ repository: {}, extra: 1 }, root).length > 0, 'the schema refuses wrong types and unknown keys');
 ok(validate({ ...desired, rulesets: [], prune: { rulesets: true } }, root).some((e) => e.includes('delete all branch protection')), 'pruning rulesets with no active branch ruleset named is refused');
+{
+  // K120: a required check whose only workflow starts for some paths would hold every other pull request for ever
+  const wfAt = (f, t) => writeFileSync(join(root, '.github/workflows', f), t);
+  const needs = (context) => ({ ...desired, rulesets: [{ ...ruleset(true), rules: [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context }] } }] }] });
+  const auditText = readFileSync(join(new URL('..', import.meta.url).pathname, '.harness/templates/workflows/harness-audit.yml'), 'utf8');
+  wfAt('harness-audit.yml', auditText);
+  ok(validate(needs('harness-audit'), root).some((e) => /"harness-audit" comes only from harness-audit\.yml, which starts for some paths only/.test(e)) && validate(needs('ci'), root).length === 0,
+    'a settings file that requires harness-audit, which starts only for its paths, is refused: any other pull request would wait for ever; a check from a workflow with no path filter is fine');
+  const job = (filter) => `name: x\non:\n  pull_request:\n    ${filter}: ['docs/**']\njobs:\n  docs:\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n`;
+  wfAt('a.yml', job('paths'));
+  const one = validate(needs('docs'), root).length;
+  wfAt('b.yml', job('paths-ignore'));
+  ok(one === 1 && validate(needs('docs'), root).length === 0, 'the same for a project\'s own workflow; a pair that covers every path between them (paths and paths-ignore) is accepted');
+  const wf = parseYaml(auditText), on = wf.on.pull_request, step = wf.jobs['harness-audit'].steps.find((s) => s.id === 'scope').run;
+  const listed = step.match(/grep -Eq '\^\(([^']*)\)'/)[1].split('|').map((x) => x.replace(/\\/g, '').replace(/\$$/, '').replace(/\/$/, '/**'));
+  ok(listed.length === 5 && listed.every((x) => on.paths.includes(x)) && !/edited/.test(String(on.types)), `harness-audit starts for every path its own step audits (${listed.join(' ')}), and not for an edited description`);
+  ok(['docs/decisions/X001.md', 'decisions/K001.md', 'docs/DECISIONS.md', 'DECISIONS.md', 'docs/STATE.md', '.harness/profile.json', 'CLAUDE.md', '.github/harness-review.json'].every((f) => on.paths.some((g) => glob(g).test(f))) && !on.paths.some((g) => glob(g).test('src/app/page.tsx')),
+    'and for what precheck holds there (K079): a decision, the closed log, the state file; a change to product code starts nothing');
+}
 rmSync(root, { recursive: true, force: true });
 
 // the writes keep what the file does not manage
@@ -912,6 +932,17 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   writeFileSync(join(real, 'HANDS_KIT_VERSION'), '0.0.1\n');
   chk = spawnSync(process.execPath, [tool, 'control-check', real], { encoding: 'utf8' });
   ok(chk.status === 0 && !/pinned kit's template/.test(chk.stdout), 'run from a kit other than the pinned one, control-check does not judge the copies (it cannot)');
+
+  {
+    // K120: the control repository's own copy of the reviewer, switched on in its settings file but not in its condition
+    const tplText = readFileSync(join(kitRoot, '.harness/templates/workflows/harness-review.yml'), 'utf8'), rv = join(real, '.github/workflows/harness-review.yml');
+    writeFileSync(join(real, '.github/harness-review.json'), JSON.stringify({ until: '2026-12-22T23:59Z', command: 'owner, in a test' }));
+    writeFileSync(rv, tplText);
+    const shut = spawnSync(process.execPath, [tool, 'control-check', real], { encoding: 'utf8' });
+    writeFileSync(rv, renderWindow(tplText, '2026-12-22T23:59:00Z'));
+    const open = spawnSync(process.execPath, [tool, 'control-check', real], { encoding: 'utf8' });
+    ok(shut.status === 1 && /window is out of step/.test(shut.stdout) && /review\.mjs window --write/.test(shut.stdout) && open.status === 0, 'control-check fails a reviewer switched on in the settings file whose own copy would never start it, and passes once the window is written in');
+  }
 
   // the workflow: the control repository's own PR stages what control-update lists, from the target tag
   const hu = readFileSync(join(kitRoot, '.harness/templates/hands/hands-update.yml'), 'utf8');

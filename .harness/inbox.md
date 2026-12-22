@@ -20,7 +20,8 @@ that line, so a request without one shows as "not read". Its holder keeps it cur
 `working` when it starts, `blocked` with what it waits on (the line then reads `blocked: <reason>`),
 `done` with its evidence. A request filed by hand (an issue labelled `inbox` with no inbox-id, such as a
 card a person or the strategist writes) is moved the same way: `state` adds the State line, and the
-Evidence line on `done`.
+Evidence line on `done`. Until it has a State line it counts as `queued`: `pending` lists it, and it wakes the
+coordinator once, like any other (K120). Only a trusted author's (owner, member, collaborator, an App) counts.
 
 **Beside State: Last step, Next step, Progress (K083).** A status page that reads only request bodies shows
 where a request stands from three optional lines under State, which `state` writes when given
@@ -47,6 +48,12 @@ used to get around the pause. Its old wake channel is no longer used and can clo
 "Retiring the old wake channels") once nothing else posts on it. Senders need no new kit:
 `hands-inbox` decides. An unreadable STATE
 lookup is "Not delivered", never the channel; a request carrying `wake-stopped` is not labelled.
+
+**A request filed by hand (K120)** has no `send` behind it, so the receiver's own `harness-inbox.yml` does it: it
+sets the label, which queues the wake, and starts `harness-wake.yml` with `via: inbox` (a workflow's own token may
+start a workflow by `workflow_dispatch`, the one such event). That counts as the label, not as a start by hand, so
+it lifts no pause. If the start is refused, the label waits for the end of the next run or the daily backstop. A
+repository without the kit's `harness-inbox.yml` still wakes nobody for a request filed by hand.
 
 ## Started by the sender (K056)
 

@@ -24,15 +24,22 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  # issues and comments: one run going and one waiting for the repository; each run sweeps what a dropped
-  # one named (K059); a pull request's own events: one group per pull request
-  group: scrub-${{ ((github.event.pull_request && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]')) || github.actor == 'github-actions[bot]') && github.run_id || github.event.pull_request.number || 'all' }}
-  cancel-in-progress: false
-
 jobs:
   scrub:
-    if: github.actor != 'github-actions[bot]'
+    # K120: a body with nothing to strip takes no runner (skipped: a required check reads that as passed). This
+    # condition is GATE in scrub.mjs, made from the words scrub.mjs needs; test-scrub holds the two equal.
+    if: >-
+      github.actor != 'github-actions[bot]' && (
+      contains((github.event.comment.body || github.event.review.body || github.event.issue.body || github.event.pull_request.body), 'claude.ai') ||
+      contains((github.event.comment.body || github.event.review.body || github.event.issue.body || github.event.pull_request.body), 'noreply@anthropic.com') ||
+      contains((github.event.comment.body || github.event.review.body || github.event.issue.body || github.event.pull_request.body), 'claude-session:') ||
+      (contains((github.event.comment.body || github.event.review.body || github.event.issue.body || github.event.pull_request.body), 'generated') && contains((github.event.comment.body || github.event.review.body || github.event.issue.body || github.event.pull_request.body), 'claude')))
+    # On the job, not the workflow (K120): a skipped run never enters the group, so a clean comment never
+    # replaces the waiting run of one that needs cleaning. Issues and comments: one going, one waiting for the
+    # repository; each run sweeps what a dropped one named (K059). A pull request's own events: a group each.
+    concurrency:
+      group: scrub-${{ ((github.event.pull_request && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]')) || github.actor == 'github-actions[bot]') && github.run_id || github.event.pull_request.number || 'all' }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
