@@ -3,6 +3,24 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.103.0 · 2026-12-22 · never ask the owner; use his computer; shorter rules (K117)
+
+The all-projects rules audit for Opus 5.6, and the owner's word of 22 Dec: no question to him, not even on design.
+Always-loaded text changed, so this release carries a replay result.
+
+- **O03** (K117): take your recommendation and report it; never ask him or wait, design included. Money unchanged:
+  nothing is spent without "pay"; do the free thing and report the paid option.
+- **O01, O02, O12** (K117): design approval leaves the reserved list; his computer and browsers are used without
+  asking; at most one click left to him; two irreversible readings: the more reversible one, said.
+- **Core**: C03, C04, C14, C19, C23, C24, C27, C28, C29 shorter or clearer; no meaning changed. core.md 8,348 to
+  8,224 bytes; owner-defaults.md 4,541 to 4,538 with the new rule in.
+- **Lookup docs**: adapter, models (Opus 5.6), wake, review, hands, alerts, ci, README, metrics, inbox,
+  owner-steps, bulk, decisions, permission-line, usage, owner-pulls, playground, project-specific and the
+  `correct` and `inbox` skills: history, old version conditions and repeats removed, stale statements fixed. The
+  inbox skill's refused-tool fallback is gone (C14). Changed files 315,267 to about 290,000 bytes.
+- **Tools**: `verify.mjs`'s FLAKY message follows C08; `check.yml` runs test-landed and test-state-note.
+- **Replay set**: R36 and R37.
+
 ## 0.102.0 · 2026-12-22 · think for yourself about other agents' notes; test once (K116)
 
 Two rules from the Opus 5.6 prompting guide, started by the owner. Always-loaded core changed, so this release

@@ -3,7 +3,7 @@
 <!-- runbook -->
 
 > Lookup only, never loaded. C19, K113. The always-loaded rule is one sentence in C19; this is how it works.
-> A pull-in is any moment work needed the owner: a `WAITING FOR YOU`, a decision card, a paste, a sign-in, a
+> A pull-in is any moment work needed the owner: a `WAITING FOR YOU`, a question, a paste, a sign-in, a
 > question in a chat. Each one is logged the turn it happens, with its cause and the fix that stops the next
 > one, so his target (about one a week) is a number a status page can show.
 
@@ -52,7 +52,7 @@ prepared (one tap, a clickable prototype) or removes it is still worth naming.
    `node .harness/tools/owner-pulls.mjs log --cause <cause> --why "<what he was asked, one line>" --fix "<fix>" --by "<thread or card>"`.
    Check: it prints `owner-pulls: logged <link>`; the log's count line went up by one.
 2. When the tool refuses (exit 1) or GitHub does not take it (exit 3), put the printed entry in the closing
-   note's `Found:` line instead, where that note is private (never a public issue or PR). Exit 2 is a bad entry: fix the cause or the fix and log again.
+   note's `Found:` line instead, where that note is private (never a public issue or PR). Exit 2 is a bad entry or usage: fix it and log again.
    Check: the note's `Found:` line carries the entry.
 3. One ask is one entry, however many messages it took. A batch of several steps in one `WAITING FOR YOU`
    (O02) is one entry per step he must take.
