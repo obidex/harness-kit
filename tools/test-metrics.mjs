@@ -6,7 +6,7 @@
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { reviewRounds, isAgent, hasMarker, measure, render, satGreen, doneLine, answered, passVerdict, draftSpans, judged } from '../.harness/tools/metrics.mjs';
+import { reviewRounds, isAgent, hasMarker, measure, render, satGreen, doneLine, answered, passVerdict, draftSpans, judged, settled } from '../.harness/tools/metrics.mjs';
 
 let n = 0;
 const ok = (cond, what) => { n++; if (!cond) { console.log(`test-metrics: FAIL ${n}. ${what}`); process.exit(1); } console.log(`test-metrics: ok ${n}. ${what}`); };
@@ -27,6 +27,17 @@ ok(satGreen([run(T(0), T(5)), run(T(0), T(12))], T(52)) === 40, 'sat green: from
 const cr = (c) => ({ status: 'completed', conclusion: c });
 ok(passVerdict([cr('success'), cr('cancelled')]) === null && passVerdict([cr('failure'), cr('cancelled')]) === false && passVerdict([cr('success'), cr('skipped')]) === true && passVerdict([cr('stale')]) === null && passVerdict([]) === null, 'first pass: a cancelled or stale run judges nothing (the next commit is read), a failed one is red (K091)');
 ok(satGreen([run(T(0), T(5)), run(T(0), T(12), 'failure')], T(52)) === null, 'sat green: a failed check at the merge is no green time');
+{ // K122: what a cancelled run leaves behind
+  const c = (suite, name, conclusion, s, e) => ({ name, conclusion, status: 'completed', started_at: T(s), completed_at: T(e), check_suite: { id: suite } });
+  const old = [c(1, 'ci', 'cancelled', 0, 3), c(1, 'ci-ok', 'failure', 4, 4)];
+  const v = (rs, spans = []) => passVerdict(judged(settled(rs), spans));
+  ok(v([...old, c(2, 'ci', 'success', 3, 9), c(2, 'ci-ok', 'success', 10, 10)]) === true && v([...old, c(2, 'ci', 'failure', 3, 9), c(2, 'ci-ok', 'failure', 10, 10)]) === false,
+    'first pass: a cancelled run and its failed ci-ok judge nothing beside the newer run on the same commit, which decides (fails without K122)');
+  ok(v(old) === null && v([...old, c(2, 'guard', 'success', 0, 1)]) === null, 'first pass: with no newer run on the commit it judges nothing, so the next commit is read');
+  ok(v([c(1, 'leg-a', 'failure', 0, 3), c(1, 'leg-b', 'cancelled', 0, 3), c(1, 'ci-ok', 'failure', 4, 4)]) === false && v([c(1, 'lint', 'failure', 0, 1), ...old, c(2, 'ci', 'success', 3, 9), c(2, 'ci-ok', 'success', 10, 10)]) === false,
+    'first pass: a failure that came before the cancel (a matrix leg that cancels the rest) is still red');
+  ok(v([...old, c(2, 'ci', 'success', 3, 9), c(2, 'ci-ok', 'success', 10, 10)], [[-Infinity, NOW + 3 * 60000]]) === true, 'first pass: a draft-time run cancelled by "ready" leaves no red behind either');
+}
 // draft-first PRs (K112): a run that read the PR as a draft judged nothing
 const at = (min) => Date.parse(T(min)), ev = (event, min) => ({ event, created_at: T(min) });
 ok(JSON.stringify(draftSpans([ev('labeled', 1), ev('ready_for_review', 3), ev('convert_to_draft', 5), ev('ready_for_review', 9)])) === JSON.stringify([[-Infinity, at(3)], [at(5), at(9)]]), 'draft spans: opened as a draft until the first ready, and each convert-to-draft until the next ready');
@@ -167,6 +178,14 @@ ok(m.answeredOpen.count === 2 && m.answeredOpen.items.join() === '16,17', 'answe
 ok(m.ownerTouches.count === 3 && m.ownerTouches.perWeek === 3, 'owner touches: the revert PR, the issue and the plain comment; not app-made, marked, other people\'s or older writes');
 ok(seen.every((s) => s.auth === 'Bearer T'), 'every read carries the token');
 
+// K122: --now in the past ends the window there; a bot's reopen of a card the counted red PR names is the same false DONE
+const past = await measure('o/r', { now: NOW - 36 * 3600000, days: 7, owner: 'own' });
+ok(past.agentPrsMerged === 1 && past.falseDone.reopened.join() === '6' && past.ownerTouches.count === 2, 'an earlier --now leaves out what merged, reopened or was written after it (fails without K122)');
+events.unshift({ event: 'reopened', created_at: ago(40), issue: { number: 8 }, actor: { login: 'github-actions[bot]', type: 'Bot' } }, { event: 'reopened', created_at: ago(40), issue: { number: 7 }, actor: { login: 'github-actions[bot]', type: 'Bot' } });
+pulls[1].body += '\nCloses #8';
+const twice = await measure('o/r', { now: NOW, days: 7, owner: 'own' });
+ok(twice.falseDone.total === 4 && twice.falseDone.reopened.join() === '7,6' && twice.falseDone.mainRed.join() === '1', 'a red main and the bot\'s reopen of the card its PR names count once; any other reopen still counts');
+
 const noOwner = await measure('o/r', { now: NOW, days: 7 });
 ok(noOwner.ownerTouches === null && noOwner.errors.some((e) => /no --owner/.test(e)), 'without --owner, owner touches are "?" with the reason, never a zero');
 const bad = await measure('o/bad', { now: NOW, days: 7 });
@@ -186,6 +205,7 @@ res = await cli('--repo', 'o/r', '--json', '--owner', 'own', '--now', '2026-11-0
 ok(res.code === 0 && JSON.parse(res.out)[0].firstPass.green === 1, 'CLI: --json gives the full detail');
 res = await cli('--repo', 'not a repo');
 ok(res.code === 2, 'CLI: a malformed repository name is refused');
+ok((await cli('--repo', 'o/r', '--now', 'soon')).code === 2, 'CLI: --now that is no time is refused');
 
 server.close();
 console.log(`test-metrics: OK · ${n} cases`);

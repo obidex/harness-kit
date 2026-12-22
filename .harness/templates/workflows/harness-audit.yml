@@ -68,7 +68,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: steps.scope.outputs.run == '1' || github.event_name == 'pull_request'
         with:
-          node-version: 22
+          node-version: 24
           package-manager-cache: false
       - name: This change's own decisions, log and capped files (precheck, K079)
         if: github.event_name == 'pull_request'

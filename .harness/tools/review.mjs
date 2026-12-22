@@ -390,13 +390,23 @@ export function spent(comments, now = Date.now(), since = null) {
 const GOOD = ['success', 'neutral', 'skipped'];
 /** The scrubber's job (K120): it cleans the description and says nothing about the change, so it is not waited for. */
 export const SCRUB = 'scrub';
+/** Did a newer run of the same workflow replace this failed check (K122)? A cancelled run's last job (`ci-ok`, `if:
+ *  always()`) still runs and fails because the others were cancelled. It counts as replaced only when its own check
+ *  suite holds a cancelled run and one newer suite repeats both that run's name and this one's; else it stays red. */
+export function replaced(r, all) {
+  const suite = (x) => x.check_suite?.id;
+  if (r.status !== 'completed' || GOOD.includes(r.conclusion) || !suite(r)) return false;
+  const newer = all.filter((o) => suite(o) > suite(r));
+  const again = new Set(newer.filter((o) => o.name === r.name).map(suite));
+  return again.size > 0 && all.some((c) => suite(c) === suite(r) && c.conclusion === 'cancelled' && newer.some((o) => o.name === c.name && again.has(suite(o))));
+}
 /** green, pending or red for a commit: its check runs (this job's own and the scrubber's left out), its statuses, and
  *  each check the profile requires, which must be there and green. */
 export function checks(runs, status, required = []) {
   const all = runs.filter((r) => r.name !== MARK && (r.name !== SCRUB || required.includes(SCRUB)));
   // a run cancelled because a newer run of the same check replaced it (a workflow's own concurrency,
   // on a quick second push or an edited description) says nothing about the commit: the newer one does
-  const mine = all.filter((r) => !(r.conclusion === 'cancelled' && all.some((o) => o.name === r.name && o.id > r.id)));
+  const mine = all.filter((r) => !(r.conclusion === 'cancelled' && all.some((o) => o.name === r.name && o.id > r.id)) && !replaced(r, all));
   const states = (status?.statuses || []).map((s) => s.state);
   if (mine.some((r) => r.status === 'completed' && !GOOD.includes(r.conclusion)) || states.some((s) => s === 'failure' || s === 'error')) return 'red';
   if (mine.some((r) => r.status !== 'completed') || states.includes('pending')) return 'pending';
