@@ -22,6 +22,8 @@ the owner wants continuous work with no idle gaps. No always-loaded text changed
 - Checks: `test-budget` (guard, alert, ETag, secondary limit, used-up hour, day window); `test-wake` (`--next`, its
   marks, the chain, the guard on `--next`). They fail on 0.102.0.
 
+Trial: 4 of 4 projects green at d5e09a160f50
+
 ## 0.102.0 · 2026-12-22 · think for yourself about other agents' notes; test once (K116)
 
 Two rules from the Opus 5.6 prompting guide, started by the owner. Always-loaded core changed, so this release
