@@ -27,6 +27,8 @@ const bash = nm('Bash', { command: "cat .harness/alerts.md && sed -n 1,9p '/home
 ok(bash.includes('.harness/alerts.md') && bash.includes('/home/user/infra/AGENTS.md') && bash.includes('/roadmap/docs/plan.md'), `a shell command names each .md it touches, gh api contents mapped to the repository (${bash.join(' ')})`);
 const cdp = nm('Bash', { command: 'cd /home/user/infra && cat README.md; cd docs && head STATE.md | grep x; cat /abs/x.md' }).map((x) => x.path);
 ok(JSON.stringify(cdp) === JSON.stringify(['/home/user/infra/README.md', '/home/user/infra/docs/STATE.md', '/abs/x.md']), `a relative path in a shell command is read from the directory it moved to (${cdp.join(' ')})`);
+const refs = nm('Bash', { command: 'git show HEAD:docs/STATE.md; git -C /home/user/infra show origin/main:AGENTS.md; cat "$ROOT/docs/a.md"; open https://x.io/a.md' }).map((x) => x.path);
+ok(JSON.stringify(refs) === JSON.stringify(['docs/STATE.md', 'AGENTS.md', 'ROOT/docs/a.md', 'https://x.io/a.md']), `a git ref before the path is dropped, a URL kept (review block 1: ${refs.join(' ')})`);
 ok(nm('Bash', { command: 'ls docs/' }).length === 0, 'a command naming no .md names nothing');
 
 // ---------- paging ----------
@@ -84,9 +86,13 @@ ok(clones[2].files.has('README.md') && !clones[2].files.has('docs/STATE.md'), 'w
 // ---------- hits ----------
 const h = (item) => hits(item, clones).map(([c, rel]) => `${c.name}:${rel}`).sort().join(' ');
 ok(h({ path: '/home/user/infra/docs/STATE.md' }) === 'infra:docs/STATE.md', 'a path under a clone named like a repository opens that repository\'s file only');
-ok(h({ path: '/home/user/infra/README.md' }) === '', 'a path under a clone that has no such file opens nothing, even where another clone has it');
+ok(h({ path: '/home/user/infra/README.md' }) === 'harness-kit:README.md roadmap:README.md', 'a path no clone holds in its place falls back to every clone file it ends with (the safe side)');
 ok(h({ path: 'README.md' }) === 'harness-kit:README.md roadmap:README.md', 'a relative path opens it in every clone that holds it');
-ok(h({ path: '.claude/skills/verify/README.md' }) === '' && h({ path: '/root/.ccr/README.md' }) === '', 'a relative path must be the whole path in the clone, and an absolute path outside every clone opens nothing');
+ok(h({ path: '.claude/skills/verify/SKILL.md' }) === 'infra:.claude/skills/verify/SKILL.md' && h({ path: '/elsewhere/nothing.md' }) === '', 'a relative path is the clone path; a path matching no clone file opens nothing');
+ok(h({ path: '/home/user/infra/.claude/worktrees/w/docs/STATE.md' }) === 'infra:docs/STATE.md' && h({ path: 'ROOT/docs/STATE.md' }) === 'infra:docs/STATE.md', 'a worktree path or a $VAR prefix still opens the file (review block 1, 3)');
+ok(h({ path: '/home/user/infra/docs/*.md' }) === 'infra:docs/STATE.md infra:docs/automations.md' && h({ path: 'docs/auto*.md' }) === 'infra:docs/automations.md', 'a glob opens every file it matches (review block 2)');
+const nest = [clone(infra), { ...clone(roadmap), name: 'site', files: new Map([['docs/infra/x.md', 1]]) }];
+ok(hits({ path: '/home/user/site/docs/infra/x.md' }, nest).map(([c, r]) => `${c.name}:${r}`).join() === 'site:docs/infra/x.md', 'a clone named inside another clone\'s path does not take its file, whatever the order (review block 3)');
 ok(h({ path: 'https://github.com/o/infra/blob/main/docs/STATE.md' }) === 'infra:docs/STATE.md', 'a GitHub file link opens that repository\'s file');
 ok(h({ skill: 'verify' }) === 'infra:.claude/skills/verify/SKILL.md', 'a Skill opens its SKILL.md');
 ok(h({ skill: 'roadmap:verify' }) === '', 'a scoped Skill opens only its scope\'s SKILL.md');
@@ -154,6 +160,8 @@ ok(j.unopened.some((u) => u.group === 'infra' && u.path === '.claude/skills/veri
 ok(j.threads.length === 1 && j.threads[0].state === 'complete' && j.active === 1, 'the list names the threads it read');
 const tch = touches('session_A', eventPages([projects]).get('session_A'), { from: FROM, to: TO });
 ok(tch.length === 2, 'touches keep only tool calls inside the window');
+const undated = [{ before: '', first_id: 'u', has_more: false, events: [{ assistant: { internal_anthropic_catchall: { message: { content: [{ type: 'tool_use', id: 'u1', name: 'Read', input: { file_path: '/x/infra/docs/a.md' } }] } } } }] }];
+ok(touches('session_U', undated, { from: FROM, to: TO }).length === 1, 'an event with no time counts, the safe side (review block 4)');
 
 // local transcripts (a laptop, a server)
 const local = join(tmp, 'laptop');

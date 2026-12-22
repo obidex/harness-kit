@@ -17,9 +17,12 @@
 //
 // Opened. A file is opened when a tool call in the window names it: Read, Edit, Write, MultiEdit, a Grep
 // whose path is the file, the GitHub connector's get_file_contents, a shell command that names it
-// (cat, sed, head, grep, gh api …/contents/…), or a Skill (its SKILL.md). A path under a clone named like
-// a repository (or a GitHub file link) counts for that repository only; a relative path counts for every
-// clone that holds that exact path; any other absolute path is outside the clones.
+// (cat, sed, head, grep, git show <ref>:<path>, gh api …/contents/…; a glob opens every file it matches), or a
+// Skill (its SKILL.md). A path under a clone named like a repository (or a GitHub file link) counts for that
+// repository; a relative path for every clone that holds it. A path that fits no clone in its place (a worktree,
+// `$ROOT/…`, another machine's checkout) counts for every clone file it ends with: the list errs toward
+// "opened", since it names prune candidates. A search over a directory (Grep, grep -r) opens nothing: only the
+// assistant's calls are read, not what came back. An event with no time counts as in the window.
 // A kit-managed file (a project's `.harness/kit.lock.json`, or the kit's own `.harness/`) is one text in
 // every copy: opening any copy opens it, and it is listed once, under `kit`.
 //
@@ -109,7 +112,9 @@ export function plan(threads, pages, { from, to, n, cap, max = DEFAULTS.max }) {
 
 // ---------- what a tool call names ----------
 
-const MD_IN_TEXT = /[\w~.@:+\-/]*[\w\-]\.md\b/g;
+const MD_IN_TEXT = /[\w~.@:+\-/*?]*[\w\-*?]\.md\b/g;
+// `git show HEAD:docs/a.md`, `origin/main:README.md`: the path is after the ref
+const unref = (t) => (/^[a-z]+:\/\//i.test(t) ? t : t.replace(/^[^:]*:/, ''));
 
 /** The paths (and skills) one tool call names. → [{ path } | { skill }] */
 export function named(use) {
@@ -127,7 +132,10 @@ export function named(use) {
       const cd = part.match(/^\s*cd\s+(['"]?)([^\s'"]+)\1\s*$/);
       if (cd) { cwd = cd[2].startsWith('/') ? cd[2] : cwd ? `${cwd}/${cd[2]}` : cd[2]; continue; }
       const seg = part.replace(/repos\/[\w.-]+\/([\w.-]+)\/contents\//g, '/$1/');
-      for (const m of seg.matchAll(MD_IN_TEXT)) out.push({ path: cwd && !/^[/~]/.test(m[0]) ? `${cwd}/${m[0]}` : m[0] });
+      for (const m of seg.matchAll(MD_IN_TEXT)) {
+        const t = unref(m[0]);
+        out.push({ path: cwd && !/^[/~]/.test(t) ? `${cwd}/${t}` : t });
+      }
     }
   }
   return out;
@@ -183,14 +191,32 @@ export function hits(item, clones) {
     return out;
   }
   const p = clean(item.path);
+  const glob = /[*?]/.test(p);
+  const out = [];
+  // every clone, every place its name appears in the path: /home/user/site/docs/infra/x.md is site's file
   for (const c of clones) {
-    const seg = `/${c.name}/`;
-    const at = p.lastIndexOf(seg);
-    const rel = at >= 0 ? p.slice(at + seg.length) : p.startsWith(`${c.name}/`) ? p.slice(c.name.length + 1) : null;
-    if (rel !== null) return c.files.has(rel) ? [[c, rel]] : [];
+    const rels = [];
+    for (let at = p.indexOf(`/${c.name}/`); at >= 0; at = p.indexOf(`/${c.name}/`, at + 1)) rels.push(p.slice(at + c.name.length + 2));
+    if (p.startsWith(`${c.name}/`)) rels.push(p.slice(c.name.length + 1));
+    for (const rel of rels) for (const f of matching(c, rel, glob)) out.push([c, f]);
   }
-  if (/^[/~]|^[a-z]+:/.test(p)) return [];   // a file outside every clone
-  return clones.filter((c) => c.files.has(p)).map((c) => [c, p]);
+  if (out.length) return out;
+  // no exact place: any clone file the path ends with (a worktree, `$ROOT/docs/a.md`, a path we cannot place).
+  // This errs toward "opened", the safe side for a list of prune candidates.
+  for (const c of clones) for (const f of c.files.keys()) if (endsWith(p, f, glob)) out.push([c, f]);
+  return out;
+}
+
+function matching(c, rel, glob) {
+  if (!glob) return c.files.has(rel) ? [rel] : [];
+  const re = globRe(rel);
+  return [...c.files.keys()].filter((f) => re.test(f));
+}
+const globRe = (g) => new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]')}$`);
+function endsWith(p, f, glob) {
+  if (!glob) return p === f || p.endsWith(`/${f}`);
+  const tails = [p, ...[...p.matchAll(/\//g)].map((m) => p.slice(m.index + 1))];
+  return tails.some((t) => globRe(t).test(f));
 }
 
 // ---------- the list ----------
@@ -202,7 +228,7 @@ export function touches(key, pages = [], { from, to }) {
     const a = e?.assistant?.internal_anthropic_catchall;
     if (!a) continue;
     const t = timeOf(e);
-    if (t < from || (to && t > to)) continue;
+    if (t && (t < from || (to && t > to))) continue;   // an undated event counts (the safe side)
     for (const c of a.message?.content || []) {
       if (c?.type !== 'tool_use' || seen.has(c.id)) continue;
       seen.add(c.id);
@@ -222,7 +248,7 @@ export function localTouches(dirs, { from, to }) {
       if (!line.trim()) continue;
       let o; try { o = JSON.parse(line); } catch { continue; }
       const t = String(o?.timestamp || '');
-      if (o?.type !== 'assistant' || !t || t < from || (to && t > to)) continue;
+      if (o?.type !== 'assistant' || (t && (t < from || (to && t > to)))) continue;
       for (const c of o?.message?.content || []) {
         if (c?.type !== 'tool_use' || seen.has(c.id)) continue;
         seen.add(c.id);
