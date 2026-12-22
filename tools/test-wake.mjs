@@ -1283,6 +1283,16 @@ srv.close();
   S = reset(); gadd({ number: 5 }); say(S, `${USED_MARK}\nRun started.`, 30); memberReceipt = true;
   const pf = await w(['ended', '--repo', R, '--next', '5', '--chain']);
   ok(pf.code === 1 && /^WAKE-NEXT: FAILED whether this account may write/.test(pf.last) && !S.comments.some((c) => c.body.startsWith(HANDOFF_MARK)), 'K127 next wiring: a permission read that fails after the receipt is FAILED, and the receipt is taken back');
+  // review round 2: `next` reads the outside mark from GitHub and passes it on to the chain stop
+  for (const mark of [true, false]) {
+    S = reset();
+    for (let k = 0; k < CHAIN_STOP; k++) say(S, `${HANDOFF_MARK}${JSON.stringify({ issue: 40 + k, via: 'handoff', from: R, seen: 0, rule: HANDOFF_RULE, chain: 'queue' })} -->\nChained start.`, 120 - k * 10);
+    say(S, `${USED_MARK}\nRun started (gate).${mark ? `\n${GATE_OUTSIDE_MARK}` : ''}`, 30);
+    woken(9, 10);
+    const r = await w(['ended', '--repo', R, '--chain']);
+    ok(mark ? /^WAKE-NEXT: START trig_01X \(o\/g #9\)/.test(r.last) : /^WAKE-NEXT: NOTHING .*chain ends here/.test(r.last),
+      `K127 next wiring: after ${CHAIN_STOP} queue chains in 24 h, a run whose gate start ${mark ? 'carries the outside mark chains a wake set while it ran' : 'carries no outside mark chains nothing (the chain stop)'}`);
+  }
   s2.close();
 }
 
