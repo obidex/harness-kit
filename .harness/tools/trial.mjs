@@ -68,7 +68,7 @@ export function trialLine(results, commit) {
 export const INSTRUCTIONS = 'docs/project-instructions.md';
 const RULE_TEXTS = ['.harness/core.md', '.harness/owner-defaults.md', '.harness/standing-approvals.md'];
 const RUN = 8;   // words in a row that count as repeating a rule, not as saying a common phrase
-const wordsOf = (t) => String(t || '').toLowerCase().match(/[a-z0-9]+(?:['\u2019/][a-z0-9]+)*/g) || [];
+const wordsOf = (t) => String(t || '').toLowerCase().replace(/\u2019/g, "'").match(/[a-z0-9]+(?:['/][a-z0-9]+)*/g) || [];
 const ruleIds = (t) => new Set([...String(t || '').matchAll(/^- \*\*([CO]\d{2,3}) /gm)].map((m) => m[1]));
 
 /** What a release makes stale in a project's instructions: one line per run of words they share with the old rule
@@ -96,7 +96,7 @@ function instructionLines(dir, kit, read) {
   const before = RULE_TEXTS.map(read).join('\n');
   if (!before.trim()) return [`${INSTRUCTIONS}: the rule texts before this release could not be read, so it was not judged`];
   return staleInstructions(readFileSync(f, 'utf8'), before, RULE_TEXTS.map(now).join('\n'))
-    .map((l) => `${INSTRUCTIONS} ${l}. Point to the rule instead; the project's coordinator saves the new text (standing-approvals.md)`);
+    .map((l) => `${INSTRUCTIONS} ${l}. Point to the rule instead (the standing-approvals block is the one text to replace whole); the project's coordinator saves the new text (standing-approvals.md)`);
 }
 
 /** The kit-facing files a project keeps even without a pinned kit (a copied workflow that checks the kit out at a
@@ -113,8 +113,9 @@ export function tryProject(dir, { kit = KIT, prepared = {} } = {}) {
   const name = basename(resolve(dir));
   if (!existsSync(join(dir, '.harness/kit.lock.json'))) {
     // no pinned kit, so no kit update pull request: only its kit-facing files are tried
-    // its instructions are held to what the kit's default branch says today
-    const lines = [...kitFacing(dir), ...instructionLines(dir, kit, (r) => { const o = git(kit, 'show', `origin/main:${r}`); return o.ok ? o.out : ''; })];
+    // its instructions are held to the kit this candidate started from
+    const from = git(kit, 'merge-base', 'origin/main', 'HEAD');
+    const lines = [...kitFacing(dir), ...instructionLines(dir, kit, (r) => { const o = git(kit, 'show', `${from.ok ? from.out : 'origin/main'}:${r}`); return o.ok ? o.out : ''; })];
     const faces = existsSync(join(dir, REVIEW_SETTINGS)) || existsSync(join(dir, INSTRUCTIONS));
     return { name, verdict: lines.length ? 'RED' : faces ? 'GREEN' : 'SKIPPED', lines: lines.length ? lines : [faces ? 'pins no kit; its kit-facing files hold under the candidate' : 'pins no kit and keeps no kit-facing file'], prepared: lines.length ? prepared[name] || null : null };
   }
