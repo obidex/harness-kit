@@ -40,6 +40,7 @@ const jobs = [];           // the wake jobs those events started (each runs the 
 const job = (n, env = {}) => { jobs.push(run(['wake', '--repo', 'o/r', '--issue', String(n)], env)); };
 const own = { INBOX_OWN_TOKEN: 'true' };   // the receiver's own harness-inbox job runs with its GITHUB_TOKEN
 let stateIssue = null, stateDown = false, stateDownOnce = 0, echoLabel = true;     // K033: the receiver's STATE issue (it wakes its coordinator by label)
+const wakeRuns = []; let wakeRunRefused = false;   // K120: harness-wake.yml started by the receiver's own job
 const wakeLabels = [];     // `wake` labels set on requests (each one a new labeled event)
 const srv = createServer((q, res) => {
   let data = '';
@@ -53,6 +54,7 @@ const srv = createServer((q, res) => {
     if (u.pathname === '/repos/o/r' && q.method === 'GET') return send(200, { default_branch: 'main' });
     if (u.pathname === '/repos/o/r/contents/.harness/VERSION') return receiver ? send(200, { content: Buffer.from(`${receiver}\n`).toString('base64') }) : send(404, {});
     if (u.pathname === '/repos/o/harness-hands/actions/workflows/hands-inbox.yml/dispatches' && q.method === 'POST') { const j = JSON.parse(data); dispatches.push(j); res.writeHead(204); res.end(); if (!lag) job(j.inputs.issue); return; }
+    if (u.pathname === '/repos/o/r/actions/workflows/harness-wake.yml/dispatches' && q.method === 'POST') { if (wakeRunRefused) return send(403, { message: 'Resource not accessible by integration' }); wakeRuns.push(JSON.parse(data)); res.writeHead(204); return res.end(); }
     if (u.pathname === '/repos/o/r/git/ref/heads/main') return send(200, { object: { sha: 'abc' } });
     if (u.pathname === '/repos/o/r/git/refs' && q.method === 'POST' && refsRefused) return send(403, { message: 'refused by proxy' });
     if (u.pathname === '/repos/o/r/git/refs' && q.method === 'POST') { opened.push(['ref', JSON.parse(data)]); return send(201, {}); }
@@ -196,11 +198,25 @@ ok(again.code === 0 && wakes.length === 2 && issues[0].comments.some((c) => c.st
   ok(ownJob.code === 0 && /hands-inbox job sets it/.test(ownJob.out) && wakeLabels.filter((x) => x === r4.number).length === 1, 'the receiver\'s own harness-inbox job stands aside for a label-woken repository');
   receiver = null;
 
+  // K121: a session's own `send` (a person's token) sets the label itself, with no hosted job
   person = true;
-  const l5 = await run(lab('kit/label-person'), { INBOX_WAIT_MS: '0' });
+  const d5 = dispatches.length;
+  const l5 = await run(lab('kit/label-person'));
   await settle();
   const r5 = issues.find((i) => parse(i.body).id === 'kit/label-person');
-  ok(!r5.labels.some((l) => l.name === 'wake') && r5.comments.some((c) => /NOT delivered|Not delivered/.test(c) && /own account/.test(c)), 'a person\'s token never sets the wake label: only the job wakes (K024)');
+  ok(l5.code === 0 && dispatches.length === d5 && wakeLabels.filter((x) => x === r5.number).length === 1 && r5.comments.at(-1).startsWith('<!-- inbox-woke -->'), 'a session\'s send sets the wake label itself and starts no hosted hands-inbox job (K121)');
+  const l5b = await run(lab('kit/label-person'));
+  ok(l5b.code === 0 && /already woken/.test(l5b.out) && wakeLabels.filter((x) => x === r5.number).length === 1, 'a plain resend from a session sets nothing again (K121)');
+  r5.comments = []; r5.labels = r5.labels.filter((l) => l.name !== 'wake');
+  const j5 = await run(['wake', '--repo', 'o/r', '--issue', String(r5.number)]);
+  ok(j5.code === 3 && !r5.labels.some((l) => l.name === 'wake') && /own account/.test(r5.comments.at(-1)), 'the wake job itself still refuses a person\'s token (K024)');
+  r5.labels.push({ name: 'wake-stopped' });
+  const l5c = await run(lab('kit/label-person'));
+  ok(l5c.code === 3 && !r5.labels.some((l) => l.name === 'wake') && /only a person lifts/.test(l5c.out), 'a session\'s send never labels a request that carries wake-stopped (K121)');
+  stateIssue.labels.push({ name: 'wake-paused' });
+  const l5d = await run(lab('kit/label-person-paused'));
+  ok(l5d.code === 3 && /wakes are paused in o\/r/.test(l5d.out) && dispatches.length === d5, 'a session\'s send says "Not delivered" while wakes are paused there (K121)');
+  stateIssue.labels.pop();
   person = false;
 
   refuse = true;
@@ -252,7 +268,46 @@ ok(again.code === 0 && wakes.length === 2 && issues[0].comments.some((c) => c.st
   await settle();
   ok(l8.code === 0 && wakes.length === w0 + 2 && !issues.find((i) => parse(i.body).id === 'kit/label-forged').labels.some((l) => l.name === 'wake'), 'a STATE issue a person opened does not count: that repository keeps its channel');
   stateIssue = null; channel = hadChannel;
-  for (const id of ['kit/label-1', 'kit/label-own', 'kit/label-person', 'kit/label-refused', 'kit/label-paused', 'kit/label-forged', 'kit/label-down', 'kit/label-unconfirmed', 'kit/label-stopped', 'kit/label-login', 'kit/label-flaky']) issues.find((i) => parse(i.body).id === id).labels = [];  // keep the rest about kit/proof-1
+  for (const id of ['kit/label-1', 'kit/label-own', 'kit/label-person', 'kit/label-person-paused', 'kit/label-refused', 'kit/label-paused', 'kit/label-forged', 'kit/label-down', 'kit/label-unconfirmed', 'kit/label-stopped', 'kit/label-login', 'kit/label-flaky']) issues.find((i) => parse(i.body).id === id).labels = [];  // keep the rest about kit/proof-1
+}
+{
+  // K120: a request filed by hand (the `inbox` label, no inbox-id) wakes the coordinator too, once, while it is queued
+  const hadChannel = channel; channel = true; stateIssue = null;
+  const file = (text, extra = {}) => { const n = issues.length + 1; issues.push({ number: n, state: 'open', title: 'Please fix it', author_association: 'OWNER', user: { login: 'owner', type: 'User' }, html_url: `https://gh.test/o/r/issues/${n}`, body: text, labels: [{ name: 'inbox' }], comments: [], ...extra }); return issues.at(-1); };
+  const wake = (i, env = own) => run(['wake', '--repo', 'o/r', '--issue', String(i.number)], env);
+  const listed = async () => JSON.parse((await run(['pending', '--repo', 'o/r'])).out);
+  const w0 = wakes.length, filed = [];
+  const plain = file('Do X for us.'); filed.push(plain);
+  const a = await wake(plain), b2 = await wake(plain);
+  ok(a.code === 0 && wakes.length === w0 + 1 && wakes.at(-1).includes(`request #${plain.number} (filed by hand) is queued: ${plain.html_url}`) && /already woken/.test(b2.out), 'a hand-filed request with no State line wakes the coordinator on the channel, and only once');
+  const q = file('Do Y.\r\n\r\n- **State:** queued\r\n'); filed.push(q);
+  ok((await wake(q)).code === 0 && wakes.length === w0 + 2, 'a hand-filed request whose State line says queued wakes too');
+  const pend = await listed();
+  ok(pend.some((x) => x.number === plain.number && x.id === `#${plain.number} (filed by hand)` && x.outcome === 'Please fix it') && pend.some((x) => x.number === q.number), 'pending lists both, so the woken coordinator finds them');
+  const quiet = [file('Do X.', { author_association: 'NONE', user: { login: 'someone', type: 'User' } }), file('X\n\n- **State:** working\n'), file('X\n\n- **State:** blocked: waits\n'), file('X\n\n- **State:** done\n'), file('X', { state: 'closed' }), file('X', { labels: [{ name: 'bug' }] }), file('X', { pull_request: {} })];
+  filed.push(...quiet);
+  const outs = []; for (const i of quiet) outs.push(await wake(i));
+  const after = await listed();
+  ok(outs.every((x) => x.code === 0 && /not a queued request; nobody woken/.test(x.out)) && wakes.length === w0 + 2 && !quiet.some((i) => after.some((x) => x.number === i.number) || i.comments.length), 'a stranger\'s, a working, blocked, done or closed one, an unlabelled issue and a pull request wake nobody and are not pending');
+
+  // where runs are event-fired, the receiver's own job sets the label and starts the wake job itself
+  stateIssue = { number: 77, user: { login: 'github-actions[bot]', type: 'Bot' }, body: '<!-- coordinator-state -->\nState.', labels: [{ name: 'coordinator-state' }] };
+  const l = file('Do Z.'); filed.push(l);
+  const c = await wake(l);
+  ok(c.code === 0 && l.labels.some((x) => x.name === 'wake') && wakes.length === w0 + 2 && wakeRuns.length === 1 && JSON.stringify(wakeRuns[0]) === JSON.stringify({ ref: 'main', inputs: { issue: String(l.number), via: 'inbox' } }) && l.comments.at(-1).startsWith('<!-- inbox-woke -->'), 'a label-woken repository: its own job sets `wake` on a hand-filed request and starts harness-wake.yml as the label event');
+  ok(/already woken/.test((await wake(l)).out) && wakeRuns.length === 1, 'and only once');
+  const h = file('Do Z2.'); filed.push(h);
+  ok((await wake(h, {})).code === 0 && h.labels.some((x) => x.name === 'wake') && wakeRuns.length === 1, 'the hands App\'s job only sets the label, which starts the wake job by itself');
+  wakeRunRefused = true;
+  const f = file('Do Z3.'); filed.push(f);
+  const d = await wake(f);
+  ok(d.code === 3 && /could not be started/.test(d.out) && f.labels.some((x) => x.name === 'wake') && f.comments.at(-1).startsWith('<!-- inbox-wake-undelivered -->'), 'a refused start is "Not delivered", and the label stays for the next run\'s end or the backstop');
+  wakeRunRefused = false;
+  stateIssue.labels.push({ name: 'wake-paused' });
+  const p = file('Do Z4.'); filed.push(p);
+  ok((await wake(p)).code === 3 && wakeRuns.length === 1 && /wakes are paused/.test(p.comments.at(-1)) && p.labels.some((x) => x.name === 'wake'), 'while wakes are paused nothing is started: the label waits');
+  stateIssue = null; channel = hadChannel;
+  issues.length -= filed.length;   // they were filed last: the rest of the test counts from here
 }
 ok(/wake channel is https:\/\/gh\.test\/o\/r\/pull\/99;/.test((await run(['channel', '--repo', 'o/r'])).out), 'channel names the open wake-channel PR');
 channel = false;
@@ -263,7 +318,7 @@ ok(refused.code === 1 && /push it with git instead \(git push origin main:refs\/
 refsRefused = false;
 const op = await run(['channel', '--repo', 'o/r', '--open']);
 const pr = opened.find((x) => x[0] === 'pr')?.[1];
-ok(op.code === 0 && opened[0][1].ref === 'refs/heads/inbox-wake' && opened[0][1].sha === 'abc' && opened[1][1] === '/repos/o/r/contents/.github/INBOX_WAKE.md' && opened[1][2].branch === 'inbox-wake' && pr.draft === true && pr.head === 'inbox-wake' && pr.base === 'main' && /Never merge/.test(pr.body), 'channel --open makes the inbox-wake branch with one note and a draft PR into the default branch');
+ok(op.code === 0 && opened[0][1].ref === 'refs/heads/inbox-wake' && opened[0][1].sha === 'abc' && opened[1][1] === '/repos/o/r/contents/.github/INBOX_WAKE.md' && opened[1][2].branch === 'inbox-wake' && opened[1][2].message.endsWith('[skip ci]') && pr.draft === true && pr.head === 'inbox-wake' && pr.base === 'main' && /Never merge/.test(pr.body), 'channel --open makes the inbox-wake branch with one note (its commit starts no checks) and a draft PR into the default branch');
 channel = false;
 issues[0].comments = []; // the routine cases below start from a request never woken
 ok(JSON.parse((await run(['pending', '--repo', 'o/r'])).out)[0].id === 'kit/proof-1', 'pending lists the queued request');
@@ -321,6 +376,14 @@ ok((await run(['state', '--repo', 'o/r', '--issue', '1', '--to', 'done'])).code 
   ok(bare.code === 1 && /merged is not landed/.test(bare.out) && /landed\.mjs/.test(bare.out) && JSON.stringify(issues[0]) === before, 'done whose note reports a merge with no landing is refused, naming the fix, and writes nothing');
 }
 ok((await run(['state', '--repo', 'o/r', '--issue', '1', '--to', 'working'])).code === 0 && parse(issues[0].body).State === 'working', 'the coordinator marks it working');
+{ // K122: --id names the request; one that is not the --issue given, or none, writes nothing
+  const written = () => JSON.stringify(issues.map((i) => [i.body, i.comments, i.state])), before = written();
+  const other = await run(['state', '--repo', 'o/r', '--issue', '2', '--id', 'kit/proof-1', '--to', 'working']);
+  const none = await run(['state', '--repo', 'o/r', '--id', 'kit/none', '--to', 'working']);
+  const neither = await run(['state', '--repo', 'o/r', '--to', 'working']);
+  ok(other.code === 1 && /is #1, not #2/.test(other.out) && none.code === 1 && /no request with the ID/.test(none.out) && neither.code === 1 && /--issue <n> or --id/.test(neither.out) && written() === before, 'state refuses an --id that is another request or none, and writes nothing (fails without K122)');
+  ok((await run(['state', '--repo', 'o/r', '--id', 'kit/proof-1', '--to', 'working'])).code === 0 && parse(issues[0].body).State === 'working', 'state --id alone finds the request');
+}
 const w2 = await run(['wake', '--repo', 'o/r', '--issue', '1'], wired);
 ok(w2.code === 0 && /nobody woken/.test(w2.out) && fires.length === 1, 'a request already picked up never wakes the AI again');
 issues[0].body = setField(issues[0].body, 'Source', 'https://github.com/o/src/issues/12');   // asked from another project's item
@@ -422,7 +485,8 @@ const wf = parseYaml(readFileSync(join(new URL('..', import.meta.url).pathname, 
 ok(Object.keys(wf.on.issues ? wf.on : {}).join() === 'issues' && String(wf.on.issues.types).replace(/[\[\] ]/g, '') === 'labeled,reopened', 'harness-inbox runs only on an issue labelled or reopened');
 {
   const p = wf.jobs.wake.permissions;
-  ok(/label\.name == 'inbox'/.test(wf.jobs.wake.if) && wf.jobs.wake['timeout-minutes'] <= 3 && p.contents === 'read' && Object.entries(p).filter(([, v]) => v === 'write').map(([k]) => k).sort().join() === 'issues,pull-requests', 'its one job runs only for the inbox label, is short, and writes only comments (issues, pull requests), never code');
+  ok(/label\.name == 'inbox'/.test(wf.jobs.wake.if) && wf.jobs.wake['timeout-minutes'] <= 3 && p.contents === 'read' && Object.entries(p).filter(([, v]) => v === 'write').map(([k]) => k).sort().join() === 'actions,issues,pull-requests', 'its one job runs only for the inbox label, is short, and writes only comments (issues, pull requests) and one workflow start, never code');
+  ok(!wf.concurrency && /harness-inbox-/.test(wf.jobs.wake.concurrency?.group), 'its concurrency group is on the job, so another label\'s skipped run never displaces a waiting wake (K120)');
 }
 const hw = parseYaml(readFileSync(join(new URL('..', import.meta.url).pathname, '.harness/templates/hands/hands-inbox.yml'), 'utf8'));
 const hj = hw.jobs.wake, tok = hj.steps.find((x) => x.id === 'token').with;

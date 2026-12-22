@@ -169,6 +169,20 @@ const code2 = { ...code, 'src/m0/a.ts': { text: 'export const changed = true;\n'
 r = await w.go({ p: planOf(code2) });
 ok(r.status === 'finished' && w.asked.length === asked + 1 && /src\/m0/.test(userText(w.asked.at(-1))), 'on a later start only an area whose files changed is read again');
 
+// K122: an answer that ran out of room is no refusal: said so, read once more on the next start, both tries counted
+ok(verdict(says('', 'max_tokens')).result === 'cut' && verdict(says('')).result === 'refused' && verdict({ stop_reason: 'refusal', content: [] }).result === 'refused', 'a cut-off empty answer is "cut", not a refusal (fails without K122)');
+{
+  const CUT = { status: 200, json: { ...says('', 'max_tokens'), usage: { input_tokens: 30000, output_tokens: MAX_OUT } } };
+  w = world({ answers: [CUT] }); w.answer = CLEAR; r = await w.go();
+  const once = r.usd, body1 = w.record().body;
+  ok(r.status === 'stopped' && /1 area ran out of room before an answer/.test(r.why) && w.asked.length === 7 && /1 of 7 areas are not read yet/.test(body1) && /not refused; the next start reads these once more/.test(body1) && !/No answer for/.test(body1), 'the record says the area ran out of room and is not read, never that it was refused');
+  w.answer = CUT; r = await w.go();
+  const body2 = w.record().body;
+  ok(w.asked.length === 8 && r.status === 'finished' && r.usd > once && /No answer for/.test(body2), 'the next start reads only that area again, with the first try still counted; cut twice, it ends as unread');
+  r = await w.go();
+  ok(w.asked.length === 8 && r.status === 'finished', 'it is not read a third time');
+}
+
 // the cap
 // K080: a run records each batch's cache reads and writes apart, and the record shows the cache read share
 w = world(); w.answer = { status: 200, json: { ...says('NO FINDINGS'), usage: { input_tokens: 900, cache_creation_input_tokens: 0, cache_read_input_tokens: 100, output_tokens: 10 } } }; r = await w.go();

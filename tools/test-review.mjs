@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { KEEP_RUNS, MAX_SCOPE, assemble, refusalOf, reviewed, cachedChars, changeKey, glob, highRisk, docsOnly, pick, cost, worstCase, capOf, runUsd, record, plain, body, spent, checks, question, verdict, review, identifiers, exchange, asker, switchOf, SWITCH_DAYS, settingsOf, PROVIDERS, providerOf, assembleChat, openrouterAsker, noise, pointsOf, tallyLine, settingsText, SETTINGS, SETTING_VARS,
-  github, pages, MARK, MODEL, RISK_MODEL, PRICES, DAILY_USD, DAILY_CAP, MAX_DIFF, MAX_FILES, MAX_ANSWER, MAX_OUT, MAX_RULES, WAIT_MS, POLL_MS, ASK_MS, LISTED, listedOf } from '../.harness/tools/review.mjs';
+  github, pages, MARK, MODEL, RISK_MODEL, PRICES, DAILY_USD, DAILY_CAP, MAX_DIFF, MAX_FILES, MAX_ANSWER, MAX_OUT, MAX_RULES, WAIT_MS, POLL_MS, ASK_MS, LISTED, listedOf, windowOf, windowIn, renderWindow, windowProblem } from '../.harness/tools/review.mjs';
 import { parseYaml, renderLane } from '../.harness/tools/lib.mjs';
 import { verdict as group } from '../.harness/tools/actions.mjs';
 
@@ -102,6 +102,20 @@ ok(checks([cr('ci-ok', 'completed', 'success'), cr('lint', 'completed', 'skipped
   && checks([cr('x', 'completed', 'success')], { statuses: [{ context: 'ci-ok', state: 'success' }] }, ['ci-ok']) === 'green' && checks([cr(MARK, 'in_progress')], { statuses: [] }) === 'green',
   'green means every check run and status on the commit is done and good and each required check is there; one still running is pending; a failed or cancelled one is red');
 const cr2 = (id, name, status, conclusion = null) => ({ id, name, status, conclusion });
+{ // K122: a cancelled run's `ci-ok` (if: always()) fails; a newer suite that repeats both checks replaces it
+  const cs = (suite, ...a) => ({ ...cr2(...a), check_suite: { id: suite } });
+  const old = [cs(1, 1, 'ci', 'completed', 'cancelled'), cs(1, 2, 'ci-ok', 'completed', 'failure')];
+  const st = { statuses: [] };
+  ok(checks([...old, cs(2, 3, 'ci', 'completed', 'success'), cs(2, 4, 'ci-ok', 'completed', 'success')], st, ['ci-ok']) === 'green'
+    && checks([...old, cs(2, 3, 'ci', 'completed', 'success'), cs(2, 4, 'ci-ok', 'completed', 'failure')], st) === 'red'
+    && checks([...old, cs(2, 3, 'ci', 'completed', 'success'), cs(2, 4, 'ci-ok', 'in_progress')], st) === 'pending',
+    'a failed job of a cancelled run that a newer run replaced says nothing; the newer one decides (fails without K122)');
+  ok(checks(old, st) === 'red' && checks([...old, cs(2, 3, 'ci', 'completed', 'success')], st) === 'red'
+    && checks([...old, cs(2, 3, 'other', 'completed', 'success'), cs(2, 4, 'ci-ok', 'completed', 'success')], st) === 'red'
+    && checks([cs(1, 1, 'ci', 'completed', 'success'), cs(1, 2, 'lint', 'completed', 'failure'), cs(2, 3, 'lint', 'completed', 'success')], st) === 'red'
+    && checks([...old, cs(2, 3, 'ci', 'completed', 'success'), cs(3, 4, 'ci-ok', 'completed', 'success')], st) === 'red',
+    'it stays red with no newer run, when the newer one is another workflow or lacks a name, and when nothing in the suite was cancelled');
+}
 ok(checks([cr2(1, 'guard', 'completed', 'cancelled'), cr2(2, 'guard', 'completed', 'success')], { statuses: [] }) === 'green'
   && checks([cr2(1, 'guard', 'completed', 'cancelled'), cr2(2, 'guard', 'in_progress')], { statuses: [] }) === 'pending'
   && checks([cr2(1, 'guard', 'completed', 'cancelled'), cr2(2, 'guard', 'completed', 'failure')], { statuses: [] }) === 'red'
@@ -311,8 +325,8 @@ w = world({ checkRuns: [cr('ci-ok', 'in_progress')] }); r = await w.go();
 ok(r.status === 'skipped' && /still running/.test(r.why) && w.slept === WAIT_MS / POLL_MS && w.asked.length === 0 && WAIT_MS <= 120000, `after ${WAIT_MS / 1000} s of waiting it stops without a review; the next finished workflow starts it again`);
 // K093: another listed workflow on this commit still queued or running: this run ends at once, no wait, no review
 const wr = (id, name, status, sha = SHA) => ({ id, name, status, head_sha: sha });
-w = world({ checkRuns: [cr('ci-ok', 'in_progress')], wfRuns: [wr(501, 'harness-guard', 'in_progress'), wr(502, 'ci', 'in_progress'), wr(503, 'harness-scrub', 'queued'), wr(504, 'deploy-preview', 'in_progress'), wr(505, 'ci', 'in_progress', 'f'.repeat(40))] }); r = await w.go();
-ok(r.status === 'skipped' && r.why === 'ci, harness-scrub on this commit is still running; it starts this again when it finishes' && !w.slept && w.asked.length === 0 && w.comments.length === 0,
+w = world({ checkRuns: [cr('ci-ok', 'in_progress')], wfRuns: [wr(501, 'harness-guard', 'in_progress'), wr(502, 'ci', 'in_progress'), wr(503, 'harness-audit', 'queued'), wr(504, 'deploy-preview', 'in_progress'), wr(505, 'ci', 'in_progress', 'f'.repeat(40))] }); r = await w.go();
+ok(r.status === 'skipped' && r.why === 'ci, harness-audit on this commit is still running; it starts this again when it finishes' && !w.slept && w.asked.length === 0 && w.comments.length === 0,
   'K093: a listed workflow on the same commit still queued or running ends this run at once (no wait on the chore runner); this run itself, an unlisted workflow and another commit do not count');
 w = world({ checkRuns: [cr('ci-ok', 'in_progress')], wfRuns: [wr(501, 'harness-guard', 'in_progress'), wr(502, 'ci', 'completed'), wr(504, 'deploy-preview', 'in_progress')] });
 w.onSleep = (x) => { if (x.slept === 2) x.checkRuns = [cr('ci-ok', 'completed', 'success')]; }; r = await w.go();
@@ -516,30 +530,53 @@ rmSync(tmp, { recursive: true, force: true });
 // --- the workflow -----------------------------------------------------------------------------------
 const text = readFileSync(join(ROOT, '.harness/templates/workflows/harness-review.yml'), 'utf8');
 const wf = parseYaml(text), job = wf.jobs.review, step0env = job.steps.at(-1).env;
-ok(Object.keys(wf.on).join() === 'workflow_run' && wf.on.workflow_run.types === '[completed]' && /harness-guard/.test(wf.on.workflow_run.workflows) && /harness-scrub/.test(wf.on.workflow_run.workflows) && !/harness-review/.test(wf.on.workflow_run.workflows) && !/pull_request_target|^\s+pull_request:/m.test(text),
+ok(Object.keys(wf.on).join() === 'workflow_run' && wf.on.workflow_run.types === '[completed]' && /harness-guard/.test(wf.on.workflow_run.workflows) && !/harness-review/.test(wf.on.workflow_run.workflows) && !/pull_request_target|^\s+pull_request:/m.test(text),
   'harness-review starts only when another workflow finishes, so it always runs the default branch\'s file, never a pull request\'s; it never starts itself');
 ok(step0env.REVIEW_UNTIL === '${{ vars.REVIEW_UNTIL }}' && !/REVIEW_UNTIL:\s*['"]?\d/.test(text) && !/\buntil:/.test(text) && /Off by default \(K055\)/.test(text) && /Settings in a file \(K060\)/.test(text),
   'the tool reads the end time from the settings file first, the variable only as its fallback, and the workflow sets no end time itself');
 ok(/workflow_run\.event == 'pull_request'/.test(job.if) && /workflow_run\.conclusion == 'success'/.test(job.if) && /workflow_run\.head_repository\.full_name == github\.repository/.test(job.if),
   'the job skips a fork\'s run, a push run and a red run before any step');
 // the job's condition, evaluated: GitHub's expression for these cases is plain JavaScript once vars and the event are named
-const starts = (v, priv) => Function('vars', 'github', `return (${String(job.if).replace(/\s+/g, ' ')});`)(new Proxy(v, { get: (o, k) => o[k] ?? '' }),
-  { repository: 'o/r', event: { repository: { private: priv }, workflow_run: { event: 'pull_request', conclusion: 'success', head_repository: { full_name: 'o/r' } } } });
+// (two times of one form compare as text in both; startsWith and contains are named here)
+const OPEN = '2026-12-01T00:00:00Z', IN = '2026-11-20T10:00:00Z';   // a window, and a workflow finished inside it
+const condition = (text) => String(parseYaml(text).jobs.review.if).replace(/\s+/g, ' ');
+const startsAs = (text) => (v, priv, at = IN) => !!Function('vars', 'github', 'startsWith', `return (${condition(text)});`)(new Proxy(v, { get: (o, k) => o[k] ?? '' }),
+  { repository: 'o/r', event: { repository: { private: priv }, workflow_run: { updated_at: at, event: 'pull_request', conclusion: 'success', head_repository: { full_name: 'o/r' } } } }, (a, b) => String(a).startsWith(b));
+const starts = startsAs(renderWindow(text, OPEN));
 ok(starts({ REVIEW_FEDERATION_RULE: 'fdrl_x' }, true) === false && starts({}, true) === false && starts({ REVIEW_FEDERATION_RULE: 'fdrl_x', REVIEW_UNTIL: 'x' }, true) === true
   && starts({ RUNNER: 'self-hosted' }, true) === true && starts({ CHORE_RUNNER: 'chores' }, true) === true && starts({}, false) === true,
   'on a private repository with no self-hosted runner the job starts only where both variables are set, as before (installed and off costs no GitHub-hosted minutes); on its own runner, or on a public repository, it starts and the settings file decides');
 {
+  // the review window (K120): outside it no job starts, so no runner is taken; inside it the file still decides
+  const own = { CHORE_RUNNER: 'chores' }, closed = startsAs(text), off = startsAs(renderWindow(text, '0'));
+  ok(closed(own, true) === false && closed({}, false) === false && off(own, true) === false && off({ ...own, REVIEW_UNTIL: 'off' }, true) === false && closed({ ...own, REVIEW_UNTIL: 'off' }, true) === false,
+    'K120: with no end time, or switched off, no job starts on any runner (before, every finished workflow took the chore runner to learn that)');
+  ok(starts(own, true, '2026-11-30T23:59:59Z') === true && starts(own, true, OPEN) === false && starts(own, true, '2026-12-22T00:00:00Z') === false && off({ ...own, REVIEW_UNTIL: OPEN }, true) === false,
+    'K120: a workflow that finished before the end time starts the job, one at or after it does not: the window closes by itself, and a variable never reopens what the file closed');
+  ok(closed({ ...own, REVIEW_UNTIL: OPEN }, true) === true && closed({ ...own, REVIEW_UNTIL: '2026-11-01T00:00:00Z' }, true) === false,
+    'K120: where the settings file names no end time the variable REVIEW_UNTIL opens and closes it, as in the tool');
+  const w = (f) => windowOf(f === null ? null : typeof f === 'string' ? f : JSON.stringify({ command: 'owner, in a test', ...f }));
+  ok(w(null) === '' && w({ provider: 'anthropic' }) === '' && w({ until: '2026-12-22T23:59+03:00' }) === '2026-12-22T20:59:00Z' && w({ until: '2020-01-01T00:00:30-02:00' }) === '2020-01-01T02:00:30Z'
+    && ['off', 'on', '2026-12-22', '2026-02-31T10:00Z'].every((until) => w({ until }) === '0') && w({ until: '2026-12-22T23:59Z', command: '' }) === '0' && w({ until: '2026-12-22T23:59Z', pull_requests: 'off' }) === '0' && w('{oops') === '0' && w({ nope: 'x' }) === '0',
+    'K120: the window is the file\'s end time in UTC, the same whenever it is read; "0" for whatever switches the review off; empty when the file names none');
+  ok(windowIn(text) === '' && windowIn(renderWindow(text, OPEN)) === OPEN && renderWindow(renderWindow(text, OPEN), '') === text && renderWindow('on: x\n', OPEN) === 'on: x\n' && windowIn('on: x') === null
+    && windowProblem(text, JSON.stringify({ until: OPEN, command: 'c' }))?.includes('the condition is what starts a review') && windowProblem(renderWindow(text, OPEN), JSON.stringify({ until: OPEN, command: 'c' })) === null && windowProblem('on: x', null) === null,
+    'K120: the window goes into the template and out again byte for byte; a reviewer switched on beside a closed condition is one plain sentence; an older copy has no window to judge');
+  ok(wf.concurrency === undefined && job.concurrency && !/harness-scrub/.test(wf.on.workflow_run.workflows), 'K120: the group is the job\'s, so a run its condition skips never replaces a waiting review; the scrubber\'s end starts no review');
+  const none = { statuses: [] };
+  ok(checks([cr('harness-guard', 'completed', 'success'), { ...cr('scrub', 'queued'), id: 9 }], none, []) === 'green' && checks([cr('harness-guard', 'completed', 'success'), { ...cr('scrub', 'completed', 'failure'), id: 9 }], none, []) === 'green'
+    && checks([{ ...cr('scrub', 'queued'), id: 9 }], none, ['scrub']) === 'pending', 'K120: the scrubber\'s job is not waited for, since its end starts nothing here; a repository that requires it still waits');
+}
+{
   // installed with the profile's chore_runner (K063): the job starts on the chore runner with no variable set
-  const rjob = parseYaml(renderLane(text, 'chores')).jobs.review;
-  const rstarts = (v, priv) => Function('vars', 'github', `return (${String(rjob.if).replace(/\s+/g, ' ')});`)(new Proxy(v, { get: (o, k) => o[k] ?? '' }),
-    { repository: 'o/r', event: { repository: { private: priv }, workflow_run: { event: 'pull_request', conclusion: 'success', head_repository: { full_name: 'o/r' } } } });
-  ok(rstarts({}, true) === true, 'installed with chore_runner, the job starts on a private repository with no variable set: it runs on the chore runner, and the settings file decides');
+  const rstarts = startsAs(renderLane(renderWindow(text, OPEN), 'chores'));
+  ok(rstarts({}, true) === true && startsAs(renderLane(text, 'chores'))({}, true) === false, 'installed with chore_runner, the job starts inside the window on a private repository with no variable set: it runs on the chore runner, and the settings file decides');
 }
 ok(wf.permissions.contents === 'read' && Object.keys(wf.permissions).length === 1 && job.permissions['id-token'] === 'write' && job.permissions['pull-requests'] === 'write' && Object.entries(job.permissions).every(([k, v]) => ['id-token', 'pull-requests'].includes(k) || v === 'read') && !('contents' in job.permissions && job.permissions.contents !== 'read') && job.permissions.actions === 'read',
   'it may write only pull-request comments and ask for its identity token; everything else is read-only (K093: actions read, to see which workflows on the commit still run)');
 ok(String(wf.on.workflow_run.workflows).replace(/^\[|\]$/g, '').split(',').map((x) => x.trim()).join() === LISTED.join(),
   'K093: the tool\'s LISTED is the template\'s workflows: list, word for word');
-ok(Number(job['timeout-minutes']) === 12 && ASK_MS === 480000 && WAIT_MS + ASK_MS < 12 * 60000 && String(wf.concurrency['cancel-in-progress']) === 'false' && /workflow_run\.head_repository\.full_name \}\}-\$\{\{ github\.event\.workflow_run\.head_branch/.test(wf.concurrency.group) && !/head_sha|head_branch|pull_requests/.test(JSON.stringify(job.steps)),
+ok(Number(job['timeout-minutes']) === 12 && ASK_MS === 480000 && WAIT_MS + ASK_MS < 12 * 60000 && String(job.concurrency['cancel-in-progress']) === 'false' && /workflow_run\.head_repository\.full_name \}\}-\$\{\{ github\.event\.workflow_run\.head_branch/.test(job.concurrency.group) && !/head_sha|head_branch|pull_requests/.test(JSON.stringify(job.steps)),
   'twelve minutes a run (K080: room for the wait for checks and an eight-minute call), one at a time per branch, never cancelled mid-review; nothing of the pull request reaches a step\'s script');
 {
   // K081: one secret only, OpenRouter's key, and only in the review step's environment: never in a script, a with: or another step
@@ -553,7 +590,9 @@ ok(step.run === 'node .harness/tools/review.mjs run' && Object.keys(IDS).every((
 ok(group(text).group === 'auto' && group(text).problem === null && /Cost \(O13\)/.test(text) && /never a required check/.test(text), 'the workflow names its action group (auto), its cost and that it is advisory');
 // the kit reviews its own pull requests with the same file
 const ownPath = join(ROOT, '.github/workflows/harness-review.yml');
-ok(existsSync(ownPath) && readFileSync(ownPath, 'utf8') === text, 'the kit\'s own harness-review workflow is the template, byte for byte');
+const ownSettings = join(ROOT, SETTINGS);
+ok(existsSync(ownPath) && readFileSync(ownPath, 'utf8') === renderWindow(text, windowOf(existsSync(ownSettings) ? readFileSync(ownSettings, 'utf8') : null)),
+  'the kit\'s own harness-review workflow is the template with its settings file\'s window (node .harness/tools/review.mjs window --write), byte for byte');
 
 // --- its GitHub client, pinned before the clean-up that shares it (0.56.1): what it sends, how it answers
 const pinServer = async () => {

@@ -280,7 +280,7 @@ git('init', '-q');
 const audit = () => {
   git('add', '-A');
   const out = JSON.parse((() => { const f = join(proj, '..', `${proj.split('/').pop()}.json`); execFileSync(process.execPath, [join(kit, '.harness/tools/audit.mjs'), proj, '--json', f], { stdio: 'ignore' }); return readFileSync(f, 'utf8'); })());
-  return Object.fromEntries(out.results.filter((x) => /^A(1[7-9]|2[0-2])$/.test(x.id)).map((x) => [x.id, x]));
+  return Object.fromEntries(out.results.filter((x) => /^A(11|1[7-9]|2[0-2])$/.test(x.id)).map((x) => [x.id, x]));
 };
 const prof = JSON.parse(readFileSync(join(kit, 'examples/profile.example.json'), 'utf8'));
 put('.harness/profile.json', JSON.stringify(prof));
@@ -304,6 +304,12 @@ a = audit();
 ok(a.A17.result === 'PASS', `A17 passes with cooldowns of 3-7 days, min-release-age and npm ci (a global tool install is allowed) (${a.A17.evidence})`);
 ok(a.A18.result === 'PASS' && a.A21.result === 'PASS', 'A18 passes once every action is pinned; A21 once the guard is installed and trusted_actors named');
 ok(a.A19.result === "UNKNOWN" && /whether the repository is public/.test(a.A19.evidence), `${a.A19.result} ${a.A19.evidence}: ` + 'A19: a job may ask for writes; without the API, public or not is UNKNOWN, never PASS');
+put('.github/workflows/harness-audit.yml', readFileSync(join(tplDir, 'harness-audit.yml'), 'utf8'));
+put('.harness/profile.json', JSON.stringify({ ...prof, trusted_actors: trusted, branches: { ...prof.branches, required_checks: ['ci', 'harness-audit'] } }));
+a = audit();
+ok(a.A11.result === 'FAIL' && /"harness-audit" comes only from \.github\/workflows\/harness-audit\.yml, which starts for some paths only/.test(a.A11.evidence), 'A11 fails a profile that requires harness-audit (K120): it starts only for its paths, so any other pull request would wait for ever');
+put('.harness/profile.json', JSON.stringify({ ...prof, trusted_actors: trusted }));
+ok(audit().A11.result === 'UNKNOWN', 'A11 without it: the live ruleset was not read, so UNKNOWN as before');
 put('.github/dependabot.yml', 'version: 2\nupdates:\n  - package-ecosystem: npm\n    directory: /\n    schedule:\n      interval: weekly\n    cooldown:\n      default-days: 1\n');
 ok(audit().A17.result === 'FAIL', 'A17 fails on a cooldown under 3 days');
 // A19 on a public repository: the kit's `vars.RUNNER` lane, read through the API (offline fake)
