@@ -22,6 +22,8 @@ No always-loaded text and no adapter changed, so no replay result.
 
 Checks: `test-wake` (the K127 cases).
 
+Trial: 5 of 6 projects green; 1 red with the fix prepared at 1dc4969d52e8
+
 ## 0.106.0 · 2026-12-23 · content is tested once; a rule change needs no owner paste; no schedule that only skips; files nobody opens (K123, K124, K125, K126)
 
 Four finished changes in the day's one release. No always-loaded text and no adapter changed, so no replay result.
