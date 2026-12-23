@@ -3,6 +3,17 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.109.2 · 2026-12-23 · a failed weekly upkeep run says so (K129)
+
+No always-loaded text and no adapter changed, so no replay result.
+
+- **`templates/upkeep.yml`** ends with a step that opens one issue when the run failed and closes it when it passes
+  again. Without it a crash showed only as a red run nobody reads; a project's own audit (RJ02) refused the file.
+
+Checks: `test-upkeep` runs the step's own script against a stand-in `gh`.
+
+Trial: PENDING
+
 ## 0.109.1 · 2026-12-23 · weekly upkeep writes its issue after a long command (K129)
 
 No always-loaded text and no adapter changed, so no replay result.

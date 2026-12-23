@@ -19,7 +19,8 @@ and after. One item a week; the rest wait their turn.
 | any other | one number of the project's own | `run` |
 
 A `run` command prints `UPKEEP: <number> [a short note]` as its last such line and exits 0. A crash, a timeout
-(`minutes`, 10 unless named, at most 60) or no such line is "not measured", never zero; two weeks running fails the run.
+(`minutes`, 10 unless named, at most 60) or no such line is "not measured", never zero; two weeks running fails the run,
+and a failed run opens one issue, closed when it passes again.
 It gets no token, key or password in its environment.
 
 **Speed tuning.** `ci-speed` and `bundle` are the ratchet: over the target, `Next:` names them; at 80% of it or less

@@ -38,3 +38,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: node .harness/tools/upkeep.mjs run --repo "$REPO" --post
+      - name: Say so on one issue when the run failed, and close it when it passes again
+        if: always() && !cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ job.status }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title='upkeep: the weekly run is failing'
+          n="$(gh issue list --state open --limit 200 --json number,title --jq "[.[] | select(.title == \"$title\")][0].number // empty")"
+          if [ "$RESULT" = success ]; then
+            [ -z "$n" ] || gh issue close "$n" --reason completed --comment "Passing again: $RUN"
+          elif [ -n "$n" ]; then gh issue comment "$n" --body "Still failing: $RUN"
+          else gh issue create --title "$title" --body "The weekly upkeep run failed, so this week's table may be missing: $RUN"; fi

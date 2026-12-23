@@ -153,6 +153,26 @@ try {
 const yml = readFileSync(new URL('../.harness/templates/upkeep.yml', import.meta.url), 'utf8');
 for (const re of [/^# Action group: auto /, /ref: KIT_COMMIT/, /actions: write/, /timeout-minutes: 60/, /runs-on: self-hosted/, /persist-credentials: false/]) assert.match(yml, re);
 assert.ok(!/secrets\./.test(yml));
+// --- a failed run opens one issue, says so again on it, and closes it when it passes: the step's own script, a fake gh
+{
+  const script = yml.slice(yml.indexOf('set -euo pipefail')).replace(/^ {10}/gm, '');
+  assert.match(yml, /if: always\(\) && !cancelled\(\)/);
+  assert.ok(readFileSync(new URL('../.github/workflows/upkeep.yml', import.meta.url), 'utf8').replace(/^ {10}/gm, '').endsWith(script), 'the kit runs the same step');
+  const bin = mkdtempSync(join(tmpdir(), 'upkeep-gh-'));
+  try {
+    writeFileSync(join(bin, 'gh'), '#!/bin/bash\nif [ "$2" = list ]; then while [ "$1" != --jq ]; do shift; done; printf %s "$ISSUES" | jq -r "$2"; else echo "$2 $3" >> "$SEEN"; fi\n', { mode: 0o755 });
+    const go = (RESULT, issues) => {
+      const SEEN = join(bin, 'seen'); writeFileSync(SEEN, '');
+      execFileSync('bash', ['-c', script], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RESULT, RUN: 'https://x/1', ISSUES: JSON.stringify(issues), SEEN } });
+      return readFileSync(SEEN, 'utf8').trim();
+    };
+    const mine = [{ number: 4, title: 'Weekly upkeep' }, { number: 9, title: 'upkeep: the weekly run is failing' }];
+    assert.equal(go('failure', mine.slice(0, 1)), 'create --title');
+    assert.equal(go('failure', mine), 'comment 9');
+    assert.equal(go('success', mine), 'close 9');
+    assert.equal(go('success', mine.slice(0, 1)), '');
+  } finally { rmSync(bin, { recursive: true, force: true }); }
+}
 // --- the kit's own random search finds a reader that breaks and one that is slow, and names the seed that repeats it
 {
   const { search, READERS } = await import('./fuzz.mjs');
