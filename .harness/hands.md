@@ -161,6 +161,48 @@ not match whole starts nothing (`tools/start.mjs`). `hands-check` checks the lis
 binding to a person's intent lives with the caller, in its own log. The App needs `Actions: write`;
 without it the token step fails and nothing starts.
 
+## Batched landing (K128)
+
+**The rule.** In a project that enrolls, a pull request that is green and reviewed (A06's auto-merge point: only the
+checks remain) gets the label `land` instead of auto-merge. Urgent fixes keep auto-merge and no label: a security
+fix, an outage, a red default branch, data loss. Everything else waits for the next landing window and goes to the
+default branch with the others in one batch: one merge, one CI run on the default branch, one deployment. The label
+is a deliberate act of whoever owns the pull request, at its review point: `land.mjs` takes any labelled one, a bot's
+(Dependabot's) included, and never labels one itself.
+
+**Enrolling.** A reviewed change to the project's `.harness/profile.json`: `"landing": { "batches": true }`, with
+`pr_body_lines` when its pull-request checks require a body line (each batch body carries them). A project whose
+checks read something a batch cannot carry (a review line naming the head commit) makes them accept a batch first,
+or every batch goes red and splits down to single pull requests. `land.mjs` does nothing where the profile on the
+default branch does not enroll.
+
+**A window.** `hands-land` in the control repository, dispatched by a host's clock at the project's windows (no
+schedule, K109), or by a session that wants a batch now (`repo` input); every dispatch shares one concurrency group,
+so two passes never overlap. One `land.mjs run` per enrolled repository:
+
+1. A merged batch: each pull request it lists that is still at the commit the batch took gets "Landed in #B",
+   loses `land` and is closed. One pushed after it was taken stays open and labelled; the next batch takes the rest.
+   One a person reopened after the batch merged, still at that commit, is left alone and goes in no batch.
+2. An open batch: running, it waits (`LAND: STUCK` and a failed run after `LAND_STUCK_HOURS`, default 6); green, it
+   is left to auto-merge or its coordinator; conflicted with the default branch, it is closed and the same group
+   goes again; red, it is closed with the failed checks named and split in halves, each half batched alone in the
+   following windows (the queue rides in the batch body's `land-next` marker). A pull request red alone is labelled
+   `land-blocked` and loses `land`: its owner fixes it and labels it again.
+3. No open batch: the labelled pull requests (not drafts, not a fork's, based on the default branch) whose head's
+   checks all passed, oldest first, at most 20, are merged into `land/<UTC yyyymmdd-hhmm>` cut from the default
+   branch; a conflict is labelled `land-conflict` (one comment, recording the two commits; edited when it conflicts
+   again) and left out. While neither its head nor the default branch has moved since, it waits without a try, so a
+   window with nothing landable makes no branch. Then the batch pull request `Land: #a #b …` with auto-merge (squash).
+   Every branch the tool named (`land/<yyyymmdd-hhmm>`) that heads no open pull request is deleted; a person's
+   `land/…` branch is never touched.
+
+A listed pull request is closed, not merged, so a closing keyword in its own body ("Closes #5") closes nothing: its
+card closes the issue. Each listed title, quoted in the batch body and its commit messages, has a closing keyword
+before a reference defused (`Fixes (ref) …`), so the batch closes nothing either. `land.mjs status --repo <r>` shows the queue, the open batch and the blocked; `run --dry`
+prints a pass without writing. The App needs Contents, Pull requests, Issues and Workflows write and Checks and
+Commit statuses read on the project; without them the token step fails and nothing is written. Its alert and log
+are hands-report's, as for the other hands jobs.
+
 ## GitHub-hosted minutes (O13)
 
 GitHub bills a private repository's hosted-runner jobs, each rounded up to a whole minute; public
@@ -186,6 +228,7 @@ self-hosted `RUNNER`, with N enrolled settings repositories and K repositories t
 | `hands-alerts` | control repo | dispatch only (no schedule, K124) | 1 | ~1 per dispatch |
 | `hands-answer` | control repo | dispatch by the panel host, one per owner answer | 1 | ~1 per answer, plus the card's own scrub runs |
 | `hands-explain` | control repo | dispatch by the panel host, one per Explain press; at most 3 requests a day per wake channel | 1 | ~1 per press, at most ~90 |
+| `hands-land` | control repo | dispatch by a host's clock at landing windows (no schedule, K128), or by a session for one repository | 1 for every enrolled repository together, plus 1 when it writes or fails | ~1-2 per window: ~90-180 a month at three windows a day |
 | `hands-start` | control repo | dispatch by an allowed caller, one per start of a workflow in `hands-start.json` (K105) | 1 | ~1 per start |
 | `hands-check` | control repo | each PR push there; each merge to main | 1 | ~1 per PR push, ~1 per merge |
 | `harness-audit` | each project | PR opened, pushed or reopened that touches the kit's, agents', workflow, decision or state files (K120); weekly | 1 | ~1 per such push + 4 (a fork's PR always hosted) |

@@ -103,6 +103,8 @@ jobs:
         run: node tools/test-steps.mjs
       - name: What landed (merged, deployed, live; C13)
         run: node tools/test-landed.mjs
+      - name: Batched landing (K128)
+        run: node tools/test-land.mjs
       - name: The coordinator's state note
         run: node tools/test-state-note.mjs
       - name: Where the allowance goes (session records to the price-weighted table)

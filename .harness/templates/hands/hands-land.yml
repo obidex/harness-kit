@@ -1,0 +1,117 @@
+# Harness Kit control repository (K128): copied into the owner's control repository, never into a project.
+# Action group: approval (it merges only behind each project's own gates: the batch pull request lands on green required checks; .harness/tools/actions.mjs)
+# Batched landing: in each project that enrolls (`"landing": { "batches": true }` in its .harness/profile.json), the
+# green, reviewed pull requests labelled `land` go to the default branch together, as one batch pull request with
+# auto-merge (squash), so the default branch builds and deploys once per window instead of once per pull request
+# (`.harness/tools/land.mjs`, `hands.md` "Batched landing"). Each run is one pass per repository: it closes the
+# pull requests a merged batch landed, waits on an open batch, splits a red one, or opens the next. Urgent fixes keep
+# auto-merge and are never labelled, so they never wait for a window.
+# No schedule: GitHub ran the control repository's schedules only once or twice a day for weeks (K109), so a host's
+# clock dispatches this at the project's landing windows (a few a day), with `repo` for one repository, or without
+# it for every enrolled one. A dispatch is also how a session lands a batch at once.
+# It runs the kit at HANDS_KIT_VERSION, which must be 0.108.0 or later (the first with land.mjs).
+# Cost (O13): one job of a few seconds per window (one GitHub-hosted minute, rounded up) for every enrolled repository
+# together, plus one report job when it writes or fails: about 2-6 minutes a day at three windows a day.
+name: hands-land
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: One repository (owner/name) instead of every enrolled one
+        required: false
+
+permissions:
+  contents: read
+
+# One group for every dispatch, with or without `repo`: a dispatch for every enrolled repository and one for a single
+# repository would otherwise run two passes on the same repository at once. A pass is never cancelled part-way (it may
+# be between a merge and the batch PR), so a second dispatch waits for the first, then finds its work done. GitHub keeps
+# one waiting run per group: a third dispatch replaces the waiting one, and what it skipped is done at the next window.
+concurrency:
+  group: hands-land
+  cancel-in-progress: false
+
+jobs:
+  land:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: hands
+    permissions:
+      contents: read
+    outputs:
+      wrote: ${{ steps.land.outputs.wrote }}
+    steps:
+      # only code from the kit tag this repository pins runs here (K007.7)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: control
+          persist-credentials: false
+      - id: kit
+        run: echo "ref=v$(tr -d '[:space:]' < control/HANDS_KIT_VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.HARNESS_KIT_REPO || 'obidex/harness-kit' }}
+          ref: ${{ steps.kit.outputs.ref }}
+          path: kit
+          persist-credentials: false
+      - id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.HARNESS_APP_ID }}
+          private-key: ${{ secrets.HARNESS_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: write
+          permission-metadata: read
+          permission-pull-requests: write
+          permission-issues: write
+          permission-checks: read
+          permission-statuses: read
+          permission-workflows: write   # a batch may merge a pull request that changes a workflow
+      - id: land
+        name: One landing pass per enrolled repository (or the one dispatched)
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          SLUG: ${{ steps.token.outputs.app-slug }}
+          ONLY: ${{ inputs.repo }}
+          LAND_STUCK_HOURS: ${{ vars.LAND_STUCK_HOURS }}
+        run: |
+          set -uo pipefail
+          rc=0
+          if [ -n "${ONLY:-}" ]; then
+            if ! printf '%s' "$ONLY" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'; then echo "repo must be owner/name" >&2; exit 1; fi
+            repos="$ONLY"
+          else
+            repos="$(node kit/.harness/tools/land.mjs enrolled)" || exit 1
+          fi
+          [ -n "$repos" ] || echo "No repository enrolls in batched landing." >> "$GITHUB_STEP_SUMMARY"
+          for r in $repos; do
+            node kit/.harness/tools/land.mjs run --repo "$r" >> "$RUNNER_TEMP/log.txt" 2>&1 || rc=1
+          done
+          [ -f "$RUNNER_TEMP/log.txt" ] || : > "$RUNNER_TEMP/log.txt"
+          cat "$RUNNER_TEMP/log.txt"
+          grep -E '^LAND: ' "$RUNNER_TEMP/log.txt" >> "$GITHUB_STEP_SUMMARY" || true
+          grep -Eq ': (applied|opened) ' "$RUNNER_TEMP/log.txt" && echo "wrote=1" >> "$GITHUB_OUTPUT"
+          exit "$rc"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: log-land
+          path: ${{ runner.temp }}/log.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
+  report:
+    needs: land
+    # a quiet pass (nothing written, nothing failed) starts no second job
+    if: always() && github.ref == 'refs/heads/main' && (needs.land.result == 'failure' || needs.land.outputs.wrote == '1')
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    uses: ./.github/workflows/hands-report.yml
+    with:
+      job: hands-land
+      result: ${{ needs.land.result == 'failure' && 'failure' || 'success' }}
+    secrets: inherit
