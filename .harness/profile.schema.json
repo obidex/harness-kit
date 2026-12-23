@@ -253,6 +253,20 @@
         }
       }
     },
+    "landing": {
+      "description": "Optional (K128). Batched landing: with batches true, a green, reviewed pull request is labelled `land` instead of turning on auto-merge, and the hands App's hands-land lands the labelled ones together in one batch pull request per window (.harness/tools/land.mjs, hands.md \"Batched landing\"). Urgent fixes keep auto-merge. Unset or false: every pull request merges on its own.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "batches": { "type": "boolean", "description": "true enrolls the project; land.mjs does nothing in a project that does not." },
+        "pr_body_lines": {
+          "description": "Standing lines every batch pull request body carries, each on its own line at column 1, for a project whose pull-request checks require a body line (as kit_updates.pr_body_lines). Plain text only; land.mjs drops any other line.",
+          "type": "array",
+          "maxItems": 10,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[A-Za-z0-9.,:;#()/_'-][A-Za-z0-9 .,:;#()/_'-]*$" }
+        }
+      }
+    },
     "papercuts": {
       "description": "Optional. The private issue this project's papercuts go to, owner/name#N (C28, K070; .harness/tools/papercut.mjs). Unset: the repository's own open issue labelled `papercut`, opened by the tool's first report. Never an issue in a public repository.",
       "type": "string",
