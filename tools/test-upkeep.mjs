@@ -32,7 +32,7 @@ assert.equal(U.staleDocs(Object.keys(docs), read(docs), { skip: ['README.md'] })
 assert.equal(U.staleDocs(Object.keys(docs), read(docs), { skip: ['tools/old.mjs'] }).value, 1, 'a skipped path is another repository\'s');
 assert.equal(U.deadCode(['a/dead.mjs'], () => '', { skip: ['a/'] }).value, 0);
 // --- the dead-code finder
-const code = { 'a.mjs': "import './lib/used'", 'lib/used.mjs': '', 'lib/dead.mjs': '// lib/dead.mjs names itself', 'test/x.test.mjs': '', 'vite.config.ts': '', 'lib/seen.ts': '', 'page.astro': "import x from './lib/seen'", 'CHANGELOG.md': 'dead.mjs', 'package.json': '{"main":"a.mjs"}' };
+const code = { 'a.mjs': "import './lib/used'", 'lib/used.mjs': '', 'lib/dead.mjs': '// lib/dead.mjs names itself', 'test/x.test.mjs': '', 'vite.config.ts': '', 'lib/index.ts': '', 'lib/seen.ts': '', 'page.astro': "import x from './lib/seen'", 'CHANGELOG.md': 'dead.mjs', 'package.json': '{"main":"a.mjs"}' };
 assert.deepEqual(U.deadCode(Object.keys(code), read(code)), { value: 1, note: 'lib/dead.mjs', list: ['lib/dead.mjs'] });
 assert.equal(U.staleDocs(['.harness/a.md', '.harness/kit.lock.json'], () => '[x](gone.md)').value, 0, 'the installed kit is the kit\'s to measure');
 assert.equal(U.staleDocs(['.harness/a.md'], () => '[x](gone.md)').value, 1);

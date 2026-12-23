@@ -141,8 +141,8 @@ export function staleDocs(files, read, { paths, skip = [] } = {}) {
   return { value: bad.size, note: [...bad].slice(0, 3).join('; '), list: [...bad] };
 }
 const SCRIPT = /\.(m?js|cjs|ts|tsx|jsx|sh|py)$/;
-const FOUND_BY_PATTERN = /(^|\/)(tests?|__tests__|e2e)\/|(^|\/)test-[^/]*$|[.-](test|spec)\.[^/]*$|\.(config|setup)\.[^/]*$/;
-/** Script files no other tracked text names, by file name. Test and *.config files, which a tool finds by itself, are left out. */
+const FOUND_BY_PATTERN = /(^|\/)(tests?|__tests__|e2e)\/|(^|\/)test-[^/]*$|[.-](test|spec)\.[^/]*$|\.(config|setup)\.[^/]*$|(^|\/)index\.[^/]*$/;
+/** Script files no other tracked text names, by file name. Test, *.config and index files, which a tool or a folder import finds, are left out. */
 export function deadCode(files, read, { paths, skip = [] } = {}) {
   const want = (paths || ['**']).map(globRe), no = skip.map(globRe);
   const kit = kitCopy(files);
