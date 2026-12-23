@@ -12,7 +12,7 @@ No always-loaded text and no adapter changed, so no replay result.
 
 Checks: `test-upkeep`.
 
-Trial: PENDING
+Trial: 5 of 6 projects green; 1 red with the fix prepared at a7ff91d3e253
 
 ## 0.109.0 · 2026-12-23 · weekly upkeep, one shape for the principle files, finished work lands unlabelled (K129)
 
