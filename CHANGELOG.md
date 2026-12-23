@@ -23,6 +23,8 @@ No always-loaded text and no adapter changed, so no replay result.
 
 Checks: `test-land`.
 
+Trial: 5 of 6 projects green; 1 red with the fix prepared at c91bbe420147
+
 ## 0.107.0 · 2026-12-23 · one start path: a project's run task starts itself (K127)
 
 No always-loaded text and no adapter changed, so no replay result.
