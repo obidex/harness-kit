@@ -3,9 +3,9 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
-## Unreleased · one start path: a project's run task starts itself (K127)
+## 0.107.0 · 2026-12-23 · one start path: a project's run task starts itself (K127)
 
-For the next release; no version is set here. No always-loaded text and no adapter changed, so no replay result.
+No always-loaded text and no adapter changed, so no replay result.
 
 - **`wake.mjs gate --repo <r> [--inbox-repos …]`**, the first step of every run: `WAKE-GATE: START | NOTHING | OFF |
   FAILED`. NOTHING while a run started under 120 minutes ago has no "Run ended"; START for an ask no run took (a start
