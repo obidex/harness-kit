@@ -38,19 +38,27 @@ assert.equal(U.staleDocs(['.harness/a.md', '.harness/kit.lock.json'], () => '[x]
 assert.equal(U.staleDocs(['.harness/a.md'], () => '[x](gone.md)').value, 1);
 // --- a command
 process.env.UP_TOKEN = 'x'; process.env.UP_SECRET_ID = 'x'; process.env.UP_PLAIN = 'y';
-assert.deepEqual(U.command({ run: 'echo "UPKEEP: 9"; echo "UPKEEP: 3.5 t=$UP_TOKEN$UP_SECRET_ID p=$UP_PLAIN"' }, '/tmp'), { value: 3.5, note: 't= p=y' });
-assert.throws(() => U.command({ run: 'echo "UPKEEP: 0"; exit 3' }, '/tmp'), /ended 3/);
-assert.throws(() => U.command({ run: 'echo hi' }, '/tmp'), /printed no/);
-assert.throws(() => U.command({ run: 'sleep 5', minutes: 0.002 }, '/tmp'), /stopped after/);
+assert.deepEqual(await U.command({ run: 'echo "UPKEEP: 9"; echo "UPKEEP: 3.5 t=$UP_TOKEN$UP_SECRET_ID p=$UP_PLAIN"' }, '/tmp'), { value: 3.5, note: 't= p=y' });
+await assert.rejects(U.command({ run: 'echo "UPKEEP: 0"; exit 3' }, '/tmp'), /ended 3/);
+await assert.rejects(U.command({ run: 'echo hi' }, '/tmp'), /printed no/);
+await assert.rejects(U.command({ run: 'sleep 5', minutes: 0.002 }, '/tmp'), /stopped after/);
 {
   // a command that never started is an error in words; it never ends the tool itself
-  const r = spawnSync(process.execPath, ['-e', `import('${new URL('../.harness/tools/upkeep.mjs', import.meta.url)}').then((U) => { try { U.command({ run: 'true' }, '/nonexistent-dir'); } catch (e) { console.log('threw ' + e.message); } })`], { encoding: 'utf8', detached: true });
+  const r = spawnSync(process.execPath, ['-e', `import('${new URL('../.harness/tools/upkeep.mjs', import.meta.url)}').then(async (U) => { try { await U.command({ run: 'true' }, '/nonexistent-dir'); } catch (e) { console.log('threw ' + e.message); } })`], { encoding: 'utf8', detached: true });
   assert.ok(r.status === 0 && /^threw .*ENOENT/.test(r.stdout), `${r.status} ${r.signal} ${r.stdout}${r.stderr}`);
+}
+{
+  // this process keeps running beside the command, so a closed connection is noticed before the next write
+  let ticks = 0;
+  const t = setInterval(() => ticks++, 20);
+  await U.command({ run: 'sleep 0.5; echo UPKEEP: 0' }, '/tmp');
+  clearInterval(t);
+  assert.ok(ticks > 3, `${ticks} ticks`);
 }
 {
   // a timeout ends what the command started too
   const f = join(mkdtempSync(join(tmpdir(), 'upkeep-kill-')), 'late');
-  assert.throws(() => U.command({ run: `(sleep 1; touch ${f}) & wait`, minutes: 0.005 }, '/tmp'), /stopped after/);
+  await assert.rejects(U.command({ run: `(sleep 1; touch ${f}) & wait`, minutes: 0.005 }, '/tmp'), /stopped after/);
   await new Promise((r) => setTimeout(r, 1200));
   assert.ok(!existsSync(f));
 }

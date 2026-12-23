@@ -3,6 +3,17 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.109.1 · 2026-12-23 · weekly upkeep writes its issue after a long command (K129)
+
+No always-loaded text and no adapter changed, so no replay result.
+
+- **`upkeep.mjs`** runs a project's own command beside itself, not in its way: after a minute-long command the write to
+  GitHub failed on a connection closed meanwhile, so the first real run measured everything and wrote nothing.
+
+Checks: `test-upkeep`.
+
+Trial: PENDING
+
 ## 0.109.0 · 2026-12-23 · weekly upkeep, one shape for the principle files, finished work lands unlabelled (K129)
 
 No always-loaded text and no adapter changed, so no replay result.

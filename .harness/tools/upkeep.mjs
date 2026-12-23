@@ -29,7 +29,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join, posix, resolve } from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { ghClient, ghPages, plainFail } from './lib.mjs';
 import { globRe } from './verify.mjs';
@@ -156,11 +156,20 @@ export function deadCode(files, read, { paths, skip = [] } = {}) {
   return { value: dead.length, note: dead.slice(0, 3).join('; '), list: dead };
 }
 /** The project's own command. Its environment carries no token, key or password. */
-export function command({ run, minutes = 10 }, root) {
+export async function command({ run, minutes = 10 }, root) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/(TOKEN|SECRET|PASSW|CREDENTIAL|_KEY$|^ACTIONS_|^GITHUB_(ENV|PATH|OUTPUT|STATE|STEP_SUMMARY)$)/i.test(k)));
-  const r = spawnSync('bash', ['-c', run], { cwd: root, encoding: 'utf8', env, timeout: minutes * 6e4, killSignal: 'SIGKILL', maxBuffer: 1 << 26, detached: true });
-  if (r.error && r.pid > 0) try { process.kill(-r.pid, 'SIGKILL'); } catch { /* its group is gone */ }   // pid 0: it never started, and -0 is this tool's own group
-  if (r.error) throw new Error(r.error.code === 'ETIMEDOUT' ? `stopped after ${minutes} min` : String(r.error.message).slice(0, 120));
+  // not spawnSync: a long command would hold this process still while GitHub closes its idle connections, and the write
+  // that follows then fails on a dead one (found by the first real run)
+  const r = await new Promise((done) => {
+    const c = spawn('bash', ['-c', run], { cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const out = { stdout: '', stderr: '' };
+    for (const k of ['stdout', 'stderr']) c[k]?.setEncoding('utf8').on('data', (d) => { out[k] = (out[k] + d).slice(-1e6); });
+    const late = setTimeout(() => { out.late = true; try { process.kill(-c.pid, 'SIGKILL'); } catch { /* its group is gone */ } }, minutes * 6e4);
+    c.on('error', (e) => { clearTimeout(late); done({ ...out, error: e }); });
+    c.on('close', (status, signal) => { clearTimeout(late); done({ ...out, status: status ?? signal }); });
+  });
+  if (r.error) throw new Error(String(r.error.message).slice(0, 120));
+  if (r.late) throw new Error(`stopped after ${minutes} min`);
   const last = [...String(r.stdout).matchAll(/^UPKEEP: (-?\d+(?:\.\d+)?)(?:[ \t]+(.*))?$/gm)].at(-1);
   if (r.status !== 0) throw new Error(`the command ended ${r.status}: ${`${r.stderr || r.stdout}`.trim().split('\n').pop().slice(0, 120)}`);
   if (!last) throw new Error('the command printed no `UPKEEP: <number>` line');
@@ -219,7 +228,7 @@ export async function measure(config, { call, repo, root, now, log = () => {} })
   const out = {};
   for (const [name, m] of Object.entries(config.measures)) {
     try {
-      out[name] = m.run ? command(m, root)
+      out[name] = m.run ? await command(m, root)
         : name === 'ci-speed' ? await ciSpeed(call, repo, m, now)
         : name === 'flaky' ? await flaky(call, repo, m, now)
         : name === 'stale-docs' ? staleDocs(files, read, m) : deadCode(files, read, m);
