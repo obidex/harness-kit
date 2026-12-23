@@ -1,7 +1,7 @@
 // The weekly upkeep measures (K129): a fake GitHub and a temporary repository, no network.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import * as U from '../.harness/tools/upkeep.mjs';
@@ -42,6 +42,13 @@ assert.deepEqual(U.command({ run: 'echo "UPKEEP: 9"; echo "UPKEEP: 3.5 t=$UP_TOK
 assert.throws(() => U.command({ run: 'echo "UPKEEP: 0"; exit 3' }, '/tmp'), /ended 3/);
 assert.throws(() => U.command({ run: 'echo hi' }, '/tmp'), /printed no/);
 assert.throws(() => U.command({ run: 'sleep 5', minutes: 0.002 }, '/tmp'), /stopped after/);
+{
+  // a timeout ends what the command started too
+  const f = join(mkdtempSync(join(tmpdir(), 'upkeep-kill-')), 'late');
+  assert.throws(() => U.command({ run: `(sleep 1; touch ${f}) & wait`, minutes: 0.005 }, '/tmp'), /stopped after/);
+  await new Promise((r) => setTimeout(r, 1200));
+  assert.ok(!existsSync(f));
+}
 
 // --- the CI measures
 const job = (a, b, x = {}) => ({ runner_id: 1, conclusion: 'success', started_at: `2027-01-09T10:${a}:00Z`, completed_at: `2027-01-09T10:${b}:00Z`, ...x });
@@ -71,7 +78,7 @@ assert.equal(U.weekOf(Date.parse('2027-01-04T00:00:00Z')), '2027-W01');
 const h = (...v) => v.map((x, i) => ({ week: `2026-W${40 + i}`, values: { a: x } }));
 const J = (m, r, hist = []) => U.judge(m, r, hist, '2027-W01');
 let j = J({ a: { target: 10 }, b: { target: 0 }, c: { target: 100 } }, { a: { value: 12 }, b: { value: 2 }, c: { value: 100 } });
-assert.deepEqual([j.next.name, ...j.rows.map((r) => r.verdict)], ['b', 'OVER', 'OVER', 'OK']);
+assert.deepEqual([j.next.name, ...j.rows.map((r) => r.verdict)], ['a', 'OVER', 'OVER', 'OK'], 'the file\'s order ranks them, not the size of the number');
 assert.equal(J({ a: { target: 10 } }, { a: { value: 8 } }, h(8, 7, 6)).next.verdict, 'TIGHTEN');
 assert.equal(J({ a: { target: 10 } }, { a: { value: 8 } }, h(8, 9, 6)).next, null);
 assert.equal(J({ a: { target: 10 } }, { a: { value: 8 } }, h(8, null, 6)).next, null);
@@ -136,8 +143,8 @@ assert.ok(!/secrets\./.test(yml));
 // --- the kit's own random search finds a reader that breaks and one that is slow, and names the seed that repeats it
 {
   const { search, READERS } = await import('./fuzz.mjs');
-  const planted = { breaks: (t) => { if (t.includes('\0')) null.x; }, refuses: () => { throw new Error('no'); }, slow: () => { const e = performance.now() + 3; while (performance.now() < e); } };
-  const { found } = search(planted, { seconds: 1, seed: 1, slow: 2 });
+  const planted = { breaks: (t) => { if (t.includes('\0')) null.x; }, refuses: () => { throw new Error('no'); }, slow: () => { const e = performance.now() + 120; while (performance.now() < e); } };
+  const { found } = search(planted, { seconds: 2, seed: 1, slow: 100 });
   assert.deepEqual([...found.keys()].map((k) => k.split(':')[0]).sort(), ['breaks', 'slow']);
   const seed = [...found].find(([k]) => k.startsWith('breaks'))[1];
   assert.equal(search({ breaks: planted.breaks }, { seconds: 0.001, seed }).found.size, 1);

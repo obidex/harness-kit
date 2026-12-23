@@ -4,8 +4,9 @@
 
 **The idea.** Each kind of rot is one number against a target, lower is better. Once a week `upkeep.mjs` measures
 them all and edits one issue, "Weekly upkeep": this week, the target, the last weeks, a verdict, and one line,
-`Next:`, naming the measure furthest over its target. The coordinator takes that line as one backlog item (C32): find
-the cause, bring the number down, show it before and after. One item a week; the rest wait their turn.
+`Next:`, naming the first measure over its target in the order the settings file lists them, so list the most important
+first. The coordinator takes that line as one backlog item (C32): find the cause, bring the number down, show it before
+and after. One item a week; the rest wait their turn.
 
 | Measure | What the number is | How |
 |---|---|---|

@@ -20,7 +20,8 @@
 // its last such line. One that prints none, runs out of time or exits non-zero is "not measured", never zero.
 //
 // The issue: labelled `upkeep`, written by the workflow's own account, edited in place, one row per measure with its last weeks, and
-// one line `Next:`, the measure furthest over its target. The coordinator takes that line as one backlog item (C32). A measure
+// one line `Next:`, the first measure over its target in the order the file lists them. The coordinator takes that
+// line as one backlog item (C32). A measure
 // well under its target four weeks running says TIGHTEN: the item is then to lower the target.
 // The end: after `until` the run measures nothing, closes the issue and switches its own workflow off. Last line
 // `UPKEEP-RUN: OK | OVER | ENDED | FAILED`. Exit 0, 1 FAILED (GitHub unreadable, the issue not written, a measure
@@ -157,7 +158,8 @@ export function deadCode(files, read, { paths, skip = [] } = {}) {
 /** The project's own command. Its environment carries no token, key or password. */
 export function command({ run, minutes = 10 }, root) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/(TOKEN|SECRET|PASSW|CREDENTIAL|_KEY$|^ACTIONS_|^GITHUB_(ENV|PATH|OUTPUT|STATE|STEP_SUMMARY)$)/i.test(k)));
-  const r = spawnSync('bash', ['-c', run], { cwd: root, encoding: 'utf8', env, timeout: minutes * 6e4, killSignal: 'SIGKILL', maxBuffer: 1 << 26 });
+  const r = spawnSync('bash', ['-c', run], { cwd: root, encoding: 'utf8', env, timeout: minutes * 6e4, killSignal: 'SIGKILL', maxBuffer: 1 << 26, detached: true });
+  if (r.error) try { process.kill(-r.pid, 'SIGKILL'); } catch { /* its group is gone */ }
   if (r.error) throw new Error(r.error.code === 'ETIMEDOUT' ? `stopped after ${minutes} min` : String(r.error.message).slice(0, 120));
   const last = [...String(r.stdout).matchAll(/^UPKEEP: (-?\d+(?:\.\d+)?)(?:[ \t]+(.*))?$/gm)].at(-1);
   if (r.status !== 0) throw new Error(`the command ended ${r.status}: ${`${r.stderr || r.stdout}`.trim().split('\n').pop().slice(0, 120)}`);
@@ -183,15 +185,16 @@ export function judge(measures, results, history, week) {
   const rows = Object.entries(measures).map(([name, m]) => {
     const r = results[name];
     const before = past.map((h) => h.values[name]).filter((v) => v !== undefined);
-    if (r.error) return { name, m, value: null, note: r.error, verdict: 'NOT MEASURED', twice: before.at(-1) === null, before, over: -1 };
-    const over = r.value > m.target ? (r.value - m.target) / Math.max(m.target, 1) : 0;
+    if (r.error) return { name, m, value: null, note: r.error, verdict: 'NOT MEASURED', twice: before.at(-1) === null, before, over: false };
+    const over = r.value > m.target;
     const four = [...before, r.value].slice(-4);
     const tighten = m.target > 0 && four.length === 4 && four.every((v) => v !== null && v <= 0.8 * m.target);
     return { name, m, value: r.value, note: r.note, verdict: over ? 'OVER' : tighten ? 'TIGHTEN' : 'OK', before, over };
   });
-  const worst = [...rows].filter((r) => r.over > 0).sort((a, b) => b.over - a.over)[0]
+  // the settings file's order is the ranking: minutes, counts and kilobytes do not compare by size
+  const next = rows.find((r) => r.over)
     || rows.find((r) => r.twice) || rows.find((r) => r.verdict === 'TIGHTEN') || null;
-  return { rows, next: worst, history: [...past, { week, values: Object.fromEntries(rows.map((r) => [r.name, r.value])) }].slice(-WEEKS) };
+  return { rows, next, history: [...past, { week, values: Object.fromEntries(rows.map((r) => [r.name, r.value])) }].slice(-WEEKS) };
 }
 const cell = (s) => String(s ?? '').replace(/[|\r\n<>]/g, ' ').replace(/([@#])(?=\w)/g, '$1\u200b').trim().slice(0, 160);
 export function nextLine(n) {
@@ -258,7 +261,7 @@ export async function run(config, { call, repo, root, now = Date.now(), post = f
     log(`upkeep: wrote issue #${n}`);
   } else log(body);
   const lost = j.rows.filter((r) => r.twice).map((r) => r.name);
-  log(lost.length ? `UPKEEP-RUN: FAILED: not measured two weeks running: ${lost.join(', ')}` : `UPKEEP-RUN: ${j.rows.some((r) => r.over > 0) ? 'OVER' : 'OK'}: ${nextLine(j.next).replace(/\*\*/g, '')}`);
+  log(lost.length ? `UPKEEP-RUN: FAILED: not measured two weeks running: ${lost.join(', ')}` : `UPKEEP-RUN: ${j.rows.some((r) => r.over) ? 'OVER' : 'OK'}: ${nextLine(j.next).replace(/\*\*/g, '')}`);
   return lost.length ? 1 : 0;
 }
 

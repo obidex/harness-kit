@@ -174,7 +174,8 @@ is a deliberate act of whoever owns the pull request, at its review point: `land
 on each open pull request that is green, opened by one of the profile's `trusted_actors`, reviewed at the commit it is
 at now (`Review: <head sha> PASS` at the start of a body line) and untouched for 2 hours. A draft, a fork's, one with
 auto-merge, or one labelled `hold`, `wip`, `land-blocked` or `land-conflict` is never taken. A push after the review
-makes the line stale, so it waits for a new review.
+makes the line stale, so it waits for a new review. Put `hold` on one that waits for the owner's tap (O19) or that a
+person took out of a batch.
 
 **Enrolling.** A reviewed change to the project's `.harness/profile.json`: `"landing": { "batches": true }`, with
 `pr_body_lines` when its pull-request checks require a body line (each batch body carries them). A project whose
