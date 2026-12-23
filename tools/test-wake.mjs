@@ -9,7 +9,7 @@ import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { guardNext, askFor, mayWrite, writer as writes, writersOf, capOf, keepsStart, jobBacksOff, BACKOFF_MARK, HANDOFF_RULE, HANDOFF_SETTLE_MS, HANDOFF_READ_MS, handoffPlan, runTaskOf, labelStartOf, HANDOFF_MARK, HANDOFF_FAIL_MARK, RUN_TASK_FILE, decide, ledger, capFrom, fireUrlOk, isState, payload, signature, failStreak, chainLength, MOVABLE, WAKE, CLAIM, STOPPED, PAUSED, BACKSTOP_OFF, CHAIN_STOP, STATE, STATE_MARK, FIRE_MARK, FAIL_MARK, STUCK_MARK, EMPTY_MARK, START_MARK, USED_MARK, ENDED_MARK, KEEP_MARK, SPENT_MARK, NEXT_MARK, nextBy, nextArgs, afterRun, keptBy, spentWake, runEnded, CLAIM_TTL_H, startByLabel, startOk, startUnanswered, usedSince, START_WINDOW_MIN, DAILY_CAP, ISSUE_CAP, ISSUE_TOTAL, EMPTY_STOP, STUCK_STOP } from '../.harness/tools/wake.mjs';
+import { GATE_OUTSIDE_MARK, CHAIN_WINDOW_H, gateDecide, chainDecide, receiptAsks, runMarks, endAfter, startMarkOf, GATE_LIVE_MIN, GATE_ASK_MIN, INBOX_LATE_MIN, guardNext, askFor, mayWrite, writer as writes, writersOf, capOf, keepsStart, jobBacksOff, BACKOFF_MARK, HANDOFF_RULE, HANDOFF_SETTLE_MS, HANDOFF_READ_MS, handoffPlan, runTaskOf, labelStartOf, HANDOFF_MARK, HANDOFF_FAIL_MARK, RUN_TASK_FILE, decide, ledger, capFrom, fireUrlOk, isState, payload, signature, failStreak, chainLength, MOVABLE, WAKE, CLAIM, STOPPED, PAUSED, BACKSTOP_OFF, CHAIN_STOP, STATE, STATE_MARK, FIRE_MARK, FAIL_MARK, STUCK_MARK, EMPTY_MARK, START_MARK, USED_MARK, ENDED_MARK, KEEP_MARK, SPENT_MARK, NEXT_MARK, nextBy, nextArgs, afterRun, keptBy, spentWake, runEnded, CLAIM_TTL_H, startByLabel, startOk, startUnanswered, usedSince, START_WINDOW_MIN, DAILY_CAP, ISSUE_CAP, ISSUE_TOTAL, EMPTY_STOP, STUCK_STOP } from '../.harness/tools/wake.mjs';
 import { parseYaml } from '../.harness/tools/lib.mjs';
 
 let n = 0;
@@ -1055,6 +1055,246 @@ ok(s.state === st.number && s.emptyStreak === 0 && s.cap === DAILY_CAP && s.clai
   issues.delete(140); issues.delete(141); issues.delete(142); issues.delete(143); issues.delete(144);
 }
 srv.close();
+
+// --- K127: one start path: the gate and the chain -----------------------------------------------------------------
+{
+  const M = 60e3, t = Date.parse('2026-12-23T12:00:00Z');
+  const hand = (min, issue = null, more = {}) => ({ at: t - min * M, issue, via: 'handoff', chain: null, id: null, ...more });
+  ok(gateDecide({ now: t, paused: true, asks: [hand(5)] }).act === 'off', 'K127 gate: wakes paused (wake-paused) is OFF, whatever is asked');
+  ok(gateDecide({ now: t, starts: [t - 30 * M], asks: [hand(20)] }).act === 'nothing' && /has not ended/.test(gateDecide({ now: t, starts: [t - 30 * M], asks: [hand(20)] }).why),
+    'K127 gate: a run that started under the live window ago with no "Run ended" is on: NOTHING, though a start was asked for meanwhile');
+  ok(gateDecide({ now: t, starts: [t - 30 * M], ends: [t - 25 * M], asks: [hand(20)] }).act === 'start', 'K127 gate: once that run said it ended, an ask written after its start is owed: START');
+  ok(gateDecide({ now: t, starts: [t - (GATE_LIVE_MIN + 1) * M], asks: [hand(GATE_LIVE_MIN - 10)] }).act === 'start', `K127 gate: a run past the live window (${GATE_LIVE_MIN} min) with no end no longer counts as on`);
+  ok(gateDecide({ now: t, asks: [hand(GATE_ASK_MIN + 1)] }).act === 'nothing' && gateDecide({ now: t, asks: [hand(GATE_ASK_MIN - 1)] }).act === 'start', `K127 gate: a receipt counts as an ask for ${GATE_ASK_MIN} minutes, longer than one 3-hour clock period`);
+  ok(gateDecide({ now: t, starts: [t - 60 * M], ends: [t - 50 * M], asks: [hand(70)] }).act === 'nothing', 'K127 gate: a receipt older than the last run start was taken by that run');
+  ok(GATE_ASK_MIN >= GATE_LIVE_MIN + 180 && GATE_LIVE_MIN < 180 && INBOX_LATE_MIN === 30, 'K127 gate: the windows fit a 3-hour clock (live under it, the ask window at least live plus one clock period)');
+  ok(gateDecide({ now: t, starts: [t - 270 * M], asks: [hand(260)] }).act === 'start' && gateDecide({ now: t, starts: [t - 400 * M], asks: [hand(390)] }).act === 'start' && gateDecide({ now: t, asks: [hand(390)] }).act === 'nothing' && gateDecide({ now: t - 180 * M, starts: [t - 270 * M], asks: [hand(260)] }).act === 'nothing',
+    'K127 gate (review 1): a run that hid a clock start and never ended loses no ask written after its start, however old by the next tick');
+  ok(gateDecide({ now: t, starts: [t - 290 * M], ends: [t - 175 * M], asks: [hand(280)] }).act === 'start',
+    'K127 gate (review 1): an ask written early in a long run that ended after a clock tick is still owed at the next tick');
+  const ran = { starts: [t - 60 * M], ends: [t - 50 * M] };
+  ok(gateDecide({ now: t, ...ran, queue: [{ number: 7, wokenAt: t - 40 * M }] }).keys.join() === 'wake:#7' && gateDecide({ now: t, ...ran, queue: [{ number: 7, wokenAt: t - 70 * M }] }).act === 'nothing',
+    'K127 gate: a wake item labelled after the last run start is an ask; one the last run already saw is not (its wake was spent, K111)');
+  ok(gateDecide({ now: t, ...ran, queue: [{ number: 7, wokenAt: t - 70 * M }], kept: [7] }).act === 'start' && gateDecide({ now: t, starts: [t - 200 * M], queue: [{ number: 7, wokenAt: t - 300 * M }] }).act === 'start'
+    && gateDecide({ now: t, queue: [{ number: 7, wokenAt: t - 3000 * M }] }).act === 'start' && gateDecide({ now: t, ...ran, queue: [{ number: 7, wokenAt: null }] }).act === 'start',
+    'K127 gate: a wake item counts too when the last run kept it, when the last run never ended, when no run ever started, or when its label time is unread');
+  ok(gateDecide({ now: t, ...ran, inbox: [{ key: 'o/r#3', createdAt: t - 40 * M }] }).act === 'start' && gateDecide({ now: t, inbox: [{ key: 'o/r#3', createdAt: t - 100 * M }] }).act === 'start' && gateDecide({ now: t, inbox: [{ key: 'o/r#3', createdAt: t - 20 * M }] }).act === 'nothing'
+    && gateDecide({ now: t, starts: [t - 40 * M], ends: [t - 35 * M], inbox: [{ key: 'o/r#3', createdAt: t - 100 * M }] }).act === 'nothing',
+    `K127 gate: a queued inbox request ${INBOX_LATE_MIN} minutes old with no run started after that is an ask; a younger one, or one a later run saw, is not`);
+  ok(gateDecide({ now: t, asks: [hand(5)], fires24h: 48, cap: 48 }).act === 'nothing' && gateDecide({ now: t, asks: [hand(5, 9)], stopped: [9] }).act === 'nothing' && gateDecide({ now: t }).act === 'nothing',
+    'K127 gate: the daily cap holds; an ask for a stopped item is none; with nothing asked, NOTHING');
+  // which receipts are asks
+  const fail = { kind: 'fail', at: t - 9 * M };
+  const L = [{ kind: 'fire', at: t - 10 * M, issue: 1, via: 'label', id: 11 }, fail, { kind: 'fire', at: t - 8 * M, issue: 2, via: 'handoff', id: 12 },
+    { kind: 'fail', at: t - 7 * M, via: 'handoff', released: 12 }, { kind: 'fire', at: t - 6 * M, issue: null, via: 'edited' }, { kind: 'fire', at: t - 5 * M, issue: 4, via: 'handoff', id: 14, chain: 'next' }, { kind: 'fire', at: t - 4 * M, issue: 5, via: 'queue', id: 15 }];
+  ok(receiptAsks(L).map((a) => a.issue).join() === '4,5', 'K127 gate: a failed job start, a released hand-off and an edited comment are no asks; a chain receipt and a job receipt are');
+  const own = { user: { login: 'owner', type: 'User' }, author_association: 'OWNER' }, stranger = { user: { login: 'x', type: 'User' }, author_association: 'NONE' };
+  const C = [{ ...own, body: 'In-project run started: a thread', created_at: new Date(t - 30 * M).toISOString() }, { ...stranger, body: `${USED_MARK}\nRun started`, created_at: new Date(t - 20 * M).toISOString() },
+    { ...own, body: `${ENDED_MARK}\nRun ended.\n${KEEP_MARK}[7] -->\n${NEXT_MARK}[8,9] -->`, created_at: new Date(t - 10 * M).toISOString() }];
+  const rm = runMarks({ comments: C, startMark: startMarkOf('{"startMark":"In-project run started"}') });
+  ok(rm.starts.join() === String(t - 30 * M) && rm.ends.join() === String(t - 10 * M) && runMarks({ comments: C }).starts.length === 0,
+    'K127: the receiver\'s own start mark counts as a run start beside "Run started"; a stranger\'s comment never does');
+  const e = endAfter({ comments: C, after: t - 30 * M });
+  ok(e.keep.join() === '7' && e.next.join() === '8,9' && endAfter({ comments: C, after: t - 5 * M }) === null && startMarkOf('{"startMark":"ab"}') === null && startMarkOf('x') === null,
+    'K127: the "Run ended" after a run start, with its keep and next marks; a start mark is plain text of 3 to 80 characters');
+  // the chain receipt
+  const rc = ledger([{ ...own, id: 70, created_at: new Date(t).toISOString(), body: `${HANDOFF_MARK}${JSON.stringify({ issue: 8, via: 'handoff', seen: 1, rule: HANDOFF_RULE, chain: 'queue' })} -->` }]);
+  ok(rc[0].via === 'handoff' && rc[0].chain === 'queue' && ledger([{ ...own, id: 71, created_at: new Date(t).toISOString(), body: `${HANDOFF_MARK}{"chain":"evil"} -->` }])[0].chain === undefined,
+    'K127: a chain receipt is a hand-off receipt (every cap counts it) that keeps its `chain` kind; any other kind is dropped');
+  const chq = Array.from({ length: CHAIN_STOP }, (_, i) => ({ kind: 'fire', at: t - (60 - i) * M, issue: 40 + i, via: 'handoff', chain: 'queue', id: 100 + i }));
+  ok(chainLength(chq) === CHAIN_STOP && chainLength([...chq, { kind: 'fire', at: t, via: 'handoff', chain: 'next' }]) === CHAIN_STOP && chainLength([...chq, { kind: 'fire', at: t, via: 'handoff' }]) === 0,
+    'K127: chain receipts from the queue extend a chain, a named next item neither extends nor ends one, and an outside hand-off ends it');
+  // the chain decision
+  const base = { runStart: t - 30 * M, endedAt: t - M, now: t, task: 'trig_01X' };
+  ok(chainDecide({ ...base, endedAt: null, named: [8] }).act === 'nothing' && /Run ended/.test(chainDecide({ ...base, endedAt: null, named: [8] }).why), 'K127 next: no chain before the run said it ended');
+  const n8 = chainDecide({ ...base, named: [8] });
+  ok(n8.act === 'start' && n8.target === 8 && n8.chain === 'next', 'K127 next: a run that ended naming its next item chains it (as the job\'s `next` start)');
+  ok(chainDecide({ ...base, named: [8], ledger: [{ kind: 'fire', at: t, issue: 8, via: 'handoff', chain: 'next' }] }).act === 'nothing', 'K127 next: never twice: a start written after the run ended ends the chain step');
+  ok(chainDecide({ ...base, queue: [{ number: 9, wokenAt: t - 40 * M }] }).act === 'nothing' && chainDecide({ ...base, queue: [{ number: 9, wokenAt: t - 10 * M }] }).chain === 'queue',
+    'K127 next: a wake the run saw at its start and left is spent (no chain for it); one set while it ran chains from the queue');
+  const dn = chainDecide({ ...base, during: [null] });
+  ok(dn.act === 'start' && dn.target === null && chainDecide({ ...base, during: [12] }).target === 12, 'K127 next: a start asked for while the run was on (a hand-off its gate turned away) is chained, with or without an item');
+  ok(chainDecide({ ...base, named: [8], paused: true }).act === 'nothing' && chainDecide({ ...base, named: [8], byLabel: true }).act === 'nothing' && chainDecide({ ...base, named: [8], task: null }).act === 'nothing',
+    'K127 next: paused, a repository that starts by label (its job chains), or no runTask: nothing');
+  ok(chainDecide({ ...base, queue: [{ number: 80, wokenAt: t - 10 * M }], ledger: chq }).act === 'nothing' && /chain ends here/.test(chainDecide({ ...base, queue: [{ number: 80, wokenAt: t - 10 * M }], ledger: chq }).why)
+    && chainDecide({ ...base, named: [80], ledger: chq }).act === 'start',
+    `K127 next: ${CHAIN_STOP} queue chains in a row stop the chain (a session sets no stop; the clock takes the rest), a named next item still chains (K118)`);
+  const old8 = chq.map((e) => ({ ...e, at: e.at - 10 * 24 * 60 * M }));
+  ok(chainDecide({ ...base, queue: [{ number: 99, wokenAt: t - 10 * M }], ledger: old8 }).act === 'start'
+    && chainDecide({ ...base, queue: [{ number: 99, wokenAt: t - 10 * M }], ledger: chq, outside: [t - 2 * M] }).act === 'start'
+    && chainDecide({ ...base, queue: [{ number: 99, wokenAt: t - 10 * M }], ledger: chq, outside: [t - 100 * M] }).act === 'nothing',
+    `K127 next (review 2): the chain stop counts only links within ${CHAIN_WINDOW_H} h and after the last outside start (a gate start no chain asked for)`);
+  ok(runMarks({ comments: [{ ...own, body: `${USED_MARK}\nRun started (gate).\n${GATE_OUTSIDE_MARK}`, created_at: new Date(t).toISOString() }, { ...own, body: `${USED_MARK}\nRun started (gate).`, created_at: new Date(t + M).toISOString() }] }).outside.join() === String(t),
+    'K127: a gate start marked outside is read as one; a chained start is not');
+  ok(chainDecide({ ...base, named: [8], cap: 2, ledger: [{ kind: 'fire', at: t - 50 * M, issue: 1, via: 'label' }, { kind: 'fire', at: t - 40 * M, issue: 2, via: 'label' }] }).act === 'nothing',
+    'K127 next: the daily cap holds');
+}
+{
+  // wiring: the commands against a stand-in GitHub
+  const R = 'o/g', own = { user: { login: 'owner', type: 'User' }, author_association: 'OWNER' };
+  const gis = new Map();
+  let cid = 500, down = null, downMethod = null, failAfterUsed = false, deleteDown = false, memberReceipt = false, rivalUsed = false, wakeFile = JSON.stringify({ runTask: 'trig_01X', startMark: 'In-project run started' });
+  const gadd = (i) => gis.set(i.number, { state: 'open', labels: [], comments: [], events: [], user: own.user, body: '', created_at: new Date().toISOString(), ...i }).get(i.number);
+  const gview = (i) => ({ number: i.number, state: i.state, body: i.body, user: i.user, author_association: 'OWNER', created_at: i.created_at, labels: i.labels.map((name) => ({ name })) });
+  const s2 = createServer((q, res) => {
+    let data = '';
+    q.on('data', (c) => { data += c; });
+    q.on('end', () => {
+      const u = new URL(q.url, 'http://x'), send = (code, j) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(j)); };
+      const p1 = u.searchParams.get('page') === '1';
+      if (down && u.pathname.includes(down) && (!downMethod || q.method === downMethod)) return send(403, { message: 'Resource not accessible by integration' });
+      if (failAfterUsed === 'on' && q.method === 'GET' && u.pathname === `/repos/${R}/issues/1/comments`) return send(403, { message: 'Resource not accessible by integration' });
+      if (u.pathname === '/repos/o/h/issues') return send(200, p1 ? inboxH : []);
+      if (u.pathname === '/repos/o/c/issues') return send(200, Array.from({ length: 100 }, (_, k) => ({ number: 1000 + k, state: 'open', labels: [{ name: 'inbox' }], author_association: 'OWNER', user: own.user, body: '', created_at: ago(100) })));
+      if (u.pathname === `/repos/${R}/collaborators/m/permission`) return send(403, { message: 'Resource not accessible by integration' });
+      if (u.pathname === '/rate_limit') return send(200, { resources: { core: { remaining: 5000, limit: 5000, reset: Math.floor(Date.now() / 1000) + 1800 } } });
+      if (u.pathname === `/repos/${R}/issues` && q.method === 'GET') {
+        if (!p1) return send(200, []);
+        let l = [...gis.values()].sort((a, b) => a.number - b.number);
+        if (u.searchParams.get('state') !== 'all') l = l.filter((i) => i.state === 'open');
+        if (u.searchParams.get('labels')) l = l.filter((i) => i.labels.includes(u.searchParams.get('labels')));
+        if (u.searchParams.get('creator')) l = l.filter((i) => i.user.login === u.searchParams.get('creator'));
+        return send(200, l.map(gview));
+      }
+      if (u.pathname === `/repos/${R}/contents/${RUN_TASK_FILE}`) return wakeFile == null ? send(404, {}) : send(200, { content: Buffer.from(wakeFile).toString('base64') });
+      if (u.pathname === `/repos/${R}/issues/comments`) return send(200, p1 ? [...gis.values()].flatMap((i) => i.comments) : []);
+      const dm = q.method === 'DELETE' && u.pathname.match(/^\/repos\/o\/g\/issues\/comments\/(\d+)$/);
+      if (dm && deleteDown) return send(403, { message: 'no' });
+      if (dm) { for (const x of gis.values()) x.comments = x.comments.filter((c) => c.id !== Number(dm[1])); return send(204, {}); }
+      const m = u.pathname.match(/^\/repos\/o\/g\/issues\/(\d+)(\/comments|\/events|\/labels(?:\/([\w-]+))?)?$/);
+      const i = m && gis.get(Number(m[1]));
+      if (!i) return send(404, {});
+      if (m[2] === '/events') return send(200, p1 ? i.events : []);
+      if (m[2] === '/comments' && q.method === 'GET') return send(200, p1 ? i.comments : []);
+      if (m[2] === '/comments') {
+        const body = JSON.parse(data).body;
+        if (rivalUsed && body.startsWith(USED_MARK)) { i.comments.push({ ...own, id: ++cid, body: `${USED_MARK}\nRun started (another run).`, created_at: new Date(Date.now() - 500).toISOString() }); rivalUsed = false; }
+        if (failAfterUsed && body.startsWith(USED_MARK)) failAfterUsed = 'on';
+        const who = memberReceipt && body.startsWith(HANDOFF_MARK) ? { user: { login: 'm', type: 'User' }, author_association: 'MEMBER' } : own;
+        const c = { ...who, id: ++cid, body, created_at: new Date().toISOString() }; i.comments.push(c); return send(201, c);
+      }
+      if (m[2]?.startsWith('/labels') && q.method === 'DELETE') { i.labels = i.labels.filter((x) => x !== m[3]); return send(200, []); }
+      if (m[2]?.startsWith('/labels')) { for (const l of JSON.parse(data).labels) if (!i.labels.includes(l)) { i.labels.push(l); i.events.push({ event: 'labeled', label: { name: l }, created_at: new Date().toISOString() }); } return send(200, i.labels.map((name) => ({ name }))); }
+      return send(200, gview(i));
+    });
+  });
+  await new Promise((d) => s2.listen(0, '127.0.0.1', d));
+  const b2 = `http://127.0.0.1:${s2.address().port}`;
+  let inboxH = [];
+  const w = (args, env = {}) => new Promise((d) => execFile(process.execPath, [tool, ...args], { env: { ...process.env, GITHUB_API_URL: b2, GH_TOKEN: 't', HARNESS_GH_CACHE: 'off', HARNESS_GH_RETRY_MS: '0', WAKE_REREAD_MS: '0', WAKE_DAILY_CAP: '', ...env } }, (e, stdout, stderr) => d({ code: e ? e.code : 0, out: stdout + stderr, last: stdout.trim().split('\n').at(-1) })));
+  const ago = (min) => new Date(Date.now() - min * 60e3).toISOString();
+  const st = gadd({ number: 1, user: { login: 'github-actions[bot]', type: 'Bot' }, labels: [STATE], body: `${STATE_MARK}\nstate` });
+  gadd({ number: 5, labels: [] });
+  st.comments.push({ ...own, id: ++cid, body: `${HANDOFF_MARK}${JSON.stringify({ issue: null, via: 'handoff', from: 'o/other', seen: 0, rule: HANDOFF_RULE })} -->\nStarting a run from inside.`, created_at: ago(10) });
+
+  down = '/issues/comments';
+  const f = await w(['gate', '--repo', R]);
+  ok(f.code === 1 && /^WAKE-GATE: FAILED /.test(f.last) && /403/.test(f.last) && !st.comments.some((c) => c.body.startsWith(USED_MARK)), 'K127 gate wiring: a refused read (403) is FAILED with exit 1, never a quiet NOTHING, and writes nothing');
+  down = '/events'; gis.get(5).labels = [WAKE];
+  const fe = await w(['gate', '--repo', R]);
+  ok(fe.code === 1 && /^WAKE-GATE: FAILED /.test(fe.last), 'K127 gate wiring: a wake item whose label time cannot be read is FAILED too');
+  down = null; gis.get(5).labels = [];
+  const dry = await w(['gate', '--repo', R, '--dry']);
+  ok(dry.code === 0 && /^WAKE-GATE: START .*handoff.*dry/.test(dry.last) && !st.comments.some((c) => c.body.startsWith(USED_MARK)), 'K127 gate wiring: --dry says START for a hand-off no run took, and writes nothing');
+  const g1 = await w(['gate', '--repo', R]);
+  ok(g1.code === 0 && /^WAKE-GATE: START /.test(g1.last) && st.comments.filter((c) => c.body.startsWith(USED_MARK)).length === 1 && st.comments.find((c) => c.body.startsWith(USED_MARK)).body.includes(GATE_OUTSIDE_MARK), 'K127 gate wiring: START records "Run started" on the STATE issue, which spends the ask');
+  const g2 = await w(['gate', '--repo', R]);
+  ok(g2.code === 0 && /^WAKE-GATE: NOTHING .*has not ended/.test(g2.last) && st.comments.filter((c) => c.body.startsWith(USED_MARK)).length === 1, 'K127 gate wiring: a second start while that run is on is NOTHING and writes nothing');
+  const n0 = await w(['next', '--repo', R]);
+  ok(n0.code === 0 && /^WAKE-NEXT: NOTHING .*Run ended/.test(n0.last), 'K127 next wiring: before "Run ended", no chain');
+  const e1 = await w(['ended', '--repo', R, '--next', '5', '--chain']);
+  const rec = st.comments.filter((c) => c.body.startsWith(HANDOFF_MARK)).at(-1);
+  ok(e1.code === 0 && /WAKE-END: OK/.test(e1.out) && /^WAKE-NEXT: START trig_01X \(o\/g #5\)/.test(e1.last) && /fire_trigger once/.test(e1.last) && /--issue 5 --failed/.test(e1.last)
+    && rec && JSON.parse(rec.body.slice(HANDOFF_MARK.length, rec.body.indexOf(' -->'))).chain === 'next' && gis.get(5).labels.includes(WAKE),
+    'K127 wiring: `ended --next 5 --chain` posts "Run ended", writes a chain receipt and prints WAKE-NEXT: START with the run task as its last line');
+  const n1 = await w(['next', '--repo', R]);
+  ok(n1.code === 0 && /^WAKE-NEXT: NOTHING .*never twice/.test(n1.last) && st.comments.filter((c) => c.body.startsWith(HANDOFF_MARK)).length === 2, 'K127 next wiring: run again, it chains nothing more');
+  const g3 = await w(['gate', '--repo', R]);
+  ok(g3.code === 0 && /^WAKE-GATE: START .*chain:#5/.test(g3.last) && !st.comments.filter((c) => c.body.startsWith(USED_MARK)).at(-1).body.includes(GATE_OUTSIDE_MARK), 'K127 gate wiring: the chained run\'s gate takes the chain receipt: START, and its record is no outside start (a clock or hand-off start\'s is)');
+  const e2 = await w(['ended', '--repo', R, '--chain']);
+  ok(e2.code === 0 && /^WAKE-NEXT: NOTHING /.test(e2.last) && st.comments.filter((c) => c.body.startsWith(HANDOFF_MARK)).length === 2, 'K127 next wiring: #5\'s wake, seen by the run at its start and left, chains nothing (spent)');
+  const g4 = await w(['gate', '--repo', R]);
+  ok(g4.code === 0 && /^WAKE-GATE: NOTHING no run is on and nothing asked/.test(g4.last), 'K127 gate wiring: a clock start with nothing asked is NOTHING');
+  await new Promise((d) => setTimeout(d, 1100));
+  st.comments.push({ ...own, id: ++cid, body: 'In-project run started: a thread of the project', created_at: new Date().toISOString() });
+  const g5 = await w(['gate', '--repo', R]);
+  ok(/^WAKE-GATE: NOTHING .*has not ended/.test(g5.last), 'K127 gate wiring: the repository\'s own start mark (.github/wake.json startMark) is a run start too');
+  st.comments.push({ ...own, id: ++cid, body: `${ENDED_MARK}\nRun ended.`, created_at: new Date().toISOString() });
+  gis.get(5).labels = []; gadd({ number: 6, labels: [] });
+  await new Promise((d) => setTimeout(d, 1100));
+  gis.get(6).labels = [WAKE]; gis.get(6).events.push({ event: 'labeled', label: { name: WAKE }, created_at: new Date().toISOString() });
+  rivalUsed = true;
+  const g6 = await w(['gate', '--repo', R]);
+  ok(/^WAKE-GATE: NOTHING another run took this start/.test(g6.last) && st.comments.filter((c) => c.body.startsWith(USED_MARK)).length === 3, 'K127 gate wiring: two gates at once: the older "Run started" wins and the other takes its record back');
+  st.comments = st.comments.filter((c) => !/another run/.test(c.body));
+  st.labels = [STATE, PAUSED];
+  const g7 = await w(['gate', '--repo', R]);
+  ok(g7.code === 0 && /^WAKE-GATE: OFF /.test(g7.last), 'K127 gate wiring: wake-paused on the STATE issue is OFF');
+  st.labels = [STATE];
+  const g8 = await w(['gate', '--repo', R]);
+  ok(/^WAKE-GATE: START .*wake:#6/.test(g8.last), 'K127 gate wiring: a wake set after the last run is an ask: START');
+  wakeFile = JSON.stringify({ runTask: 'trig_01X', start: 'label' });
+  await w(['ended', '--repo', R, '--next', '6']);
+  const n2 = await w(['next', '--repo', R]);
+  ok(/^WAKE-NEXT: NOTHING .*starts by label/.test(n2.last), 'K127 next wiring: a repository that starts by label gets no chain from inside (its job chains)');
+
+  // review 3: every input of the two commands is wired, and every failed read or write says FAILED
+  const reset = () => {
+    gis.clear(); down = null; downMethod = null; failAfterUsed = false; deleteDown = false; memberReceipt = false; rivalUsed = false; inboxH = [];
+    wakeFile = JSON.stringify({ runTask: 'trig_01X' });
+    return gadd({ number: 1, user: { login: 'github-actions[bot]', type: 'Bot' }, labels: [STATE], body: `${STATE_MARK}\nstate` });
+  };
+  const say = (S, body, min) => S.comments.push({ ...own, id: ++cid, body, created_at: ago(min) });
+  const handAsk = (S, min, issue = null) => say(S, `${HANDOFF_MARK}${JSON.stringify({ issue, via: 'handoff', from: 'o/other', seen: 0, rule: HANDOFF_RULE })} -->\nStarting a run from inside.`, min);
+  const woken = (n, min, more = {}) => gadd({ number: n, labels: [WAKE], events: [{ event: 'labeled', label: { name: WAKE }, created_at: ago(min) }], ...more });
+  const used = (S) => S.comments.filter((c) => c.body.startsWith(USED_MARK)).length;
+  let S = reset(); handAsk(S, 10);
+  const cap = await w(['gate', '--repo', R], { WAKE_DAILY_CAP: '1' });
+  ok(/^WAKE-GATE: NOTHING the daily cap/.test(cap.last) && used(S) === 0, 'K127 gate wiring: the daily cap (WAKE_DAILY_CAP, or dailyCap in the file) holds');
+  S = reset(); gadd({ number: 9, labels: [STOPPED] }); handAsk(S, 10, 9);
+  ok(/^WAKE-GATE: NOTHING no run is on and nothing asked/.test((await w(['gate', '--repo', R])).last), 'K127 gate wiring: an ask for a wake-stopped item starts nothing');
+  S = reset(); woken(7, 100); say(S, `${USED_MARK}\nRun started.`, 90); say(S, `${ENDED_MARK}\nRun ended.\n${KEEP_MARK}[7] -->`, 80);
+  ok(/^WAKE-GATE: START .*wake:#7/.test((await w(['gate', '--repo', R])).last), 'K127 gate wiring: an item the last run kept (ended --keep) is an ask');
+  S = reset(); inboxH = [{ number: 3, state: 'open', labels: [{ name: 'inbox' }], author_association: 'OWNER', user: own.user, body: 'Please.\n\n- **State:** queued', created_at: ago(40) }];
+  const ib = await w(['gate', '--repo', R, '--inbox-repos', 'o/h']);
+  ok(/^WAKE-GATE: START .*inbox:o\/h#3/.test(ib.last) && /^WAKE-GATE: NOTHING /.test((await w(['gate', '--repo', R])).last), 'K127 gate wiring: a queued inbox request 30 minutes old in an --inbox-repos repository is an ask');
+  S = reset(); down = '/repos/o/h/issues';
+  const ibf = await w(['gate', '--repo', R, '--inbox-repos', 'o/h']);
+  const ibc = await w(['gate', '--repo', R, '--inbox-repos', 'o/c']);
+  ok(ibf.code === 1 && /^WAKE-GATE: FAILED .*403/.test(ibf.last) && ibc.code === 1 && /^WAKE-GATE: FAILED .*cannot all be read/.test(ibc.last), 'K127 gate wiring: an inbox listing refused or cut off is FAILED');
+  S = reset(); handAsk(S, 10); down = '/issues/1/comments'; downMethod = 'POST';
+  const nr = await w(['gate', '--repo', R]);
+  ok(nr.code === 1 && /^WAKE-GATE: FAILED the start could not be recorded/.test(nr.last), 'K127 gate wiring: a "Run started" that cannot be written is FAILED');
+  S = reset(); handAsk(S, 10); failAfterUsed = true;
+  const rb = await w(['gate', '--repo', R]);
+  ok(rb.code === 1 && /^WAKE-GATE: FAILED the start could not be read back.*taken back/.test(rb.last) && used(S) === 0, 'K127 gate wiring: a read-back that fails is FAILED, and its record is taken back');
+  S = reset(); handAsk(S, 10); rivalUsed = true; deleteDown = true;
+  const tb = await w(['gate', '--repo', R]);
+  ok(tb.code === 1 && /^WAKE-GATE: FAILED another run took this start first.*could not be taken back/.test(tb.last), 'K127 gate wiring: a lost race whose record cannot be taken back is FAILED');
+  S = reset(); gadd({ number: 5 }); say(S, `${USED_MARK}\nRun started.`, 30); S.labels = [STATE, PAUSED];
+  ok(/^WAKE-NEXT: NOTHING .*paused/.test((await w(['ended', '--repo', R, '--next', '5', '--chain'])).last), 'K127 next wiring: wake-paused ends the chain');
+  S = reset(); say(S, `${USED_MARK}\nRun started.`, 30); handAsk(S, 20);
+  ok(/^WAKE-NEXT: START trig_01X \(o\/g\)/.test((await w(['ended', '--repo', R, '--chain'])).last), 'K127 next wiring: a start asked for while the run was on is chained');
+  S = reset(); say(S, `${USED_MARK}\nRun started.`, 30); gadd({ number: 7, state: 'closed' }); gadd({ number: 8, labels: [STOPPED] });
+  ok(/^WAKE-NEXT: NOTHING /.test((await w(['ended', '--repo', R, '--keep', '7,8', '--chain'])).last), 'K127 next wiring: a kept item that is closed or wake-stopped chains nothing');
+  S = reset(); say(S, `${USED_MARK}\nRun started.`, 30); say(S, `${ENDED_MARK}\nRun ended.`, 1); down = '/issues/comments';
+  const nf = await w(['next', '--repo', R]);
+  ok(nf.code === 1 && /^WAKE-NEXT: FAILED a read failed/.test(nf.last), 'K127 next wiring: a refused read is FAILED with exit 1');
+  S = reset(); gadd({ number: 5 }); say(S, `${USED_MARK}\nRun started.`, 30); memberReceipt = true;
+  const pf = await w(['ended', '--repo', R, '--next', '5', '--chain']);
+  ok(pf.code === 1 && /^WAKE-NEXT: FAILED whether this account may write/.test(pf.last) && !S.comments.some((c) => c.body.startsWith(HANDOFF_MARK)), 'K127 next wiring: a permission read that fails after the receipt is FAILED, and the receipt is taken back');
+  // review round 2: `next` reads the outside mark from GitHub and passes it on to the chain stop
+  for (const mark of [true, false]) {
+    S = reset();
+    for (let k = 0; k < CHAIN_STOP; k++) say(S, `${HANDOFF_MARK}${JSON.stringify({ issue: 40 + k, via: 'handoff', from: R, seen: 0, rule: HANDOFF_RULE, chain: 'queue' })} -->\nChained start.`, 120 - k * 10);
+    say(S, `${USED_MARK}\nRun started (gate).${mark ? `\n${GATE_OUTSIDE_MARK}` : ''}`, 30);
+    woken(9, 10);
+    const r = await w(['ended', '--repo', R, '--chain']);
+    ok(mark ? /^WAKE-NEXT: START trig_01X \(o\/g #9\)/.test(r.last) : /^WAKE-NEXT: NOTHING .*chain ends here/.test(r.last),
+      `K127 next wiring: after ${CHAIN_STOP} queue chains in 24 h, a run whose gate start ${mark ? 'carries the outside mark chains a wake set while it ran' : 'carries no outside mark chains nothing (the chain stop)'}`);
+  }
+  s2.close();
+}
 
 // --- the installed workflow ---------------------------------------------------------------------
 const text = readFileSync(join(new URL('..', import.meta.url).pathname, '.harness/templates/workflows/harness-wake.yml'), 'utf8');
