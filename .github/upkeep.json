@@ -1,0 +1,13 @@
+{
+  "until": "2027-06-30",
+  "measures": {
+    "ci-speed": { "workflow": "check.yml", "target": 3 },
+    "flaky": { "workflow": "check.yml", "target": 0 },
+    "stale-docs": {
+      "target": 0,
+      "skip": [".harness/profile.json", ".harness/kit.lock.json", ".harness/audit-baseline.json", ".harness/test-logins.json", ".github/workflows/actions.lock", ".github/workflows/agent-sweep.yml", ".github/agent-sweep.json", ".github/wake.json", ".claude/CLAUDE.md"]
+    },
+    "dead-code": { "target": 0 },
+    "fuzz": { "run": "node tools/fuzz.mjs --seconds 60", "target": 0, "minutes": 5 }
+  }
+}

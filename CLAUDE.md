@@ -22,6 +22,6 @@ is no `AGENTS.md` and no profile here. What is this repository's own:
 
 In a Claude Projects cloud thread the repository's `.claude/settings.json`, hooks and `.mcp.json` do
 not load (adapter A15): set `git config user.name` and `user.email` in each clone before the first
-commit, and edit files with the file tools (A16). This repository installs no `.claude/skills/`: when
-a rule names a kit skill (`correct`, `inbox`), read `.harness/templates/skills/<name>/SKILL.md` and
-follow it.
+commit, and edit files with the file tools (A16). Its one skill here is `verify`
+(`.claude/skills/verify/SKILL.md`: run it before a commit); when a rule names a kit skill (`correct`,
+`inbox`), read `.harness/templates/skills/<name>/SKILL.md` and follow it.

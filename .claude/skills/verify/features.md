@@ -1,0 +1,10 @@
+# What a user of the kit does, and what they see
+
+| Path | They see | Check |
+|---|---|---|
+| Install the kit in a project, change a kit file by hand, open a pull request | the install works; the audit refuses the hand-made change | install |
+| Release a kit version | a file over its cap, a workflow without a limit, or a record without its row is named | shape |
+| Label a reviewed pull request `land`, or leave a finished one alone for two hours | it goes to the default branch in the next batch; a stuck batch says STUCK | landing |
+| Read "Weekly upkeep" on a Monday | one table and one next item; after the end date the job is off | upkeep |
+| Paste anything into an issue a tool reads | the tool answers or refuses in words | fuzz |
+| Write the three principle files | what is missing, too long or copied is named | principles |
