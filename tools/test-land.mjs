@@ -8,7 +8,7 @@
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { pass, status, enrolledRepos, parseBatch, markers, withNext, halves, pick, title, plain, body, headState, isBatch, main } from '../.harness/tools/land.mjs';
+import { pass, status, enrolledRepos, parseBatch, markers, withNext, halves, pick, title, plain, body, headState, isBatch, main, stuckLimit, CLOSES } from '../.harness/tools/land.mjs';
 import { parseYaml, validateSchema } from '../.harness/tools/lib.mjs';
 import { controlProblems } from '../.harness/tools/hands.mjs';
 import { verdict as groupOf } from '../.harness/tools/actions.mjs';
@@ -32,7 +32,7 @@ const running = (name = 'ci-ok') => [{ id: 3, name, status: 'in_progress', concl
 const profile = (landing) => ({ content: Buffer.from(JSON.stringify({ project: {}, ...(landing === undefined ? {} : { landing }) })).toString('base64') });
 
 function fake(s) {
-  const st = { open: [], closed: [], checks: {}, details: {}, refs: [], conflicts: new Set(), already: new Set(), down: false, required: [], landing: { batches: true }, gqlFails: false, failWrite: null, ...s };
+  const st = { open: [], closed: [], checks: {}, details: {}, refs: [], conflicts: new Set(), already: new Set(), down: false, required: [], landing: { batches: true }, gqlFails: false, failWrite: null, comments: {}, events: {}, ...s };
   const writes = [], gql = [];
   const fail = (status, msg = 'no') => { const e = new Error(`answered ${status}: ${msg}`); e.status = status; throw e; };
   const call = async (method, path, data) => {
@@ -59,6 +59,8 @@ function fake(s) {
     if ((m = p.match(/^\/repos\/o\/r\/pulls\/(\d+)$/))) return st.details[m[1]] || [...st.open, ...st.closed].find((x) => x.number === Number(m[1])) || fail(404);
     if ((m = p.match(/^\/repos\/o\/r\/commits\/(\w+)\/check-runs$/))) return { check_runs: st.checks[m[1]] || [] };
     if ((m = p.match(/^\/repos\/o\/r\/commits\/(\w+)\/statuses$/))) return [];
+    if ((m = p.match(/^\/repos\/o\/r\/issues\/(\d+)\/comments$/))) return st.comments[m[1]] || [];
+    if ((m = p.match(/^\/repos\/o\/r\/issues\/(\d+)\/events$/))) return st.events[m[1]] || [];
     if (p === `/repos/${R}/rules/branches/main`) return st.required.length ? [{ type: 'required_status_checks', parameters: { required_status_checks: st.required.map((context) => ({ context })) } }] : [];
     if (p.endsWith('/protection/required_status_checks')) fail(404);
     if (p === `/repos/${R}/git/ref/heads/main`) return { object: { sha: sha('main') } };
@@ -86,9 +88,17 @@ const w = (f, method, re) => f.writes.filter((x) => x.method === method && re.te
   const many = title(Array.from({ length: 40 }, (_, i) => 1000 + i));
   ok(title([12, 15]) === 'Land: #12 #15' && many.length <= 100 && /\+\d+ more$/.test(many), `the title lists the numbers and stays short (${many.length} characters)`);
   ok(!/#\d/.test(plain('Fix: closes #5 <!-- x -->')) && !/<|>/.test(plain('a <b>')), 'a listed title can neither close an issue nor forge a marker');
+  const closing = ['Fixes https://github.com/o/r/issues/5', 'closes GH-5', 'Resolves o/r#5', 'fixed: #5', 'CLOSED #5', 'resolve\thttps://example.test/o/r/issues/5',
+    'close github.com/o/r/issues/5', 'fix #5, fixes o/r#6 and resolves GH-7', 'Closes:#5', 'see x; Fixes  www.github.com/o/r/issues/5'];
+  const refs = closing.map(plain);
+  ok(closing.every((t) => CLOSES.test(t)) && refs.every((t) => !CLOSES.test(t)) && refs[0] === 'Fixes (ref) https://github.com/o/r/issues/5' && plain('Fix the header') === 'Fix the header' && plain('prefixes o/r#5').startsWith('prefixes o/r# 5'),
+    `a closing keyword before any reference (#5, GH-5, owner/repo#5, a URL), any case, is neutralised; other words are left alone (${refs[7]})`);
   ok(/^Tier-3: authorized by card #3$/m.test(body([pr(1)], 'main', [], ['Tier-3: authorized by card #3'])) && !/\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\s+#\d/i.test(body([pr(1, { title: 'closes #5' })], 'main', [])), 'the batch body carries the profile\'s standing lines, each at column 1');
   ok(headState([], [], []) === 'pending' && headState(green(), [], []) === 'green' && headState(red(), [], []) === 'red' && headState(green('other'), [], ['ci-ok']) === 'pending', 'a head with no check waits; a required check not yet reported waits');
   ok(isBatch(batchPr(50, [1])) && !isBatch({ ...batchPr(50, [1]), head: { ...batchPr(50, [1]).head, ref: 'feat' } }) && !isBatch(batchPr(50, [1]), 'other[bot]'), 'a batch is a land/* head with the marker, opened by the App when its login is known');
+  ok(!isBatch({ ...batchPr(50, [1]), head: { ...batchPr(50, [1]).head, repo: { full_name: 'fork/r' } } }) && !isBatch({ ...batchPr(50, [1]), head: { ...batchPr(50, [1]).head, repo: null } }), 'a land/* head from another repository is no batch, even when the App\'s login is not known');
+  ok(!isBatch({ ...batchPr(50, [1]), head: { ...batchPr(50, [1]).head, ref: 'land/redesign' } }) && isBatch({ ...batchPr(50, [1]), head: { ...batchPr(50, [1]).head, ref: 'land/20261223-090012' } }), 'a batch\'s head is a branch name this tool makes (land/<yyyymmdd-hhmm>[ss]), never a person\'s land/redesign');
+  ok(stuckLimit(undefined) === 6 && stuckLimit('') === 6 && stuckLimit('abc') === 6 && stuckLimit('0') === 6 && stuckLimit('-2') === 6 && stuckLimit('2.5') === 2.5 && stuckLimit('12') === 12, 'LAND_STUCK_HOURS that is unset, empty, not a number or not above 0 means 6');
 }
 
 // --- the pass ------------------------------------------------------------------------------------------------
@@ -129,9 +139,20 @@ const w = (f, method, re) => f.writes.filter((x) => x.method === method && re.te
   ok(r.word === 'OPENED' && b.title === 'Land: #1 #3' && !parseBatch(b.body).prs.some((p) => p.number === 2), 'a conflict is left out of the batch');
   ok(w(f, 'POST', /\/issues\/2\/labels$/)[0]?.data.labels[0] === 'land-conflict' && w(f, 'POST', /\/issues\/2\/comments$/).length === 1, 'and labelled land-conflict with one comment');
   ok(w(f, 'DELETE', /\/issues\/3\/labels\/land-conflict$/).length === 1, 'an earlier conflict that now merges loses its land-conflict label');
-  const again = fake({ open: [pr(2, { labels: [{ name: 'land' }, { name: 'land-conflict' }] })], checks: { [sha('h2')]: green() }, conflicts: new Set([sha('h2')]) });
-  const r2 = await go(again);
-  ok(r2.word === 'NOTHING' && w(again, 'POST', /\/comments$/).length === 0 && w(again, 'DELETE', /\/git\/refs\/heads\/land\//).length === 1 && w(again, 'POST', /\/pulls$/).length === 0, 'a conflict already labelled is not commented again; a branch with nothing merged is deleted, no batch opened');
+  const rec = w(f, 'POST', /\/issues\/2\/comments$/)[0]?.data.body || '';
+  ok(rec.includes(`<!-- land-conflict: ${sha('h2')} on ${sha('main')} -->`), 'the conflict comment records the head and the default branch\'s head it conflicted at');
+  const conflicted = (comments, extra = {}) => fake({ open: [pr(2, { labels: [{ name: 'land' }, { name: 'land-conflict' }] })], checks: { [sha('h2')]: green() }, conflicts: new Set([sha('h2')]), comments: { 2: comments }, ...extra });
+  const mark = (head, base, login = 'hands[bot]') => [{ id: 77, user: { login }, body: `Left out.\n\n<!-- land-conflict: ${head} on ${base} -->` }];
+  const still = conflicted(mark(sha('h2'), sha('main')));
+  const r2 = await go(still);
+  ok(r2.word === 'NOTHING' && still.writes.length === 0 && /#2 waits: it conflicted at/.test(r2.out), 'a conflict whose head and default branch have not moved since its comment: skipped, no branch made or deleted, nothing written');
+  const moved = conflicted(mark(sha('h2'), sha('older')));
+  const r3 = await go(moved);
+  ok(r3.word === 'NOTHING' && w(moved, 'POST', /\/comments$/).length === 0 && w(moved, 'PATCH', /\/issues\/comments\/77$/)[0]?.data.body.includes(`<!-- land-conflict: ${sha('h2')} on ${sha('main')} -->`)
+    && w(moved, 'DELETE', /\/git\/refs\/heads\/land\//).length === 1 && w(moved, 'POST', /\/pulls$/).length === 0, 'once the default branch moved it tries again; still conflicting, its comment is edited (not repeated), the empty branch deleted, no batch opened');
+  const forged = conflicted(mark(sha('h2'), sha('main'), 'someone'));
+  await go(forged);
+  ok(w(forged, 'POST', /\/merges$/).length === 1, 'a conflict record written by anyone but the App does not hold a pull request back');
 }
 {
   const f = fake({ open: [pr(1), pr(2), batchPr(90, [1, 2])], checks: { [sha('b90')]: running() }, refs: ['land/20261223-0900'] });
@@ -184,9 +205,9 @@ const w = (f, method, re) => f.writes.filter((x) => x.method === method && re.te
   ok(r.word === 'CONFLICT' && JSON.stringify(parseBatch(w(f, 'PATCH', /\/pulls\/90$/)[0].data.body).next) === '[[1,2]]', 'a batch that conflicts with the default branch is closed and the same group goes again');
 }
 {
-  const f = fake({ open: [pr(1), pr(2)], checks: { [sha('h1')]: green(), [sha('h2')]: green() }, refs: ['land/old'] });
+  const f = fake({ open: [pr(1), pr(2)], checks: { [sha('h1')]: green(), [sha('h2')]: green() }, refs: ['land/20261222-0800'] });
   const r = await go(f, { dry: true });
-  ok(r.code === 0 && f.writes.length === 0 && f.gql.length === 0 && /would create branch/.test(r.out) && /would merge #1/.test(r.out) && /would batch Land: #1 #2/.test(r.out) && /would delete branch land\/old/.test(r.out), '--dry prints the plan and writes nothing');
+  ok(r.code === 0 && f.writes.length === 0 && f.gql.length === 0 && /would create branch/.test(r.out) && /would merge #1/.test(r.out) && /would batch Land: #1 #2/.test(r.out) && /would delete branch land\/20261222-0800/.test(r.out), '--dry prints the plan and writes nothing');
   const red2 = fake({ open: [pr(3), batchPr(91, [3])], checks: { [sha('b91')]: red() }, refs: ['land/20261223-0900'] });
   await go(red2, { dry: true });
   ok(red2.writes.length === 0, '--dry on a red batch writes nothing either');
@@ -204,6 +225,75 @@ const w = (f, method, re) => f.writes.filter((x) => x.method === method && re.te
   await status(f.gh, R, { bot: 'hands[bot]', log: (l) => out.push(l) });
   ok(f.writes.length === 0 && /labelled land: #1/.test(out.join('\n')) && /open batch: #90/.test(out.join('\n')) && /blocked \(land-blocked\): #2/.test(out.join('\n')), 'status reads only and names the queue, the open batch and the blocked');
   ok((await enrolledRepos(f.gh)).join() === R, 'enrolled lists the App\'s repositories whose profile enrolls (not one that says false, not an archived one)');
+}
+
+// --- the review's points (F1-F5) -------------------------------------------------------------------------------
+{
+  // a pull request reopened after its batch landed it, at the same commit: left alone, not closed again, in no batch
+  const landed = batchPr(90, [1], { state: 'closed', merged_at: '2026-12-23T09:30:00Z', merge_commit_sha: sha('m90') });
+  const f = fake({ open: [pr(1)], closed: [landed], checks: { [sha('h1')]: green() }, events: { 1: [{ event: 'closed', created_at: '2026-12-23T09:35:00Z' }, { event: 'reopened', created_at: '2026-12-23T09:40:00Z' }] } });
+  const r = await go(f);
+  ok(f.writes.length === 0 && r.word === 'NOTHING' && /#1 was reopened after batch #90 landed it/.test(r.out), 'a pull request reopened after its batch merged, at the commit it took: not commented on or closed again, and put in no batch');
+  const early = fake({ open: [pr(1)], closed: [landed], checks: { [sha('h1')]: green() }, events: { 1: [{ event: 'reopened', created_at: '2026-12-22T09:40:00Z' }] } });
+  await go(early);
+  ok(w(early, 'PATCH', /\/pulls\/1$/)[0]?.data.state === 'closed', 'one reopened before the batch merged (or never) is still closed as landed');
+}
+{
+  // 204: a head already on the default branch adds nothing
+  const f = fake({ open: [pr(1), pr(2)], checks: { [sha('h1')]: green(), [sha('h2')]: green() }, already: new Set([sha('h1')]) });
+  const r = await go(f);
+  ok(r.word === 'OPENED' && /#1 is already on main \(nothing to merge\)/.test(r.out) && w(f, 'POST', /\/pulls$/)[0]?.data.title === 'Land: #1 #2', 'a head merge that answers 204 (nothing to merge) is said, and the batch still opens with the others');
+  const all = fake({ open: [pr(1)], checks: { [sha('h1')]: green() }, already: new Set([sha('h1')]) });
+  const r2 = await go(all);
+  ok(r2.word === 'NOTHING' && w(all, 'POST', /\/pulls$/).length === 0 && w(all, 'DELETE', /\/git\/refs\/heads\/land\/20261223-1005$/).length === 1 && all.gql.length === 0, 'when no head adds a commit, no batch opens and the empty branch is deleted');
+}
+{
+  // a land/* pull request with the marker, not opened by the App: neither an open batch nor a merged one
+  const forgedOpen = { ...batchPr(90, [1]), user: { login: 'someone' }, head: { ...batchPr(90, [1]).head, ref: 'land/20261223-0900' } };
+  const f = fake({ open: [pr(1), forgedOpen], checks: { [sha('h1')]: green(), [sha('b90')]: running() } });
+  const r = await go(f);
+  ok(r.word === 'OPENED' && w(f, 'POST', /\/pulls$/).length === 1 && w(f, 'DELETE', /\/git\/refs\//).length === 0, 'an open land/* pull request a person opened is not waited on as a batch (and its branch, an open head, is kept)');
+  const forgedMerged = { ...batchPr(91, [1]), user: { login: 'someone' }, state: 'closed', merged_at: '2026-12-23T09:30:00Z', merge_commit_sha: sha('m91') };
+  const g = fake({ open: [pr(1)], closed: [forgedMerged], checks: { [sha('h1')]: running() } });
+  await go(g);
+  ok(g.writes.length === 0, 'a merged land/* pull request a person opened closes nothing');
+}
+{
+  // a closed batch that did not merge closes nothing
+  const f = fake({ open: [pr(1), pr(2)], closed: [batchPr(90, [1, 2], { state: 'closed', merged_at: null })], checks: { [sha('h1')]: running(), [sha('h2')]: running() } });
+  const r = await go(f);
+  ok(f.writes.length === 0 && r.word === 'NOTHING', 'a batch closed without merging closes, comments on and unlabels none of its pull requests');
+}
+{
+  // the profile's body lines: a bad one is dropped
+  const f = fake({ open: [pr(1)], checks: { [sha('h1')]: green() }, landing: { batches: true, pr_body_lines: ['Tier-3: authorized by card #3', 'closes #9', 'Fixes https://github.com/o/r/issues/9', '<script>', 'x'.repeat(201), ' leading space', 42] } });
+  await go(f);
+  const b = w(f, 'POST', /\/pulls$/)[0]?.data.body || '';
+  ok(/^Tier-3: authorized by card #3$/m.test(b) && !/closes #9|issues\/9|script|xxxx|leading space|^42$/m.test(b), 'of the profile\'s body lines only the safe ones reach the batch body (no closing keyword, marker, long line or non-text)');
+}
+{
+  // required contexts decide, in a new batch and in an open one
+  const f = fake({ required: ['ci-ok'], open: [pr(1), pr(2)], checks: { [sha('h1')]: green('other'), [sha('h2')]: [...green('ci-ok'), ...red('lint')] } });
+  const r = await go(f);
+  ok(r.word === 'OPENED' && w(f, 'POST', /\/merges$/).map((x) => x.data.head).join() === sha('h2') && /#1 waits: its checks have not all finished/.test(r.out), 'with a required check: a head without it waits, a head red only in another check goes in');
+  const g = fake({ required: ['ci-ok'], open: [batchPr(90, [1])], checks: { [sha('b90')]: [...green('ci-ok'), ...red('lint')] }, refs: ['land/20261223-0900'] });
+  ok((await go(g)).word === 'GREEN' && g.writes.length === 0, 'an open batch red only in a check that is not required is green');
+}
+{
+  // only the tool's own branches are deleted, never a person's land/* or an open pull request's head
+  const f = fake({ open: [pr(1), pr(2, { head: { ref: 'land/20261222-0700', sha: sha('h2'), repo: repoObj } })], checks: { [sha('h1')]: running(), [sha('h2')]: running() }, refs: ['land/redesign', 'land/20261222-0800', 'land/20261222-080001', 'land/20261222-0700', 'land/2026-x'] });
+  await go(f);
+  const gone = w(f, 'DELETE', /\/git\/refs\//).map((x) => x.path.replace(/^.*\/heads\//, ''));
+  ok(gone.join() === 'land/20261222-0800,land/20261222-080001', `only land/<stamp> branches that head no open pull request are deleted (${gone.join(' ')})`);
+}
+{
+  // LAND_STUCK_HOURS not a number: 6 hours, not never
+  const was = process.env.LAND_STUCK_HOURS;
+  process.env.LAND_STUCK_HOURS = 'six';
+  const f = fake({ open: [batchPr(90, [1])], checks: { [sha('b90')]: running() }, refs: ['land/20261223-0900'] });
+  const r = await pass(f.gh, R, { now: Date.parse('2026-12-23T16:00:01Z'), log: () => {}, bot: 'hands[bot]' });
+  if (was === undefined) delete process.env.LAND_STUCK_HOURS; else process.env.LAND_STUCK_HOURS = was;
+  ok(r.word === 'STUCK' && r.code === 1, 'a LAND_STUCK_HOURS that is not a number falls back to 6 hours');
 }
 
 // --- through the command line, against a stand-in server -----------------------------------------------------
@@ -247,7 +337,7 @@ const w = (f, method, re) => f.writes.filter((x) => x.method === method && re.te
   const wf = parseYaml(text);
   ok(controlProblems({ 'hands-land.yml': text }).length === 0 && groupOf(text).problem === null, 'hands-land keeps the App key on main and names its action group');
   ok(Object.keys(wf.on).join() === 'workflow_dispatch' && wf.on.workflow_dispatch.inputs.repo && !/^\s*schedule:/m.test(text) && /K109/.test(text), 'hands-land has no schedule: a host\'s clock dispatches it, for one repository or all');
-  ok(/inputs\.repo/.test(wf.concurrency.group) && String(wf.concurrency['cancel-in-progress']) === 'false', 'one pass at a time per repository, never cancelled part-way');
+  ok(wf.concurrency.group === 'hands-land' && String(wf.concurrency['cancel-in-progress']) === 'false', 'one group for every dispatch (one repository or all), so two passes never overlap, never cancelled part-way');
   const job = wf.jobs.land, step = job.steps.find((x) => x.id === 'land'), tok = job.steps.find((x) => x.id === 'token');
   ok(job.environment === 'hands' && step.env.ONLY === '${{ inputs.repo }}' && !/\$\{\{ inputs/.test(step.run) && /land\.mjs enrolled/.test(step.run) && /land\.mjs run --repo "\$r"/.test(step.run) && /kit\/\.harness\/tools\/land\.mjs/.test(step.run), 'it runs the pinned kit\'s land.mjs for the dispatched repository (through the environment only) or every enrolled one');
   ok(['contents', 'pull-requests', 'issues', 'workflows'].every((k) => tok.with[`permission-${k}`] === 'write') && tok.with['permission-checks'] === 'read' && tok.with['permission-statuses'] === 'read', 'its App token writes contents, pull requests, issues and workflows, and reads checks');

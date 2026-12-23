@@ -24,10 +24,12 @@ on:
 permissions:
   contents: read
 
-# One pass at a time per repository; a pass is never cancelled part-way (it may be between a merge and the batch PR),
-# so a second dispatch waits for the first, then finds its work done.
+# One group for every dispatch, with or without `repo`: a dispatch for every enrolled repository and one for a single
+# repository would otherwise run two passes on the same repository at once. A pass is never cancelled part-way (it may
+# be between a merge and the batch PR), so a second dispatch waits for the first, then finds its work done. GitHub keeps
+# one waiting run per group: a third dispatch replaces the waiting one, and what it skipped is done at the next window.
 concurrency:
-  group: hands-land-${{ inputs.repo || 'all' }}
+  group: hands-land
   cancel-in-progress: false
 
 jobs:

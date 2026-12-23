@@ -14,19 +14,26 @@
 //      Otherwise `LAND: OFF`, nothing read further, nothing written.
 //   2. A batch that merged: each pull request it lists that is still open, labelled `land` and still at the commit
 //      the batch took gets "Landed in #B (<sha7>)", loses `land` (and `land-conflict`, `land-blocked`) and is closed. One
-//      pushed after the batch took it stays open and labelled: the next batch takes its new commits.
+//      pushed after the batch took it stays open and labelled: the next batch takes its new commits. One a person
+//      reopened after the batch merged (an issue event `reopened` later than its merged_at), still at that commit, is
+//      left alone and goes in no batch: its commit already landed, and closing it again every pass would fight them.
 //   3. An open batch: checks running → `LAND: WAITING`; running longer than LAND_STUCK_HOURS (6) → `LAND: STUCK`,
 //      exit 1, nothing written; green but not merged → `LAND: GREEN` (auto-merge is tried again when off); conflicted
 //      with the default branch → closed, the same group goes again; red (a required check failed, or any check when
 //      none is required) → closed with a comment naming the failed checks, and split: the next batches take its first
 //      half, then its second (each split recorded in the batch body's `land-next` marker, which the next batch carries
 //      on). A pull request red alone is labelled `land-blocked`, loses `land`, and gets a comment naming the run.
-//   4. Every `land/*` branch that is not an open batch's head is deleted.
+//   4. Every branch this tool names (`land/<yyyymmdd-hhmm>`, optionally with seconds) that is not the head of an open
+//      pull request is deleted; any other `land/…` branch (a person's `land/redesign`) is never touched.
 //   5. No open batch: the open pull requests labelled `land` (not drafts, base the default branch, not from a fork),
 //      oldest first, whose head's checks all passed (success, skipped or neutral; required ones when the base names
-//      some; a head with no check at all waits), at most 20, the queued split group first. None → `LAND: NOTHING`.
+//      some; a head with no check at all waits), at most 20, the queued split group first. One labelled
+//      `land-conflict` waits while its head and the default branch's head are both the ones its conflict comment
+//      recorded (`<!-- land-conflict: <head> on <base> -->`): nothing changed, so it would conflict again; a push to it,
+//      or anything landing on the default branch, lets it try once more. None → `LAND: NOTHING`, and no branch is made.
 //      Else: branch `land/<UTC yyyymmdd-hhmm>` at the default branch's head; each head merged into it (REST merges);
-//      a conflict labels `land-conflict` with one comment and leaves it out; then the batch pull request
+//      a conflict labels `land-conflict` with one comment (edited, not repeated, when it conflicts again) and leaves it
+//      out; then the batch pull request
 //      `Land: #a #b …` (its body lists them, then the markers, then the profile's `landing.pr_body_lines`), and
 //      auto-merge (squash) on it. A refused auto-merge is printed and left to the project's coordinator or the next pass.
 // Urgent fixes (security, an outage, a red default branch, data loss) never wait for a window: they keep auto-merge
@@ -45,6 +52,8 @@ export const LABEL = 'land';
 export const CONFLICT = 'land-conflict';
 export const BLOCKED = 'land-blocked';
 export const PREFIX = 'land/';
+/** The branch names this tool makes, and the only `land/*` branches it ever deletes: `land/<yyyymmdd>-<hhmm>[ss]`. */
+export const OWN = /^land\/\d{8}-\d{4}(\d{2})?$/;
 export const CAP = 20;
 const GOOD = new Set(['success', 'skipped', 'neutral']);
 
@@ -70,7 +79,7 @@ export const halves = (list) => { const k = Math.ceil(list.length / 2); return [
 
 /** Is this pull request a batch this tool opened? `bot`: the App's login, when known. */
 export function isBatch(pr, bot) {
-  if (!String(pr?.head?.ref || '').startsWith(PREFIX)) return false;
+  if (!OWN.test(String(pr?.head?.ref || ''))) return false;
   if (!pr.head?.repo || pr.head.repo.full_name !== pr.base?.repo?.full_name) return false;
   if (bot && pr.user?.login !== bot) return false;
   return parseBatch(pr.body) !== null;
@@ -122,8 +131,15 @@ export function title(numbers) {
   }
   return t;
 }
-/** A title safe in a body: no marker, no reference GitHub would link or close ("closes #5" stays plain text). */
-export const plain = (s) => String(s ?? '').replace(/[<>\r\n]/g, ' ').replace(/#(?=\d)/g, '# ').slice(0, 120);
+/** GitHub's closing keywords followed by any reference it reads (#5, GH-5, owner/repo#5, a URL), case-insensitive. */
+const KEYWORD = '\\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\\b';
+const REFERENCE = '[\\s:]*(?:#|gh-\\d|[\\w.-]+\\/[\\w.-]+#|https?:\\/\\/|www\\.|[\\w-]+\\.[\\w.-]+\\/)';
+export const CLOSES = new RegExp(`${KEYWORD}${REFERENCE}`, 'i');
+/** A title safe in a body or a commit message: no marker; a closing keyword before a reference gets ` (ref)` after it,
+ *  so it is no longer a keyword followed by a reference, and `#<digit>` gets a space, so nothing links or closes. */
+export const plain = (s) => String(s ?? '').replace(/[<>\r\n]/g, ' ').replace(new RegExp(`${KEYWORD}(?=${REFERENCE})`, 'gi'), '$1 (ref)').replace(/#(?=\d)/g, '# ').slice(0, 120);
+/** LAND_STUCK_HOURS as a number of hours above 0; anything else (unset, empty, not a number) is 6. */
+export const stuckLimit = (v) => { const h = Number(v); return v !== undefined && String(v).trim() !== '' && Number.isFinite(h) && h > 0 ? h : 6; };
 
 /** The batch body. `lines`: the profile's landing.pr_body_lines, each at column 1. */
 export function body(prs, base, next, lines = []) {
@@ -155,7 +171,7 @@ async function enrollment(read, repo, ref) {
   let p = null;
   try { p = JSON.parse(Buffer.from(got?.content || '', 'base64').toString('utf8')); } catch { p = null; }
   const l = p?.landing;
-  const ok = (s) => typeof s === 'string' && s.length <= 200 && /^[A-Za-z0-9.,:;#()/_'-][A-Za-z0-9 .,:;#()/_'-]*$/.test(s) && !/\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\s+#\d/i.test(s);
+  const ok = (s) => typeof s === 'string' && s.length <= 200 && /^[A-Za-z0-9.,:;#()/_'-][A-Za-z0-9 .,:;#()/_'-]*$/.test(s) && !CLOSES.test(s);
   return { batches: l?.batches === true, lines: Array.isArray(l?.pr_body_lines) ? l.pr_body_lines.filter(ok).slice(0, 10) : [] };
 }
 /** The contexts the base branch's rules require (rulesets, then classic protection); [] when none can be read. */
@@ -179,7 +195,7 @@ const ENABLE = 'mutation($id: ID!, $headline: String, $body: String) { enablePul
  * One pass over one repository. `gh`: { call(method, path, data) → data (throws with .status), graphql(query, vars) → data }.
  * Returns { code, word, lines }; every line is also given to `log`.
  */
-export async function pass(gh, repo, { dry = false, bot, now = Date.now(), log = console.log, stuckHours = Number(process.env.LAND_STUCK_HOURS || 6) } = {}) {
+export async function pass(gh, repo, { dry = false, bot, now = Date.now(), log = console.log, stuckHours = stuckLimit(process.env.LAND_STUCK_HOURS) } = {}) {
   const lines = [];
   const say = (l) => { lines.push(l); log(l); };
   const read = reader(gh.call);
@@ -219,7 +235,7 @@ export async function pass(gh, repo, { dry = false, bot, now = Date.now(), log =
 
   const { items: open } = await ghPages((m, p) => read(p), `/repos/${repo}/pulls?state=open&sort=created&direction=asc`, { max: 10 });
   const batches = open.filter((p) => isBatch(p, bot)).sort((a, b) => a.number - b.number);
-  const queued = new Map(open.filter((p) => labelled(p) && !isBatch(p)).map((p) => [p.number, p]));
+  const queued = new Map(open.filter((p) => labelled(p) && !isBatch(p, bot)).map((p) => [p.number, p]));
   const closed = ((await read(`/repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=30`)) || []).filter((p) => isBatch(p, bot));
 
   // 2. merged batches: their pull requests closed, unless pushed since the batch took them
@@ -228,6 +244,12 @@ export async function pass(gh, repo, { dry = false, bot, now = Date.now(), log =
       const p = queued.get(number);
       if (!p) continue;
       if (p.head.sha !== sha) { say(`land: ${repo}: #${number} changed after batch #${b.number} took ${sha7(sha)}: left open and labelled; the next batch takes its new commits`); continue; }
+      const { items: events } = await ghPages((m, x) => read(x), `/repos/${repo}/issues/${number}/events`, { max: 3 });
+      if (events.some((e) => e.event === 'reopened' && Date.parse(e.created_at) > Date.parse(b.merged_at))) {
+        say(`land: ${repo}: #${number} was reopened after batch #${b.number} landed it at ${sha7(sha)}: left alone and in no batch; push new commits to land more, or take its ${LABEL} label off`);
+        queued.delete(number);
+        continue;
+      }
       await write(`comment on #${number}: landed in #${b.number}`, 'POST', `/repos/${repo}/issues/${number}/comments`, { body: `Landed in #${b.number} (${sha7(b.merge_commit_sha)}) on \`${base}\`.` });
       await unlabel(p, [LABEL, CONFLICT, BLOCKED]);
       await write(`close #${number} (landed in #${b.number})`, 'PATCH', `/repos/${repo}/pulls/${number}`, { state: 'closed' });
@@ -238,12 +260,13 @@ export async function pass(gh, repo, { dry = false, bot, now = Date.now(), log =
   // 3. an open batch
   const live = batches[0];
   const refs = ((await read(`/repos/${repo}/git/matching-refs/heads/${PREFIX}`)) || []).map((r) => r.ref.replace(/^refs\/heads\//, ''));
-  const tidy = async (keep) => { for (const r of refs) if (r !== keep) await write(`delete branch ${r}`, 'DELETE', `/repos/${repo}/git/refs/heads/${r.split('/').map(encodeURIComponent).join('/')}`, undefined, { expect: [404, 422] }); };
+  const heads = new Set(open.filter((p) => p.head?.repo?.full_name === p.base?.repo?.full_name).map((p) => p.head.ref));
+  const tidy = async () => { for (const r of refs) if (OWN.test(r) && !heads.has(r)) await write(`delete branch ${r}`, 'DELETE', `/repos/${repo}/git/refs/heads/${r.split('/').map(encodeURIComponent).join('/')}`, undefined, { expect: [404, 422] }); };
   if (live) {
     const m = parseBatch(live.body);
     const nums = m.prs.map((p) => p.number);
     const pr = await read(`/repos/${repo}/pulls/${live.number}`);
-    await tidy(live.head.ref);
+    await tidy();
     if (pr.merged_at) return end('MERGED', `#${live.number} merged; its pull requests are closed on the next pass`, 0);
     const required = await requiredOf(read, repo, base);
     const { runs, statuses } = await checksOf(read, repo, live.head.sha);
@@ -283,18 +306,41 @@ export async function pass(gh, repo, { dry = false, bot, now = Date.now(), log =
     }
     return end('GREEN', `#${live.number} passed and is not merged yet (${pr.auto_merge ? 'auto-merge on: GitHub merges it' : 'auto-merge off: its coordinator merges it on its gates'})`, 0);
   }
-  await tidy(null);
+  await tidy();
 
   // 5. a new batch
   const fit = [];
   const skip = (p, why) => say(`land: ${repo}: #${p.number} waits: ${why}`);
   const required = await requiredOf(read, repo, base);
+  let baseHead = null;
+  const headOf = async () => {
+    if (!baseHead) baseHead = (await read(`/repos/${repo}/git/ref/heads/${encodeURIComponent(base)}`))?.object?.sha;
+    if (!baseHead) throw new ReadError(`GET the head of ${base} gave no commit`);
+    return baseHead;
+  };
+  const records = new Map();
+  /** The tool's latest conflict comment on a pull request: { id, head, base }, or null. */
+  const conflictRecord = async (p) => {
+    const { items } = await ghPages((m, x) => read(x), `/repos/${repo}/issues/${p.number}/comments`, { max: 3 });
+    let got = null;
+    for (const c of items) {
+      if (bot && c.user?.login !== bot) continue;
+      const m = String(c.body || '').match(/<!-- land-conflict: ([0-9a-f]{40}) on ([0-9a-f]{40}) -->/);
+      if (m) got = { id: c.id, head: m[1], base: m[2] };
+    }
+    records.set(p.number, got);
+    return got;
+  };
   const candidates = [...queued.values()].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.number - b.number);
   const newest = [...closed, ...batches].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.number - a.number)[0];
   const next = newest ? parseBatch(newest.body).next : [];
   for (const p of candidates) {
     const why = unfit(p, base, full);
     if (why) { skip(p, why); continue; }
+    if (labelled(p, CONFLICT)) {
+      const rec = await conflictRecord(p);
+      if (rec && rec.head === p.head.sha && rec.base === await headOf()) { skip(p, `it conflicted at ${sha7(rec.head)} on ${base} at ${sha7(rec.base)} (labelled ${CONFLICT}) and neither has moved`); continue; }
+    }
     const { runs, statuses } = await checksOf(read, repo, p.head.sha);
     const st = headState(runs, statuses, required);
     if (st !== 'green') { skip(p, st === 'red' ? `its checks failed (${failedChecks(runs, statuses, required).join(', ') || 'red'})` : 'its checks have not all finished'); continue; }
@@ -302,8 +348,7 @@ export async function pass(gh, repo, { dry = false, bot, now = Date.now(), log =
   }
   if (!fit.length) return end('NOTHING', candidates.length ? `${candidates.length} labelled ${LABEL}, none ready` : `no pull request labelled ${LABEL}`, 0);
   const { take, rest } = pick(fit, next);
-  const head = (await read(`/repos/${repo}/git/ref/heads/${encodeURIComponent(base)}`))?.object?.sha;
-  if (!head) throw new ReadError(`GET the head of ${base} gave no commit`);
+  const head = await headOf();
   let ref = `${PREFIX}${stamp(now)}`;
   if (refs.includes(ref)) ref = `${ref}${new Date(now).toISOString().slice(17, 19)}`;
   const made = await write(`create branch ${ref} at ${sha7(head)} (${base})`, 'POST', `/repos/${repo}/git/refs`, { ref: `refs/heads/${ref}`, sha: head });
@@ -313,10 +358,11 @@ export async function pass(gh, repo, { dry = false, bot, now = Date.now(), log =
   for (const p of take) {
     const r = await write(`merge #${p.number} (${sha7(p.head.sha)}) into ${ref}`, 'POST', `/repos/${repo}/merges`, { base: ref, head: p.head.sha, commit_message: `Land #${p.number}: ${plain(p.title)}` }, { expect: [409] });
     if (r.status === 409) {
-      if (!labelled(p, CONFLICT)) {
-        await write(`label ${CONFLICT} on #${p.number}`, 'POST', `/repos/${repo}/issues/${p.number}/labels`, { labels: [CONFLICT] });
-        await write(`comment on #${p.number}: conflict`, 'POST', `/repos/${repo}/issues/${p.number}/comments`, { body: `Left out of the batch on \`${base}\`: it conflicts with \`${base}\` or with ${inn.length ? inn.map((x) => `#${x.number}`).join(' ') : 'nothing before it'} in the batch. Bring it up to date with \`${base}\`; it stays labelled \`${LABEL}\` and goes in a later batch.` });
-      } else say(`land: ${repo}: #${p.number} still conflicts (labelled ${CONFLICT} earlier): left out`);
+      const text = `Left out of the batch on \`${base}\`: it conflicts with \`${base}\` or with ${inn.length ? inn.map((x) => `#${x.number}`).join(' ') : 'nothing before it'} in the batch. Bring it up to date with \`${base}\`; it stays labelled \`${LABEL}\` and goes in a later batch, once it or \`${base}\` has moved.\n\n<!-- land-conflict: ${p.head.sha} on ${head} -->`;
+      if (!labelled(p, CONFLICT)) await write(`label ${CONFLICT} on #${p.number}`, 'POST', `/repos/${repo}/issues/${p.number}/labels`, { labels: [CONFLICT] });
+      const rec = records.has(p.number) ? records.get(p.number) : labelled(p, CONFLICT) ? await conflictRecord(p) : null;
+      if (rec) await write(`edit the conflict comment on #${p.number} (still conflicts)`, 'PATCH', `/repos/${repo}/issues/comments/${rec.id}`, { body: text });
+      else await write(`comment on #${p.number}: conflict`, 'POST', `/repos/${repo}/issues/${p.number}/comments`, { body: text });
       continue;
     }
     if (!r.ok) return end('FAILED', `the merge of #${p.number} failed; branch ${ref} is deleted by the next pass`, 1);

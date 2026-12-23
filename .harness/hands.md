@@ -166,7 +166,9 @@ without it the token step fails and nothing starts.
 **The rule.** In a project that enrolls, a pull request that is green and reviewed (A06's auto-merge point: only the
 checks remain) gets the label `land` instead of auto-merge. Urgent fixes keep auto-merge and no label: a security
 fix, an outage, a red default branch, data loss. Everything else waits for the next landing window and goes to the
-default branch with the others in one batch: one merge, one CI run on the default branch, one deployment.
+default branch with the others in one batch: one merge, one CI run on the default branch, one deployment. The label
+is a deliberate act of whoever owns the pull request, at its review point: `land.mjs` takes any labelled one, a bot's
+(Dependabot's) included, and never labels one itself.
 
 **Enrolling.** A reviewed change to the project's `.harness/profile.json`: `"landing": { "batches": true }`, with
 `pr_body_lines` when its pull-request checks require a body line (each batch body carries them). A project whose
@@ -175,10 +177,12 @@ or every batch goes red and splits down to single pull requests. `land.mjs` does
 default branch does not enroll.
 
 **A window.** `hands-land` in the control repository, dispatched by a host's clock at the project's windows (no
-schedule, K109), or by a session that wants a batch now (`repo` input). One `land.mjs run` per enrolled repository:
+schedule, K109), or by a session that wants a batch now (`repo` input); every dispatch shares one concurrency group,
+so two passes never overlap. One `land.mjs run` per enrolled repository:
 
 1. A merged batch: each pull request it lists that is still at the commit the batch took gets "Landed in #B",
    loses `land` and is closed. One pushed after it was taken stays open and labelled; the next batch takes the rest.
+   One a person reopened after the batch merged, still at that commit, is left alone and goes in no batch.
 2. An open batch: running, it waits (`LAND: STUCK` and a failed run after `LAND_STUCK_HOURS`, default 6); green, it
    is left to auto-merge or its coordinator; conflicted with the default branch, it is closed and the same group
    goes again; red, it is closed with the failed checks named and split in halves, each half batched alone in the
@@ -186,11 +190,15 @@ schedule, K109), or by a session that wants a batch now (`repo` input). One `lan
    `land-blocked` and loses `land`: its owner fixes it and labels it again.
 3. No open batch: the labelled pull requests (not drafts, not a fork's, based on the default branch) whose head's
    checks all passed, oldest first, at most 20, are merged into `land/<UTC yyyymmdd-hhmm>` cut from the default
-   branch; a conflict is labelled `land-conflict` (one comment) and left out. Then the batch pull request
-   `Land: #a #b …` with auto-merge (squash). Every `land/*` branch that is no open batch's head is deleted.
+   branch; a conflict is labelled `land-conflict` (one comment, recording the two commits; edited when it conflicts
+   again) and left out. While neither its head nor the default branch has moved since, it waits without a try, so a
+   window with nothing landable makes no branch. Then the batch pull request `Land: #a #b …` with auto-merge (squash).
+   Every branch the tool named (`land/<yyyymmdd-hhmm>`) that heads no open pull request is deleted; a person's
+   `land/…` branch is never touched.
 
 A listed pull request is closed, not merged, so a closing keyword in its own body ("Closes #5") closes nothing: its
-card closes the issue. `land.mjs status --repo <r>` shows the queue, the open batch and the blocked; `run --dry`
+card closes the issue. Each listed title, quoted in the batch body and its commit messages, has a closing keyword
+before a reference defused (`Fixes (ref) …`), so the batch closes nothing either. `land.mjs status --repo <r>` shows the queue, the open batch and the blocked; `run --dry`
 prints a pass without writing. The App needs Contents, Pull requests, Issues and Workflows write and Checks and
 Commit statuses read on the project; without them the token step fails and nothing is written. Its alert and log
 are hands-report's, as for the other hands jobs.

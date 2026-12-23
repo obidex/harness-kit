@@ -8,16 +8,19 @@ Each version is the tag `v<version>` on this repository, never moved (K003). Pro
 No always-loaded text and no adapter changed, so no replay result.
 
 - **`land.mjs run --repo <r> [--dry]`**, one idempotent pass in a project whose profile enrolls
-  (`"landing": { "batches": true }`): closes what a merged batch landed ("Landed in #B", only at the commit it took);
+  (`"landing": { "batches": true }`): closes what a merged batch landed ("Landed in #B", only at the commit it took,
+  and not one a person reopened after the merge);
   waits on an open batch (`LAND: STUCK`, exit 1, after `LAND_STUCK_HOURS`, default 6); closes a red batch and splits
   it in halves, queued in the batch body's `land-next` marker; labels a pull request red alone `land-blocked`;
   otherwise merges every ready `land` head (green checks, not a draft or a fork's, at most 20, oldest first; a
-  conflict is labelled `land-conflict`) into `land/<UTC stamp>` and opens `Land: #a #b …` with auto-merge (squash).
+  conflict is labelled `land-conflict` and waits until it or the default branch moves) into `land/<UTC stamp>` and
+  opens `Land: #a #b …` with auto-merge (squash). It deletes only its own `land/<stamp>` branches and defuses closing
+  keywords (`Fixes (ref) …`) in the titles it quotes.
   `status --repo <r>` reads only; `enrolled` lists the App's enrolled repositories. Exit 0, 1 a write failed, 2 usage,
   3 GitHub unreadable.
 - **`hands-land`**, a control-repository workflow (copy it with the pin): one pass per enrolled repository, or the
-  dispatched `repo`. No schedule: a host's clock dispatches it at the landing windows (K109). The App needs Contents,
-  Pull requests, Issues and Workflows write and Checks and Commit statuses read.
+  dispatched `repo`, in one concurrency group. No schedule: a host's clock dispatches it at the landing windows
+  (K109). The App needs Contents, Pull requests, Issues and Workflows write and Checks and Commit statuses read.
 - **Profile `landing`**: `batches` and `pr_body_lines` (the lines each batch body carries).
 - **`hands.md` "Batched landing"**: the rule (urgent fixes keep auto-merge), enrolling, a window, and its minutes.
 
