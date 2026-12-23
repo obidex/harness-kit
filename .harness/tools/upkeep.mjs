@@ -141,13 +141,13 @@ export function staleDocs(files, read, { paths, skip = [] } = {}) {
   return { value: bad.size, note: [...bad].slice(0, 3).join('; '), list: [...bad] };
 }
 const SCRIPT = /\.(m?js|cjs|ts|tsx|jsx|sh|py)$/;
-const FOUND_BY_PATTERN = /(^|\/)(tests?|__tests__|e2e)\/|(^|\/)test-[^/]*$|[.-](test|spec)\.[^/]*$/;
-/** Script files no other tracked text names, by file name. Test files, which a runner finds by pattern, are left out. */
+const FOUND_BY_PATTERN = /(^|\/)(tests?|__tests__|e2e)\/|(^|\/)test-[^/]*$|[.-](test|spec)\.[^/]*$|\.(config|setup)\.[^/]*$/;
+/** Script files no other tracked text names, by file name. Test and *.config files, which a tool finds by itself, are left out. */
 export function deadCode(files, read, { paths, skip = [] } = {}) {
   const want = (paths || ['**']).map(globRe), no = skip.map(globRe);
   const kit = kitCopy(files);
   const cand = files.filter((f) => SCRIPT.test(f) && !FOUND_BY_PATTERN.test(f) && !kit?.test(f) && want.some((r) => r.test(f)) && !no.some((r) => r.test(f)));
-  const texts = files.filter((f) => /\.(m?js|cjs|tsx?|jsx|sh|py|json|ya?ml|md|toml|service|timer|list|txt|html|conf)$/.test(f) && !HISTORY.some((r) => r.test(f))).map((f) => [f, read(f)]);
+  const texts = files.filter((f) => /\.(m?js|cjs|mts|cts|tsx?|jsx|astro|vue|svelte|mdx|css|sql|sh|py|json|ya?ml|md|toml|service|timer|list|txt|html|conf)$/.test(f) && !HISTORY.some((r) => r.test(f))).map((f) => [f, read(f)]);
   const dead = cand.filter((f) => {
     const name = basename(f), stem = name.replace(SCRIPT, '');
     // an import may leave the extension out; a bare word such as "index" proves nothing, so the stem needs a slash before it
@@ -159,7 +159,7 @@ export function deadCode(files, read, { paths, skip = [] } = {}) {
 export function command({ run, minutes = 10 }, root) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/(TOKEN|SECRET|PASSW|CREDENTIAL|_KEY$|^ACTIONS_|^GITHUB_(ENV|PATH|OUTPUT|STATE|STEP_SUMMARY)$)/i.test(k)));
   const r = spawnSync('bash', ['-c', run], { cwd: root, encoding: 'utf8', env, timeout: minutes * 6e4, killSignal: 'SIGKILL', maxBuffer: 1 << 26, detached: true });
-  if (r.error) try { process.kill(-r.pid, 'SIGKILL'); } catch { /* its group is gone */ }
+  if (r.error && r.pid > 0) try { process.kill(-r.pid, 'SIGKILL'); } catch { /* its group is gone */ }   // pid 0: it never started, and -0 is this tool's own group
   if (r.error) throw new Error(r.error.code === 'ETIMEDOUT' ? `stopped after ${minutes} min` : String(r.error.message).slice(0, 120));
   const last = [...String(r.stdout).matchAll(/^UPKEEP: (-?\d+(?:\.\d+)?)(?:[ \t]+(.*))?$/gm)].at(-1);
   if (r.status !== 0) throw new Error(`the command ended ${r.status}: ${`${r.stderr || r.stdout}`.trim().split('\n').pop().slice(0, 120)}`);

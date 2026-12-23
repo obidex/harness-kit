@@ -32,7 +32,7 @@ assert.equal(U.staleDocs(Object.keys(docs), read(docs), { skip: ['README.md'] })
 assert.equal(U.staleDocs(Object.keys(docs), read(docs), { skip: ['tools/old.mjs'] }).value, 1, 'a skipped path is another repository\'s');
 assert.equal(U.deadCode(['a/dead.mjs'], () => '', { skip: ['a/'] }).value, 0);
 // --- the dead-code finder
-const code = { 'a.mjs': "import './lib/used'", 'lib/used.mjs': '', 'lib/dead.mjs': '// lib/dead.mjs names itself', 'test/x.test.mjs': '', 'CHANGELOG.md': 'dead.mjs', 'package.json': '{"main":"a.mjs"}' };
+const code = { 'a.mjs': "import './lib/used'", 'lib/used.mjs': '', 'lib/dead.mjs': '// lib/dead.mjs names itself', 'test/x.test.mjs': '', 'vite.config.ts': '', 'lib/seen.ts': '', 'page.astro': "import x from './lib/seen'", 'CHANGELOG.md': 'dead.mjs', 'package.json': '{"main":"a.mjs"}' };
 assert.deepEqual(U.deadCode(Object.keys(code), read(code)), { value: 1, note: 'lib/dead.mjs', list: ['lib/dead.mjs'] });
 assert.equal(U.staleDocs(['.harness/a.md', '.harness/kit.lock.json'], () => '[x](gone.md)').value, 0, 'the installed kit is the kit\'s to measure');
 assert.equal(U.staleDocs(['.harness/a.md'], () => '[x](gone.md)').value, 1);
@@ -42,6 +42,11 @@ assert.deepEqual(U.command({ run: 'echo "UPKEEP: 9"; echo "UPKEEP: 3.5 t=$UP_TOK
 assert.throws(() => U.command({ run: 'echo "UPKEEP: 0"; exit 3' }, '/tmp'), /ended 3/);
 assert.throws(() => U.command({ run: 'echo hi' }, '/tmp'), /printed no/);
 assert.throws(() => U.command({ run: 'sleep 5', minutes: 0.002 }, '/tmp'), /stopped after/);
+{
+  // a command that never started is an error in words; it never ends the tool itself
+  const r = spawnSync(process.execPath, ['-e', `import('${new URL('../.harness/tools/upkeep.mjs', import.meta.url)}').then((U) => { try { U.command({ run: 'true' }, '/nonexistent-dir'); } catch (e) { console.log('threw ' + e.message); } })`], { encoding: 'utf8', detached: true });
+  assert.ok(r.status === 0 && /^threw .*ENOENT/.test(r.stdout), `${r.status} ${r.signal} ${r.stdout}${r.stderr}`);
+}
 {
   // a timeout ends what the command started too
   const f = join(mkdtempSync(join(tmpdir(), 'upkeep-kill-')), 'late');
