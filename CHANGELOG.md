@@ -12,7 +12,7 @@ No always-loaded text and no adapter changed, so no replay result.
 
 Checks: `test-upkeep` runs the step's own script against a stand-in `gh`.
 
-Trial: PENDING
+Trial: 5 of 6 projects green; 1 red with the fix prepared at c0751a0ac73a
 
 ## 0.109.1 · 2026-12-23 · weekly upkeep writes its issue after a long command (K129)
 
