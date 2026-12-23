@@ -19,7 +19,7 @@ No always-loaded text and no adapter changed, so no replay result.
 
 Checks: `test-upkeep`, `test-principles`, `test-verify`, `test-land`.
 
-Trial: PENDING
+Trial: 5 of 6 projects green; 1 red with the fix prepared at e0c66f792216
 
 ## 0.108.0 · 2026-12-23 · batched landing: green pull requests labelled `land` go live together (K128)
 
