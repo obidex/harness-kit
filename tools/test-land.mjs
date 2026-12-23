@@ -8,7 +8,7 @@
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { pass, status, enrolledRepos, parseBatch, markers, withNext, halves, pick, title, plain, body, headState, isBatch, main, stuckLimit, CLOSES } from '../.harness/tools/land.mjs';
+import { pass, status, enrolledRepos, parseBatch, markers, withNext, halves, pick, title, plain, body, headState, isBatch, adoptable, settledAt, main, stuckLimit, CLOSES } from '../.harness/tools/land.mjs';
 import { parseYaml, validateSchema } from '../.harness/tools/lib.mjs';
 import { controlProblems } from '../.harness/tools/hands.mjs';
 import { verdict as groupOf } from '../.harness/tools/actions.mjs';
@@ -346,5 +346,40 @@ const w = (f, method, re) => f.writes.filter((x) => x.method === method && re.te
   const need = [called.permissions || {}, ...Object.values(called.jobs).map((j) => j.permissions || {})].flatMap((p) => Object.entries(p));
   ok(need.every(([k, v]) => (rank[wf.jobs.report.permissions?.[k]] ?? 0) >= rank[v]) && wf.jobs.report.with.job === 'hands-land', 'its report job grants all hands-report declares');
   ok(/minute/.test(text) && /Cost \(O13\)/.test(text), 'its header names its cost in hosted minutes (O13)');
+}
+// --- finished work nobody labelled (K129) ----------------------------------------------------------------------
+{
+  const fin = (number, extra = {}) => pr(number, { labels: [], user: { login: 'me', id: 7 }, updated_at: '2026-12-23T07:00:00Z', body: `x\nReview: ${sha(`h${number}`).slice(0, 7)} PASS\n`, ...extra });
+  const c = { base: 'main', repo: R, trusted: [7], now: NOW };
+  ok(adoptable(fin(1), c), 'green work reviewed at its commit, by a trusted account, idle 2 hours: taken');
+  const no = { 'a draft': { draft: true }, 'auto-merge on': { auto_merge: {} }, 'a hold label': { labels: [{ name: 'hold' }] }, 'a land-blocked label': { labels: [{ name: 'land-blocked' }] },
+    'an account the profile does not name': { user: { login: 'me', id: 8 } }, 'a review of an older commit': { body: `Review: ${sha('old').slice(0, 7)} PASS` }, 'a review that did not pass': { body: `Review: ${sha('h1').slice(0, 7)} BLOCK` },
+    'no review line': { body: 'Reviewed, PASS' }, 'touched 30 minutes ago': { updated_at: '2026-12-23T09:35:00Z' }, 'no activity time': { updated_at: undefined }, 'a fork': { head: { ref: 'x', sha: sha('h1'), repo: { full_name: 'fork/r' } } },
+    'a later BLOCK-round line naming another commit': { body: `Review: ${sha('h1').slice(0, 7)} PASS\nReview: ${sha('h9').slice(0, 7)} PASS` } };
+  for (const [what, x] of Object.entries(no)) ok(!adoptable(fin(1, x), c), `never taken: ${what}`);
+  const s = (landing) => ({ open: [fin(3), fin(2), pr(1), fin(4)], checks: { [sha('h1')]: green(), [sha('h2')]: green(), [sha('h3')]: green(), [sha('h4')]: red() }, landing });
+  const off = fake(s({ batches: true }));
+  await go(off);
+  ok(w(off, 'POST', /\/merges$/).length === 1 && w(off, 'POST', /\/labels$/).length === 0, 'a project that does not opt in: only the labelled one lands');
+  const prof = { project: {}, trusted_actors: [{ id: 7, login: 'me' }], landing: { batches: true, adopt_reviewed: true } };
+  const withProfile = (x) => { const call = x.gh.call; x.gh.call = async (m, p, d) => (m === 'GET' && p.startsWith(`/repos/${R}/contents/`) ? { content: Buffer.from(JSON.stringify(prof)).toString('base64') } : call(m, p, d)); return x; };
+  const on = withProfile(fake(s({ batches: true })));
+  const r = await go(on);
+  ok(r.word === 'OPENED' && w(on, 'POST', /\/labels$/).map((x) => x.path.match(/issues\/(\d+)/)[1]).sort().join() === '2,3' && w(on, 'POST', /\/merges$/).map((x) => x.data.head).join() === [1, 2, 3].map((k) => sha(`h${k}`)).join(), 'opted in: the two green ones are labelled and land with the labelled one, oldest first; the red one is not touched');
+  const again = withProfile(fake({ open: [fin(2)], checks: { [sha('h2')]: green() }, closed: [batchPr(90, [2], { state: 'closed', merged_at: '2026-12-22T09:30:00Z', merge_commit_sha: sha('m90') })] }));
+  ok((await go(again)).word === 'NOTHING' && w(again, 'POST', /\/labels$/).length === 0, 'one a batch already landed at this commit, reopened by a person, is not taken again');
+  const dry = withProfile(fake(s({ batches: true })));
+  ok(/would label land on #2/.test((await go(dry, { dry: true })).out) && dry.writes.length === 0, '--dry says what it would label and writes nothing');
+}
+// --- a green batch that never merges (K129) ----------------------------------------------------------------------
+{
+  const done = (t) => [{ ...green()[0], completed_at: t }];
+  const s = (t, extra) => fake({ open: [batchPr(90, [1], extra)], checks: { [sha('b90')]: done(t) }, refs: ['land/20261223-0900'] });
+  const late = Date.parse('2026-12-23T16:30:01Z');
+  const a = await go(s('2026-12-23T10:30:00Z'), { now: late });
+  ok(a.word === 'STUCK' && a.code === 1 && /green 6 h/.test(a.out) && /a rule holds it/.test(a.out), 'green longer than LAND_STUCK_HOURS and not merged: STUCK, exit 1, naming what holds it');
+  const b = await go(s('2026-12-23T12:00:00Z'), { now: late });
+  ok(b.word === 'GREEN' && b.code === 0, 'a batch opened long ago whose checks went green 4 hours ago is not stuck: the clock starts at green');
+  ok(settledAt([], []) === null && settledAt([{ completed_at: null }], [{ updated_at: '2026-12-23T10:00:00Z' }]) === Date.parse('2026-12-23T10:00:00Z'), 'when the checks settled is their latest finish; none known falls back to the batch\'s opening');
 }
 console.log(`test-land: ${n} cases held`);

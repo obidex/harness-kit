@@ -168,7 +168,13 @@ checks remain) gets the label `land` instead of auto-merge. Urgent fixes keep au
 fix, an outage, a red default branch, data loss. Everything else waits for the next landing window and goes to the
 default branch with the others in one batch: one merge, one CI run on the default branch, one deployment. The label
 is a deliberate act of whoever owns the pull request, at its review point: `land.mjs` takes any labelled one, a bot's
-(Dependabot's) included, and never labels one itself.
+(Dependabot's) included, and labels one itself only where the project opts in (next).
+
+**Finished work nobody labelled (K129).** With `"adopt_reviewed": true` beside `batches`, a pass first labels `land`
+on each open pull request that is green, opened by one of the profile's `trusted_actors`, reviewed at the commit it is
+at now (`Review: <head sha> PASS` at the start of a body line) and untouched for 2 hours. A draft, a fork's, one with
+auto-merge, or one labelled `hold`, `wip`, `land-blocked` or `land-conflict` is never taken. A push after the review
+makes the line stale, so it waits for a new review.
 
 **Enrolling.** A reviewed change to the project's `.harness/profile.json`: `"landing": { "batches": true }`, with
 `pr_body_lines` when its pull-request checks require a body line (each batch body carries them). A project whose
@@ -184,7 +190,7 @@ so two passes never overlap. One `land.mjs run` per enrolled repository:
    loses `land` and is closed. One pushed after it was taken stays open and labelled; the next batch takes the rest.
    One a person reopened after the batch merged, still at that commit, is left alone and goes in no batch.
 2. An open batch: running, it waits (`LAND: STUCK` and a failed run after `LAND_STUCK_HOURS`, default 6); green, it
-   is left to auto-merge or its coordinator; conflicted with the default branch, it is closed and the same group
+   is left to auto-merge or its coordinator, and is STUCK too once green that long; conflicted with the default branch, it is closed and the same group
    goes again; red, it is closed with the failed checks named and split in halves, each half batched alone in the
    following windows (the queue rides in the batch body's `land-next` marker). A pull request red alone is labelled
    `land-blocked` and loses `land`: its owner fixes it and labels it again.

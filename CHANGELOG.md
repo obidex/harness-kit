@@ -3,6 +3,24 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.109.0 · 2026-12-23 · weekly upkeep, one shape for the principle files, finished work lands unlabelled (K129)
+
+No always-loaded text and no adapter changed, so no replay result.
+
+- **`upkeep.mjs run --repo <r> [--post]`** and **`templates/upkeep.yml`** (a project copies it): once a week, CI speed,
+  flaky tests, stale docs, dead code and the project's own commands (bundle size, fuzzing), each one number against a
+  target in `.github/upkeep.json`; one issue, one next item, no AI. It needs an end date and switches itself off on it.
+- **`principles.mjs check`** and **`principles.md`**: one shape for `docs/PRODUCT.md`, `docs/DESIGN.md` and
+  `docs/SECURITY.md` (a threats table with a guard and a proof for each).
+- **`verify.mjs`** reads `.claude/skills/verify/checks.json` where a repository has no profile.
+- **`land.mjs`**: with `"landing": { "adopt_reviewed": true }` it labels finished, reviewed, two hours still pull requests
+  of trusted authors itself; a batch green but unmerged past `LAND_STUCK_HOURS` is `LAND: STUCK`, exit 1.
+- The kit has its own verify skill, weekly upkeep and random search (`tools/fuzz.mjs`).
+
+Checks: `test-upkeep`, `test-principles`, `test-verify`, `test-land`.
+
+Trial: PENDING
+
 ## 0.108.0 · 2026-12-23 · batched landing: green pull requests labelled `land` go live together (K128)
 
 No always-loaded text and no adapter changed, so no replay result.

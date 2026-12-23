@@ -117,6 +117,12 @@ jobs:
         run: node tools/test-ci-repeats.mjs
       - name: Verify runs the real thing (K085)
         run: node tools/test-verify.mjs
+      - name: Weekly upkeep, and the random search (K129)
+        run: node .harness/tools/upkeep.mjs check && node tools/test-upkeep.mjs
+      - name: The three principle files hold one shape (K129)
+        run: node tools/test-principles.mjs
+      - name: The verify skill's checks and feature map agree (K129)
+        run: node .harness/tools/verify.mjs map
       - name: Three fix rounds, then rethink; three more, then hand over (K086, K115)
         run: node tools/test-rounds.mjs
       - name: The checklist fires from the diff (K087)

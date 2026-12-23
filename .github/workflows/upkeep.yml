@@ -1,0 +1,40 @@
+# Action group: auto (measures and keeps one issue; changes no code and no data; .harness/tools/actions.mjs)
+# The kit's own weekly upkeep (K129, .harness/upkeep.md): .harness/templates/upkeep.yml, run from this checkout.
+# Ends itself after `until` in .github/upkeep.json. Cost (O13): GitHub-hosted, free on a public repository.
+name: upkeep
+
+on:
+  schedule:
+    - cron: '43 2 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upkeep
+  cancel-in-progress: false
+
+jobs:
+  upkeep:
+    name: upkeep
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Measure and write the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node .harness/tools/upkeep.mjs run --repo "$REPO" --post

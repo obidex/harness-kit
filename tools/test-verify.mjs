@@ -113,4 +113,20 @@ ok(r.status === 0 && /^Ran: [0-9a-f]{7} test verify OK$/m.test(r.stdout), 'prech
 put('README.md', 'docs only'); git('add', '-A'); git('commit', '-qm', 'docs');
 r = spawnSync(process.execPath, [join(kit, '.harness/tools/precheck.mjs'), '--run', '--root', p, '--base', git('rev-parse', 'HEAD~1').stdout.trim()], { encoding: 'utf8', env, cwd: p });
 ok(r.status === 0 && /^Ran: [0-9a-f]{7} test OK$/m.test(r.stdout), 'precheck --run: when no check matched, the Ran line does not claim verify');
+// a repository that installs no kit (K129): the same object beside the skill; a profile, where there is one, wins
+{
+  const own = { features: 'docs/features.md', checks: [{ id: 'own', paths: ['site/**'], run: 'bash site/page.sh' }] };
+  put('.claude/skills/verify/checks.json', JSON.stringify(own));
+  r = verify('run', '--id', 'own');
+  ok(r.status === 1 && /no verify check named own/.test(r.stdout + r.stderr), 'a profile wins over checks.json');
+  spawnSync('rm', [join(p, '.harness/profile.json')]);
+  r = verify('run', '--id', 'own');
+  ok(r.status === 0 && /own PASS/.test(r.stdout), 'no profile: the checks beside the verify skill run');
+  put('.claude/skills/verify/checks.json', '{');
+  r = verify('select');
+  ok(r.status === 1 && /checks\.json is not JSON/.test(r.stdout + r.stderr), 'checks.json that is not JSON fails, never "nothing to run"');
+  spawnSync('rm', [join(p, '.claude/skills/verify/checks.json')]);
+  r = verify('select');
+  ok(r.status === 1 && /profile\.json is missing/.test(r.stdout + r.stderr), 'neither file: it fails as before');
+}
 console.log(`test-verify: OK · ${n} checks`);

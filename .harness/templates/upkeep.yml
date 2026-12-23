@@ -1,0 +1,52 @@
+# Action group: auto (measures and keeps one issue; changes no code and no data; harness-kit .harness/tools/actions.mjs)
+# Not installed by the kit (kit K129): copy this file to .github/workflows/upkeep.yml, replace KIT_COMMIT and
+# KIT_VERSION with a released kit commit and its version, and add .github/upkeep.json (upkeep.md).
+# Once a week it measures what rots quietly, each measure one number against a target, and writes one table on one
+# issue, "Weekly upkeep". It fixes nothing. No AI.
+# The end: after `until` in the settings file the run closes the issue and switches this workflow off.
+# Cost (O13): one self-hosted job a week, at most 60 minutes, and no GitHub-hosted minutes. A public repository's
+# hosted minutes are free: there, use ubuntu-latest. Move the day and hour to a quiet one for your runner.
+# The checkout's own commands (`run`) get an environment with no token in it.
+name: upkeep
+
+on:
+  schedule:
+    - cron: '43 2 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upkeep
+  cancel-in-progress: false
+
+jobs:
+  upkeep:
+    name: upkeep
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: self-hosted
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      issues: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: obidex/harness-kit
+          ref: KIT_COMMIT # KIT_VERSION
+          path: .upkeep-kit
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Measure and write the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node .upkeep-kit/.harness/tools/upkeep.mjs run --repo "$REPO" --post

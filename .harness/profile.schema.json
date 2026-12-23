@@ -259,6 +259,7 @@
       "additionalProperties": false,
       "properties": {
         "batches": { "type": "boolean", "description": "true enrolls the project; land.mjs does nothing in a project that does not." },
+        "adopt_reviewed": { "type": "boolean", "description": "true (K129): a pull request nobody labelled is labelled `land` by the lander itself once it is green, opened by a trusted_actors account, reviewed at its current commit (`Review: <head sha> PASS` in its body) and idle for 2 hours. A `hold` label keeps it out." },
         "pr_body_lines": {
           "description": "Standing lines every batch pull request body carries, each on its own line at column 1, for a project whose pull-request checks require a body line (as kit_updates.pr_body_lines). Plain text only; land.mjs drops any other line.",
           "type": "array",

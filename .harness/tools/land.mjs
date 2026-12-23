@@ -18,14 +18,16 @@
 //      reopened after the batch merged (an issue event `reopened` later than its merged_at), still at that commit, is
 //      left alone and goes in no batch: its commit already landed, and closing it again every pass would fight them.
 //   3. An open batch: checks running → `LAND: WAITING`; running longer than LAND_STUCK_HOURS (6) → `LAND: STUCK`,
-//      exit 1, nothing written; green but not merged → `LAND: GREEN` (auto-merge is tried again when off); conflicted
+//      exit 1, nothing written; green but not merged → `LAND: GREEN` (auto-merge is tried again when off), and STUCK,
+//      exit 1, once it has been green that long (K129: the queue waits behind it); conflicted
 //      with the default branch → closed, the same group goes again; red (a required check failed, or any check when
 //      none is required) → closed with a comment naming the failed checks, and split: the next batches take its first
 //      half, then its second (each split recorded in the batch body's `land-next` marker, which the next batch carries
 //      on). A pull request red alone is labelled `land-blocked`, loses `land`, and gets a comment naming the run.
 //   4. Every branch this tool names (`land/<yyyymmdd-hhmm>`, optionally with seconds) that is not the head of an open
 //      pull request is deleted; any other `land/…` branch (a person's `land/redesign`) is never touched.
-//   5. No open batch: the open pull requests labelled `land` (not drafts, base the default branch, not from a fork),
+//   5. No open batch. First, where the profile says `"adopt_reviewed": true` (K129), finished work nobody labelled is
+//      labelled `land`, so landing needs nobody: see `adoptable`. Then the open pull requests labelled `land` (not drafts, base the default branch, not from a fork),
 //      oldest first, whose head's checks all passed (success, skipped or neutral; required ones when the base names
 //      some; a head with no check at all waits), at most 20, the queued split group first. One labelled
 //      `land-conflict` waits while its head and the default branch's head are both the ones its conflict comment
@@ -55,6 +57,8 @@ export const PREFIX = 'land/';
 /** The branch names this tool makes, and the only `land/*` branches it ever deletes: `land/<yyyymmdd>-<hhmm>[ss]`. */
 export const OWN = /^land\/\d{8}-\d{4}(\d{2})?$/;
 export const CAP = 20;
+/** Hours an unlabelled finished pull request must have had no activity before it is taken as nobody's (K129). */
+export const IDLE_HOURS = 2;
 const GOOD = new Set(['success', 'skipped', 'neutral']);
 
 // --- the markers a batch body carries -------------------------------------------------------------------------
@@ -93,6 +97,28 @@ export function unfit(pr, base, repo) {
   if (pr.base?.ref !== base) return `based on ${pr.base?.ref}, not ${base}`;
   if (!pr.head?.repo || pr.head.repo.full_name?.toLowerCase() !== repo.toLowerCase()) return 'from a fork';
   return '';
+}
+
+/**
+ * May this unlabelled pull request be labelled `land` for its owner (K129)? All of: fit for a batch, not a batch itself,
+ * no auto-merge and no `land*`, `hold` or `wip` label (each says somebody decided), opened by an account the profile's
+ * `trusted_actors` names (numeric id), its body carries `Review: <head sha> PASS` for the commit it is at now, and no
+ * activity for IDLE_HOURS. Its checks are read by the caller. A push after the review makes the line stale: not taken.
+ */
+export function adoptable(pr, { base, repo, trusted = [], now }) {
+  if (unfit(pr, base, repo) || pr.auto_merge) return false;
+  if (labels(pr).some((l) => /^(land(-.*)?|hold|wip)$/i.test(l))) return false;
+  if (OWN.test(String(pr.head?.ref || '')) || !trusted.includes(pr.user?.id)) return false;
+  const reviewed = [...String(pr.body ?? '').matchAll(/^Review:[ \t]*([0-9a-f]{7,40})[ \t]+PASS\b/gim)].map((m) => m[1].toLowerCase());
+  if (!reviewed.length || !pr.head.sha.startsWith(reviewed.at(-1))) return false;
+  const h = (now - Date.parse(pr.updated_at)) / 3600e3;
+  return Number.isFinite(h) && h >= IDLE_HOURS;
+}
+
+/** When a head's checks last finished (ms), or null when none says. */
+export function settledAt(runs = [], statuses = []) {
+  const t = [...runs.map((r) => Date.parse(r.completed_at)), ...statuses.map((x) => Date.parse(x.updated_at || x.created_at))].filter(Number.isFinite);
+  return t.length ? Math.max(...t) : null;
 }
 
 /** A head's checks: 'green', 'pending' or 'red' (hands.mjs checksState); a head with no check at all is pending. */
@@ -167,12 +193,13 @@ const reader = (call) => async (path) => { try { return await call('GET', path);
 /** The project's landing settings from its profile on the default branch: { batches, lines }. */
 async function enrollment(read, repo, ref) {
   let got;
-  try { got = await read(`/repos/${repo}/contents/.harness/profile.json${ref ? `?ref=${encodeURIComponent(ref)}` : ''}`); } catch (e) { if (e.status === 404) return { batches: false, lines: [] }; throw e; }
+  try { got = await read(`/repos/${repo}/contents/.harness/profile.json${ref ? `?ref=${encodeURIComponent(ref)}` : ''}`); } catch (e) { if (e.status === 404) return { batches: false, lines: [], adopt: false, trusted: [] }; throw e; }
   let p = null;
   try { p = JSON.parse(Buffer.from(got?.content || '', 'base64').toString('utf8')); } catch { p = null; }
   const l = p?.landing;
   const ok = (s) => typeof s === 'string' && s.length <= 200 && /^[A-Za-z0-9.,:;#()/_'-][A-Za-z0-9 .,:;#()/_'-]*$/.test(s) && !CLOSES.test(s);
-  return { batches: l?.batches === true, lines: Array.isArray(l?.pr_body_lines) ? l.pr_body_lines.filter(ok).slice(0, 10) : [] };
+  return { batches: l?.batches === true, lines: Array.isArray(l?.pr_body_lines) ? l.pr_body_lines.filter(ok).slice(0, 10) : [],
+    adopt: l?.adopt_reviewed === true, trusted: (Array.isArray(p?.trusted_actors) ? p.trusted_actors : []).map((a) => a?.id).filter(Number.isInteger) };
 }
 /** The contexts the base branch's rules require (rulesets, then classic protection); [] when none can be read. */
 async function requiredOf(read, repo, branch) {
@@ -304,6 +331,9 @@ export async function pass(gh, repo, { dry = false, bot, now = Date.now(), log =
       if (h > stuckHours) return end('STUCK', `#${live.number} has waited ${Math.floor(h)} h for its checks (over ${stuckHours} h): read its checks; close it to start a new batch`, 1);
       return end('WAITING', `#${live.number} (${nums.map((n) => `#${n}`).join(' ')}): checks running`, 0);
     }
+    const since = settledAt(runs, statuses) ?? Date.parse(live.created_at);
+    const g = (now - since) / 3600e3;
+    if (g > stuckHours) return end('STUCK', `#${live.number} has been green ${Math.floor(g)} h and is not merged (over ${stuckHours} h; ${pr.auto_merge ? 'auto-merge is on, so a rule holds it, such as a branch that must be up to date' : 'auto-merge is refused'}): merge it on its gates, or close it to start a new batch`, 1);
     return end('GREEN', `#${live.number} passed and is not merged yet (${pr.auto_merge ? 'auto-merge on: GitHub merges it' : 'auto-merge off: its coordinator merges it on its gates'})`, 0);
   }
   await tidy();
@@ -331,6 +361,18 @@ export async function pass(gh, repo, { dry = false, bot, now = Date.now(), log =
     records.set(p.number, got);
     return got;
   };
+  const checked = new Map();
+  if (enrolled.adopt) {
+    // one a batch already landed at this commit (a person reopened it since) is never taken again
+    const landed = new Set(closed.filter((x) => x.merged_at).flatMap((x) => parseBatch(x.body).prs.map((q) => `${q.number}@${q.sha}`)));
+    for (const p of open) {
+      if (queued.has(p.number) || landed.has(`${p.number}@${p.head.sha}`) || !adoptable(p, { base, repo: full, trusted: enrolled.trusted, now })) continue;
+      const c = await checksOf(read, repo, p.head.sha);
+      if (headState(c.runs, c.statuses, required) !== 'green') continue;
+      const r = await write(`label ${LABEL} on #${p.number} (green, reviewed at ${sha7(p.head.sha)}, idle ${IDLE_HOURS} h)`, 'POST', `/repos/${repo}/issues/${p.number}/labels`, { labels: [LABEL] });
+      if (r.ok) { queued.set(p.number, p); checked.set(p.number, c); }
+    }
+  }
   const candidates = [...queued.values()].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.number - b.number);
   const newest = [...closed, ...batches].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.number - a.number)[0];
   const next = newest ? parseBatch(newest.body).next : [];
@@ -341,7 +383,7 @@ export async function pass(gh, repo, { dry = false, bot, now = Date.now(), log =
       const rec = await conflictRecord(p);
       if (rec && rec.head === p.head.sha && rec.base === await headOf()) { skip(p, `it conflicted at ${sha7(rec.head)} on ${base} at ${sha7(rec.base)} (labelled ${CONFLICT}) and neither has moved`); continue; }
     }
-    const { runs, statuses } = await checksOf(read, repo, p.head.sha);
+    const { runs, statuses } = checked.get(p.number) || await checksOf(read, repo, p.head.sha);
     const st = headState(runs, statuses, required);
     if (st !== 'green') { skip(p, st === 'red' ? `its checks failed (${failedChecks(runs, statuses, required).join(', ') || 'red'})` : 'its checks have not all finished'); continue; }
     fit.push(p);
