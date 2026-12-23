@@ -9,12 +9,14 @@ Each check in [`checks.json`](checks.json) starts the real command, as a project
 a temporary repository or a stand-in GitHub, and reads what it printed and wrote. [`features.md`](features.md) says what
 each one shows from the user's side.
 
-1. Run `node .harness/tools/verify.mjs run`. It picks the checks the change needs and ends
-   `Verified: <sha> <ids> OK`.
-2. Do what the kind of change adds, in the table below.
-3. Run `node .harness/tools/verify.mjs map`: a changed tool with no row in the feature map gets one in the same pull
-   request.
-4. Put the `Verified:` line in the pull request's body.
+1. Run `node .harness/tools/verify.mjs run`; it picks the checks the change needs.
+   Check: the last line is `Verified: <sha> <ids> OK`.
+2. Do what the kind of change adds, in the table below; for a kit file, `node .harness/tools/trial.mjs --project <checkout>`.
+   Check: what the "Pass means" column says.
+3. Run `node .harness/tools/verify.mjs map`; a changed tool with no row in the feature map gets one in the same pull request.
+   Check: it says the map names every check.
+4. Put the `Verified: <sha> <ids> OK` line in the pull request's body.
+   Check: its sha is the pull request's head.
 
 | Change | Also do | Pass means |
 |---|---|---|
