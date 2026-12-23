@@ -12,9 +12,11 @@ permissions:
   contents: read
   pull-requests: read
 
+# One group per pull request (its ref) and one for main (K126, .harness/ci.md §6): a newer push cancels its pull
+# request's older run; a run on main is never cancelled, so merges during it collapse into one waiting run.
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   kit:
@@ -105,6 +107,8 @@ jobs:
         run: node tools/test-state-note.mjs
       - name: Where the allowance goes (session records to the price-weighted table)
         run: node tools/test-usage.mjs
+      - name: Files no thread opened (K125)
+        run: node tools/test-opened.mjs
       - name: The usage guard and GitHub's hourly limit (K118)
         run: node tools/test-budget.mjs
       - name: Repeated CI runs (runner time by cause, ready to green)

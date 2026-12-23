@@ -5,7 +5,11 @@
 //   node tools/test-ci-repeats.mjs        exit 0 = every case held
 
 import { createServer } from 'node:http';
-import { analyse, fromTsv, render, readRepo, minutes, isBaseMerge, mergedPr, isBot, defaultBranch, mainCheck, linkPulls, CAUSES, firstPass, FIRST_CAUSES } from '../.harness/tools/ci-repeats.mjs';
+import { analyse, fromTsv, render, readRepo, minutes, isBaseMerge, mergedPr, isBot, defaultBranch, mainCheck, linkPulls, CAUSES, firstPass, FIRST_CAUSES, WASTE, WASTE_LIMIT, overLimit } from '../.harness/tools/ci-repeats.mjs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 
 let n = 0;
 const ok = (cond, what) => { n++; if (!cond) { console.log(`test-ci-repeats: FAIL ${n}. ${what}`); process.exit(1); } console.log(`test-ci-repeats: ok ${n}. ${what}`); };
@@ -60,6 +64,29 @@ ok(a.merged === 2 && a.readyToGreen.measured === 1 && a.readyToGreen.medianMinut
   'ready to green runs from the first run on the last own commit to the moment its merged head was green (here 45 to 110 min: the merge of main and the regeneration on top count against it)');
 ok(a.checkRunsPerMerge.measured === 2 && a.checkRunsPerMerge.median !== null && linkPulls([{ event: 'pull_request', head_branch: 'feat', created: at(500) }], pulls)[0].pr === undefined,
   'a run is tied to its pull request by the branch while that pull request was open; a run after it closed is not');
+
+// --- waste (K126): what tested nothing new, as a share of all runner time ---------------------------------
+ok(WASTE.join() === 'same,retry,bot,base' && a.waste.hours === Math.round((52 / 60) * 10) / 10 && a.waste.share === Math.round((1000 * 52) / 92) / 10 && a.waste.perWeek === Math.round((52 / 60) * 10) / 10,
+  `waste = same + retry + bot + base (22 + 10 + 10 + 10 = 52 of 92 minutes: ${a.waste.share}% of all causes, other included)`);
+ok(WASTE_LIMIT === 15 && overLimit(a, 15) === 'over' && overLimit(a, 60) === 'under' && overLimit(a, null) === null && overLimit({ error: 'x' }, 15) === null,
+  'the waste limit (default 15%) marks a repository over or under; with no limit or nothing read it marks nothing');
+ok(a.avoidablePerWeek === Math.round((32 / 60) * 10) / 10 && a.repeatShare !== undefined && a.avoidableShare !== undefined && a.hours.avoidable === Math.round((32 / 60) * 10) / 10,
+  'the fields hosts already read are unchanged beside it (avoidable per week, its share, the repeat share)');
+{
+  const dir = mkdtempSync(join(tmpdir(), 'ci-repeats-'));
+  const f = (name, rows) => { const p = join(dir, name); writeFileSync(p, rows.map((r) => r.join('\t')).join('\n')); return p; };
+  const rr = f('runs', [['o/r', 1, 1, 'ci', 'pull_request', 'success', at(0), at(10), 'a1', 't1', '7', 'feat', 'Person', 'a change'],
+    ['o/r', 2, 1, 'ci', 'pull_request', 'success', at(20), at(30), 'a1', 't1', '7', 'feat', 'Person', 'a change']]);
+  const jj = f('jobs', [['o/r', 1, 1, 'test', 'box', at(0), at(10), 'success'], ['o/r', 2, 1, 'test', 'box', at(20), at(30), 'success']]);
+  const cli = (...x) => spawnSync(process.execPath, [new URL('../.harness/tools/ci-repeats.mjs', import.meta.url).pathname, '--runs', rr, '--jobs', jj, '--now', at(60), ...x], { encoding: 'utf8' });
+  const js = cli('--waste-limit', '15', '--json'), md3 = cli('--waste-limit', '15'), off = cli('--json'), bad = cli('--waste-limit', 'x');
+  const j = JSON.parse(js.stdout)[0];
+  ok(js.status === 0 && j.waste.share === 50 && j.waste.limit.percent === 15 && j.waste.limit.state === 'over' && j.avoidablePerWeek !== undefined
+    && md3.status === 0 && /\| 0\.2 \(50%\), over 15% \|/.test(md3.stdout) && /Waste = same \+ retry \+ bot \+ base, limit 15%/.test(md3.stdout)
+    && JSON.parse(off.stdout)[0].waste.limit === undefined && bad.status === 2,
+    'over the limit is marked in --json and --md and still exits 0 (a report, never a gate); without --waste-limit nothing is marked; a limit that is no percent is refused');
+  rmSync(dir, { recursive: true, force: true });
+}
 
 // --- the default branch moving under a pull request ----------------------------------------------------
 id = 100;

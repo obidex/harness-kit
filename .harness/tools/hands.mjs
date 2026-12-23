@@ -42,7 +42,7 @@ import { readFileSync, existsSync, readdirSync, appendFileSync, writeFileSync, m
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateSchema, parseYaml, triggers, pathBound, pathBoundText, plainValueProblems, ghCall, ghClient, ghPages } from './lib.mjs';
-import { windowProblem, WORKFLOW_FILE as REVIEW_FILE, SETTINGS as REVIEW_SETTINGS } from './review.mjs';
+import { glob, windowProblem, WORKFLOW_FILE as REVIEW_FILE, SETTINGS as REVIEW_SETTINGS } from './review.mjs';
 import { body as inboxBody, parse as inboxParse, trusted as inboxTrusted, deliver as inboxDeliver, LABEL as INBOX_LABEL } from './inbox.mjs';
 import { readList as readStartList, LIST as START_LIST } from './start.mjs';
 
@@ -191,6 +191,30 @@ export function validate(settings, root) {
         if (!jobs.has(c.context)) errors.push(`ruleset "${rs.name}": required check "${c.context}" is not a job any pull_request workflow here runs, so no PR could merge`);
       }
       for (const b of pathBound(wfs, (rule.parameters?.required_status_checks || []).map((c) => c.context))) errors.push(`ruleset "${rs.name}": ${pathBoundText(b)}`);
+    }
+  }
+  errors.push(...strictProblems(settings));
+  return errors;
+}
+
+/** Can a ruleset's condition reach the default branch? The file cannot know that branch's name offline, so main and
+ *  master both stand for it: a name or pattern that reaches either includes it, one that excludes it excludes it. */
+const DEFAULT_NAMES = ['refs/heads/main', 'refs/heads/master'];
+const reachesDefault = ({ include = [], exclude = [] } = {}) => {
+  const hits = (refs) => DEFAULT_NAMES.filter((n) => refs.some((r) => r === '~ALL' || r === '~DEFAULT_BRANCH' || glob(r).test(n)));
+  const out = hits(exclude), inc = hits(include);
+  return inc.length > 0 && !inc.some((n) => out.includes(n));
+};
+/** The "must be up to date" rule on the default branch (K126, ci.md §6): every merge sends every other ready pull
+ *  request behind and runs its whole suite again on content its own run already passed. Refused like any setting
+ *  that makes every merge pay for nothing; required checks stay required, without it. */
+export function strictProblems(settings) {
+  const errors = [];
+  for (const rs of settings.rulesets || []) {
+    if (rs.target !== 'branch' || rs.enforcement !== 'active') continue;
+    if (!reachesDefault(rs.conditions?.ref_name)) continue;
+    for (const rule of rs.rules || []) {
+      if (rule.type === 'required_status_checks' && rule.parameters?.strict_required_status_checks_policy === true) errors.push(`ruleset "${rs.name}": strict_required_status_checks_policy true on the default branch makes every merge re-run every other ready pull request's checks on content they already passed (K126, ci.md §6): set it false; the required checks stay required`);
     }
   }
   return errors;

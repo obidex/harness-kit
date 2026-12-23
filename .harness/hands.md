@@ -183,7 +183,7 @@ self-hosted `RUNNER`, with N enrolled settings repositories and K repositories t
 | `hands-update` | control repo | weekly; dispatch | 2 + K | ~4.3 × (2 + K) |
 | `hands-keep` | control repo | hourly, only while a kit update PR is open or a repository keeps its auto-merge PRs (K098); dispatch, for one repository or all | 1, plus 1 when it updates a kit PR, asks, fails or turns off | ~2-4 per kit update; at most ~75 for a PR left open 3 days; ~720 while a repository opts in, plus ~1 per dispatch |
 | `hands-report` | control repo | called by the three above | (counted above) | 0 extra |
-| `hands-alerts` | control repo | dispatch; hourly 08:00-22:00 Damascus only with `ALERTS_TICK=on` | 1 | ~1 per dispatch; ~450 with the tick on |
+| `hands-alerts` | control repo | dispatch only (no schedule, K124) | 1 | ~1 per dispatch |
 | `hands-answer` | control repo | dispatch by the panel host, one per owner answer | 1 | ~1 per answer, plus the card's own scrub runs |
 | `hands-explain` | control repo | dispatch by the panel host, one per Explain press; at most 3 requests a day per wake channel | 1 | ~1 per press, at most ~90 |
 | `hands-start` | control repo | dispatch by an allowed caller, one per start of a workflow in `hands-start.json` (K105) | 1 | ~1 per start |
