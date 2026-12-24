@@ -1,0 +1,67 @@
+# Action group: auto (measures and writes one file on its own data branch; changes no code; harness-kit .harness/tools/actions.mjs)
+# Not installed by the kit (kit K130): copy this file to .github/workflows/ci-stats.yml, replace KIT_COMMIT and
+# KIT_VERSION with a released kit commit and its version, and add .github/ci-stats.json (the kit's ci.md, section 8).
+# Once a day it measures how long this repository's check takes, where the time goes and how long it waits for a
+# machine, and writes ci-stats.json on the branch data/ci-stats, for a screen to read. No AI.
+# The end: after `until` in the settings file the run switches this workflow off.
+# Cost (O13): one self-hosted job of a few minutes a day and no GitHub-hosted minutes; at most `max_calls` GitHub
+# requests, from this repository's own hourly limit. A public repository's hosted minutes are free: there, use
+# ubuntu-latest. Move the hour to a quiet one for your runner.
+name: ci-stats
+
+on:
+  schedule:
+    - cron: '37 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-stats
+  cancel-in-progress: false
+
+jobs:
+  ci-stats:
+    name: ci-stats
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: self-hosted
+    timeout-minutes: 15
+    permissions:
+      contents: write        # the one file on the branch data/ci-stats
+      actions: write         # reads the runs; switches this workflow off after `until`
+      pull-requests: read    # check runs per merged pull request
+      issues: write          # one issue while the run is failing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: obidex/harness-kit
+          ref: KIT_COMMIT # KIT_VERSION
+          path: .ci-stats-kit
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Measure and publish the file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node .ci-stats-kit/.harness/tools/ci-stats.mjs run --repo "$REPO" --post
+      - name: Say so on one issue when the run failed, and close it when it passes again
+        if: always() && !cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ job.status }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title='ci-stats: the daily run is failing'
+          n="$(gh issue list --state open --limit 200 --json number,title --jq "[.[] | select(.title == \"$title\")][0].number // empty")"
+          if [ "$RESULT" = success ]; then
+            [ -z "$n" ] || gh issue close "$n" --reason completed --comment "Passing again: $RUN"
+          elif [ -z "$n" ]; then gh issue create --title "$title" --body "The daily check times were not published, so the file on data/ci-stats is getting old: $RUN"; fi

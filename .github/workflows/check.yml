@@ -119,6 +119,8 @@ jobs:
         run: node tools/test-verify.mjs
       - name: Weekly upkeep, and the random search (K129)
         run: node .harness/tools/upkeep.mjs check && node tools/test-upkeep.mjs
+      - name: The daily check times (K130)
+        run: node tools/test-ci-stats.mjs
       - name: The three principle files hold one shape (K129)
         run: node tools/test-principles.mjs
       - name: The verify skill's checks and feature map agree (K129)

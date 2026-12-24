@@ -3,6 +3,18 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.110.0 · 2026-12-24 · the check times a screen reads (K130)
+
+No always-loaded text and no adapter changed, so no replay result.
+
+- **`ci-stats.mjs run --repo <r> [--post]`** and **`templates/ci-stats.yml`** (a project copies it): once a day, how long
+  the check a pull request waits for takes, its longest step and its wait for a machine, as one file on the branch
+  `data/ci-stats`. A cap on GitHub requests, an end date, no AI. Fields: `ci.md` §8.
+
+Checks: `test-ci-stats`.
+
+TRIAL_LINE
+
 ## 0.109.2 · 2026-12-23 · a failed weekly upkeep run says so (K129)
 
 No always-loaded text and no adapter changed, so no replay result.
