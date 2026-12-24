@@ -243,3 +243,28 @@ the reviewed code and its hash. Such a record is written once, when filed.
 - **No agent edits the body of a record the check reads**, and no job, bot or tool makes that edit for
   one. A refused edit stays refused (C14); a new record is a new act, not a repeat of it. A refusal on
   this route (filing, commenting) is its own stop, reported, never retried.
+
+## 8. The check times a screen reads (K130)
+
+`tools/ci-stats.mjs` writes one file a day, `ci-stats.json` on the branch `data/ci-stats`: how long the check a pull
+request waits for takes, which step is the longest, and how long it waits for a machine. To switch it on, copy
+`templates/ci-stats.yml` to `.github/workflows/ci-stats.yml`, put a released kit commit in it, and add
+`.github/ci-stats.json`: `{ "until": "2027-03-31", "workflow": "ci.yml", "days": 7, "max_calls": 250 }`. The end date is
+at most 190 days ahead; after it the workflow switches itself off. One run costs about one request for each run of the
+check in the window. Try it first without `--post`: it prints the file and writes nothing.
+
+| Field (schema 1) | What it is |
+|---|---|
+| `generated_at`, `window` | when it was made, and the days it covers; a reader calls it stale after 36 hours |
+| `partial`, `errors` | true when something could not be read, and what |
+| `headlines` | plain sentences, the most useful first |
+| `ci.runs` | every run of the check created in the window, cancelled ones too |
+| `ci.end_to_end.full` | minutes from a pull request's run being made to its last job ending, green at its first try: `n`, `p50_min`, `p90_min`, `max_min` |
+| `ci.queue.ci` | minutes a job waited for a machine, same four |
+| `ci.per_merge` | merged pull requests, and the mean check runs and cancelled runs of those opened in the window that had any |
+| `ci.steps` | the longest steps that passed, `p50_s` and `p90_s` in seconds |
+| `runners` | the machines this check ran on, with its own jobs and hours; no busy share, since a machine does other work too |
+
+What a project does not measure is left out, never written as zero. Waste has its own meter (`metrics.md` §4). A project
+that writes its own file keeps these names and may add `tests`, `waste` and `hourly`. **A host that builds every pushed
+branch** (a preview service) would build the data branch each day: switch builds off for `data/ci-stats` there first.

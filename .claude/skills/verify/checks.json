@@ -5,6 +5,7 @@
     { "id": "shape", "paths": ["**"], "run": "node tools/check-kit.mjs", "shows": "the kit's own files hold: caps, workflows, records, links" },
     { "id": "landing", "paths": [".harness/tools/land.mjs", ".harness/tools/lib.mjs", ".harness/templates/hands/**"], "run": "node tools/test-land.mjs", "shows": "reviewed work lands together against a stand-in GitHub" },
     { "id": "upkeep", "paths": [".harness/tools/upkeep.mjs", ".harness/tools/lib.mjs", ".harness/templates/upkeep.yml", ".github/upkeep.json", "tools/fuzz.mjs"], "run": "node .harness/tools/upkeep.mjs check && node tools/test-upkeep.mjs", "shows": "a week is measured and written, and the job ends itself" },
+    { "id": "ci-stats", "paths": [".harness/tools/ci-stats.mjs", ".harness/tools/upkeep.mjs", ".harness/tools/lib.mjs", ".harness/templates/ci-stats.yml"], "run": "node tools/test-ci-stats.mjs", "shows": "a day is measured and published on its own branch, and the job ends itself" },
     { "id": "fuzz", "paths": [".harness/tools/**", "tools/fuzz.mjs"], "run": "out=$(node tools/fuzz.mjs --seconds 10); echo \"$out\"; echo \"$out\" | grep -q '^UPKEEP: 0 '", "shows": "ten seconds of random text break no reader" },
     { "id": "principles", "paths": [".harness/tools/principles.mjs", ".harness/principles.md"], "run": "node tools/test-principles.mjs", "shows": "the three files' shape is held" }
   ]
