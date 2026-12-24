@@ -266,4 +266,5 @@ check in the window. Try it first without `--post`: it prints the file and write
 | `runners` | the machines this check ran on, with its own jobs and hours; no busy share, since a machine does other work too |
 
 What a project does not measure is left out, never written as zero. Waste has its own meter (`metrics.md` §4). A project
-that writes its own file keeps these names and may add `tests`, `waste` and `hourly`.
+that writes its own file keeps these names and may add `tests`, `waste` and `hourly`. **A host that builds every pushed
+branch** (a preview service) would build the data branch each day: switch builds off for `data/ci-stats` there first.
