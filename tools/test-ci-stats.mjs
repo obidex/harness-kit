@@ -46,7 +46,7 @@ const go = async (g, x = {}, opts = {}) => { const out = []; const code = await 
 const week = {
   runs: [
     pr(1, 0), pr(2, 100), pr(3, 200, { run_attempt: 2 }), pr(4, 300, { conclusion: 'cancelled' }),
-    { ...pr(5, 400), event: 'push', head_branch: 'main' }, pr(6, 500, { conclusion: 'failure' }), pr(7, 600, { status: 'in_progress', conclusion: null }),
+    { ...pr(5, 400), event: 'push', head_branch: 'main' }, pr(8, 410, { status: 'queued', conclusion: null, head_branch: 'main' }), pr(6, 500, { conclusion: 'failure' }), pr(7, 600, { status: 'in_progress', conclusion: null }),
   ],
   jobs: {
     1: [job(0, 2, 12)], 2: [job(100, 104, 134), job(134, 135, 136, { name: 'gate' })],
@@ -57,6 +57,7 @@ const week = {
   pulls: [
     { merged_at: T(450), created_at: T(-5), updated_at: T(450), head: { ref: 'a' } },
     { merged_at: T(460), created_at: T(455), updated_at: T(460), head: { ref: 'no-check' } },
+    { merged_at: T(470), created_at: '2027-01-01T00:00:00Z', updated_at: T(470), head: { ref: 'main' } },   // opened before the window: its first runs are not listed
     { merged_at: null, created_at: T(0), updated_at: T(460), head: { ref: 'a' } },
   ],
 };
@@ -72,12 +73,12 @@ const week = {
   // only passed steps, never GitHub's own
   assert.deepEqual(file.ci.steps.map((s) => [s.job, s.step, s.n, s.p50_s]), [['ci', 'tests', 4, 300], ['gate', 'tests', 1, 60]]);
   // runs 1-4 belong to the merged branch; 6 came after the merge, 5 is a push; the unchecked one is no zero in the mean
-  assert.deepEqual(file.ci.per_merge, { merged_prs: 2, runs_per_merged_pr: 4, cancelled_runs_per_merged_pr: 1 });
-  assert.equal(file.ci.runs, 7);
+  assert.deepEqual(file.ci.per_merge, { merged_prs: 3, runs_per_merged_pr: 4, cancelled_runs_per_merged_pr: 1 });
+  assert.equal(file.ci.runs, 8);
   assert.match(file.headlines[0], /12 minutes .* 36 minutes .*2 checks in 7 days/);
   assert.match(file.headlines[1], /"tests": 5 minutes/);
   assert.ok(!g.seen.some((s) => s.includes('/runs/7/')), 'an unfinished run is not read');
-  assert.match(out.at(-1), /^CI-STATS: OK: 7 runs .* published as c0ffee1 on data\/ci-stats$/);
+  assert.match(out.at(-1), /^CI-STATS: OK: 8 runs .* published as c0ffee1 on data\/ci-stats$/);
   // the first commit has no parent, and the branch holds one file
   assert.deepEqual(g.commit.parents, []); assert.deepEqual(g.tree, { tree: [{ path: 'ci-stats.json', mode: '100644', type: 'blob', sha: 'blob' }] });
   await go(g);   // the next day builds on it
@@ -92,7 +93,7 @@ const week = {
   // the budget: the newest runs are read, the file says partial, and publishing still fits inside it
   const many = Array.from({ length: 60 }, (_, i) => pr(i + 1, i)), g = github({ runs: many, jobs: Object.fromEntries(many.map((r) => [r.id, [job(r.id, r.id + 1, r.id + 2)]])) });
   const { file, out } = await go(g, { max_calls: 20 });
-  assert.equal(g.seen.length, 20); assert.equal(file.partial, true); assert.match(file.errors[0], /newest 13 of 60/); assert.equal(file.ci.end_to_end.full.n, 13);
+  assert.equal(g.seen.length, 20); assert.equal(file.partial, true); assert.match(file.errors[0], /only the newest 13 of 60/); assert.equal(file.ci.end_to_end.full.n, 13);
   assert.ok(g.seen.some((s) => s.includes('/runs/60/')) && !g.seen.some((s) => s.includes('/runs/47/')), 'the oldest are the ones left out');
   assert.match(out.at(-1), /^CI-STATS: PARTIAL /);
 }

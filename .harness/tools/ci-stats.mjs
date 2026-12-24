@@ -11,7 +11,7 @@
 //   { "until": "2027-03-31",     the last day it runs, at most MAX_DAYS ahead (upkeep.mjs)
 //     "workflow": "ci.yml",      the check to time: the one a pull request waits for
 //     "days": 7,                 how far back, 1 to 14
-//     "max_calls": 250 }         the most GitHub requests one run makes, 20 to 900. In a workflow they come from that
+//     "max_calls": 250 }         the most GitHub requests one run makes (a hiccup's retries aside), 20 to 900. In a workflow they come from that
 //                                repository's own hourly 1,000, never the owner's
 // The file is schema 1 (ci.md §8). What could not be measured is left out or null, never zero. When the call budget
 // ends before the runs do, the newest are the ones read, `partial` is true and `errors` says so.
@@ -94,7 +94,8 @@ export function build({ repo, workflow, days, now, runs, merged, errors = [] }) 
     .sort((a, b) => b.p50_s - a.p50_s).slice(0, 12);
   let perMerge = null;
   if (merged) {
-    const own = merged.map((p) => runs.filter((r) => r.event === 'pull_request' && r.head_branch === p.branch && r.created_at >= p.created && r.created_at <= p.merged));
+    const from = new Date(now - days * DAY).toISOString();   // one opened before the window has runs that were not listed
+    const own = merged.filter((p) => p.created >= from).map((p) => runs.filter((r) => r.event === 'pull_request' && r.head_branch === p.branch && r.created_at >= p.created && r.created_at <= p.merged));
     const seen = own.filter((l) => l.length);   // one with no run of this check says nothing about it
     const mean = (f) => (seen.length ? one(seen.reduce((n, l) => n + l.filter(f).length, 0) / seen.length) : null);
     perMerge = { merged_prs: merged.length, runs_per_merged_pr: mean(() => true), cancelled_runs_per_merged_pr: mean((r) => r.conclusion === 'cancelled') };
@@ -162,7 +163,7 @@ export async function read(call, { repo, workflow, days, now }) {
       } catch (e) { if (e instanceof Spent) spent = e; else lost++; }
     }));
   }
-  if (spent) errors.push(`${spent.message}: the newest ${n + lost} of ${done.length} finished runs were read`);
+  if (spent) errors.push(`${spent.message}: only the newest ${n + lost} of ${done.length} finished runs were asked for`);
   if (lost) errors.push(`the jobs of ${lost} runs could not be read`);
   if (done.length && !n) throw new Error('no finished run could be read');
   return { runs, merged, errors };

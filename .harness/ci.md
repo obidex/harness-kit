@@ -261,7 +261,7 @@ check in the window. Try it first without `--post`: it prints the file and write
 | `ci.runs` | every run of the check created in the window, cancelled ones too |
 | `ci.end_to_end.full` | minutes from a pull request's run being made to its last job ending, green at its first try: `n`, `p50_min`, `p90_min`, `max_min` |
 | `ci.queue.ci` | minutes a job waited for a machine, same four |
-| `ci.per_merge` | merged pull requests, and the mean check runs and cancelled runs of those that had any |
+| `ci.per_merge` | merged pull requests, and the mean check runs and cancelled runs of those opened in the window that had any |
 | `ci.steps` | the longest steps that passed, `p50_s` and `p90_s` in seconds |
 | `runners` | the machines this check ran on, with its own jobs and hours; no busy share, since a machine does other work too |
 

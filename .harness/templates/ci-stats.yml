@@ -5,7 +5,7 @@
 # machine, and writes ci-stats.json on the branch data/ci-stats, for a screen to read. No AI.
 # The end: after `until` in the settings file the run switches this workflow off.
 # Cost (O13): one self-hosted job of a few minutes a day and no GitHub-hosted minutes; at most `max_calls` GitHub
-# requests, from this repository's own hourly limit. A public repository's hosted minutes are free: there, use
+# requests (a hiccup's retries aside), from this repository's own hourly limit. A public repository's hosted minutes are free: there, use
 # ubuntu-latest. Move the hour to a quiet one for your runner.
 name: ci-stats
 
