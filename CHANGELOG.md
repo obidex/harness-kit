@@ -13,7 +13,7 @@ No always-loaded text and no adapter changed, so no replay result.
 
 Checks: `test-ci-stats`.
 
-TRIAL_LINE
+Trial: 5 of 6 projects green; 1 red with the fix prepared at f0d70e63a0d4
 
 ## 0.109.2 · 2026-12-23 · a failed weekly upkeep run says so (K129)
 
