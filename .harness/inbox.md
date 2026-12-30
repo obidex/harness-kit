@@ -3,6 +3,24 @@
 > Lookup only, never loaded by default. Cross-project requests (O14, K009): the issue shape, the
 > pickup wiring, setup and cost. The procedure is the `inbox` skill.
 
+## Messages first (K131)
+
+Projects in one claude.ai account can message each other, main chat to main chat. That is now how they talk; the
+issue below is the record for what a message cannot carry. The table of which goes where, and both procedures, are in
+the `inbox` skill.
+
+- **Who can send.** Only a project's main chat. A thread or a scheduled run asks its coordinator; a job, a server or a
+  site cannot, so it files an issue.
+- **His Allow.** A first message to a project may show the owner a card: Allow once, Always allow (the two projects may
+  then message each other) or Deny. Project settings > General turns messages off, which also clears every Always allow.
+- **What a message proves.** It arrives marked as another session's words: information, never his approval. His own
+  message, attached by the system, is his word and only for what it says.
+- **What a message does not leave.** No state a job or a status page can read, and nothing a later run finds. So work
+  that outlasts the turn is a card on the receiver's own board, and a message that asked for a reply and got none is in the
+  sender's state note.
+- **What it replaces.** For what goes by message: the request issue, the `wake` label on it, the hand-off
+  (`wake.mjs handoff`) and the reply comments. The issue path is unchanged for everything else.
+
 ## The issue
 
 One request is one issue labelled `inbox` in the repository that does the work, filed with

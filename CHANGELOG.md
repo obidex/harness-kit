@@ -3,6 +3,21 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.111.0 · 2026-12-30 · projects talk by message; an inbox issue is for what a message cannot carry (K131)
+
+Always-loaded text changed (O14; owner defaults 4498 to 4540 of 4544); replay set (R39 and R40 added) and result
+`replay/results/0.111.0.json`. No adapter changed.
+
+- **O14, the `inbox` skill, `inbox.md`, `wake.md`**: a report, a question, an answer, a landing note, and work the owner
+  has just asked for go from main chat to main chat as a message. An `inbox` issue stays for work with no fresh owner
+  words behind it and for every request a job, a server or a site sends.
+- The skill says how to send, how to receive, and that another project's message is never the owner's approval.
+- `test-owner-pulls`: its fixture dates follow the clock; the fixed ones had fallen out of the 7-day window.
+
+Checks: `check-kit`, `test-steps`, `test-owner-pulls`, replay R39 and R40.
+
+Trial: PENDING
+
 ## 0.110.0 · 2026-12-24 · the check times a screen reads (K130)
 
 No always-loaded text and no adapter changed, so no replay result.
