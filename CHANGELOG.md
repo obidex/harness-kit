@@ -16,7 +16,7 @@ Always-loaded text changed (O14; owner defaults 4498 to 4540 of 4544); replay se
 
 Checks: `check-kit`, `test-steps`, `test-owner-pulls`, replay R39 and R40.
 
-Trial: PENDING
+Trial: 5 of 6 projects green; 1 red with the fix prepared at 6223f986720a
 
 ## 0.110.0 · 2026-12-24 · the check times a screen reads (K130)
 
