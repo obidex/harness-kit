@@ -61,7 +61,9 @@ ok(parseTarget('o/r#12').issue === 12 && parseTarget('o/r').issue === null && pa
 // --- the command, against a stand-in GitHub ------------------------------------------------------------
 const issues = new Map();
 const repos = { 'o/private': { private: true }, 'o/public': { private: false }, 'o/quiet': { private: true } };
-const repoComments = { 'o/quiet': [{ body: 'WAITING FOR YOU — paste the block', created_at: '2026-12-19T08:00:00Z' }, { body: 'not waiting for you here', created_at: '2026-12-19T09:00:00Z' }, { body: '**WAITING FOR YOU** old', created_at: '2026-12-01T09:00:00Z' }] };
+// the command reads the real clock, so these dates move with it (fixed dates failed a week after they were written)
+const ago = (days) => new Date(Date.now() - days * 86400000).toISOString();
+const repoComments = { 'o/quiet': [{ body: 'WAITING FOR YOU — paste the block', created_at: ago(1) }, { body: 'not waiting for you here', created_at: ago(1) }, { body: '**WAITING FOR YOU** old', created_at: ago(30) }] };
 let down = false;
 let next = 1, cid = 100;
 const server = createServer((req, res) => {

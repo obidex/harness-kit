@@ -106,6 +106,9 @@ still labelled `wake`; a dead run's claim; C15 stale work other than draft pull 
 
 ## Hand-off between projects (K056)
 
+News, answers and work the owner has just asked for go by message between the main chats and need no hand-off (K131,
+`inbox.md` "Messages first"). What follows is for an `inbox` issue, and for a session whose project cannot send.
+
 **Whoever finishes something another project waits on starts that project's coordinator run in the
 same turn**: an inbox request sent, answered or blocked, a blocker closed, an action proven.
 
