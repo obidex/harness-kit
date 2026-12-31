@@ -8,7 +8,7 @@
 | Limit | How it is read | Where it is recorded |
 |---|---|---|
 | job minutes against `timeout-minutes` (360 without one) | GitHub's job times, every job of the workflow | nowhere: nothing to add |
-| Node memory against the heap limit of the process that used it | `run`: a probe in every Node process and worker the command starts | a step of the full check |
+| Node memory against the heap limit of the process that used it (`--max-old-space-size` where set) | `run`: a probe in every Node process and worker the command starts | a step of the full check |
 | built app size against the host's limit | `size`: the bytes under the paths | a step of the full check |
 | any other number with a ceiling (database size, a plan's quota) | `note`: the project reads both numbers | a step of the full check |
 

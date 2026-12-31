@@ -9,13 +9,17 @@ try {
     const fs = require('node:fs');
     const { threadId } = require('node:worker_threads');
     const file = require('node:path').join(dir, `${process.pid}-${threadId}.json`);
+    // the limit a build is given is its old space; the heap's own figure adds the young space, which grows with the
+    // machine and the Node version and would make the same build read lower. The configured number wins (the last one).
+    const set = [...`${process.env.NODE_OPTIONS || ''} ${process.execArgv.join(' ')}`.matchAll(/--max[-_]old[-_]space[-_]size[= ](\d+)/g)].pop();
+    const allowed = set ? Number(set[1]) * 1048576 : 0;
     let peak = 0, written = 0;
     const see = (n) => { if (n > peak) peak = n; };
     const write = () => {
       const h = v8.getHeapStatistics();
       see(h.used_heap_size);
       if (peak <= written) return;
-      fs.writeFileSync(file, JSON.stringify({ used: peak, limit: h.heap_size_limit }));
+      fs.writeFileSync(file, JSON.stringify({ used: peak, limit: allowed || h.heap_size_limit }));
       written = peak;
     };
     // a worker that is killed never says goodbye: keep what was seen while it ran

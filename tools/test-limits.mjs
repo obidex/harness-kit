@@ -16,9 +16,9 @@ const line = (r) => JSON.parse(/^LIMIT: (.*)$/m.exec(r.stdout)[1]);
 // a synchronous program that ends holding its memory, as a type check does
 const eat = 'globalThis.a=[];for(let i=0;i<30;i++)a.push(new Array(1e5).fill(i))';
 const tight = line(cli(['run', '--name', 'build-memory', '--', process.execPath, '-e', eat], { NODE_OPTIONS: '--max-old-space-size=40' }));
-assert.ok(tight.used / tight.limit >= 0.3 && tight.limit < 200, JSON.stringify(tight));
+assert.ok(tight.used / tight.limit >= 0.3 && tight.limit === 40, JSON.stringify(tight));
 const roomy = line(cli(['run', '--name', 'build-memory', '--', process.execPath, '-e', eat], { NODE_OPTIONS: '--max-old-space-size=4096' }));
-assert.ok(roomy.used / roomy.limit < 0.1 && roomy.limit > 4000, JSON.stringify(roomy));
+assert.ok(roomy.used / roomy.limit < 0.1 && roomy.limit === 4096, JSON.stringify(roomy));
 assert.ok(tight.used >= 20, JSON.stringify(tight)); // ~24 MB held
 // memory held while the program waits and dropped before its end is caught by the clock
 const waits = 'let a=[];for(let i=0;i<30;i++)a.push(new Array(1e5).fill(i));setTimeout(()=>{a=null;for(let i=0;i<200;i++)new Array(1e5).fill(i)},1500)';
