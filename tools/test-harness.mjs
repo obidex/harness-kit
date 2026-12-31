@@ -63,7 +63,7 @@ ok(r.status === 0, `init ${v1}: ${(r.stdout + r.stderr).trim().split('\n')[0]}`)
 const lock1 = JSON.parse(readFileSync(join(proj, '.harness/kit.lock.json'), 'utf8'));
 ok(lock1.version === v1 && lock1.commit === git(kitRepo, 'rev-parse', `v${v1}`), 'the lock records the version and the commit its tag points to');
 ok(['audit', 'scrub', 'inbox', 'stale', 'guard', 'wake'].every((w) => existsSync(join(proj, `.github/workflows/harness-${w}.yml`))), 'workflows installed from templates');
-ok(!existsSync(join(proj, '.github/workflows/harness-review.yml')) && existsSync(join(proj, '.harness/review-workflow.yml')), 'K134: with the reviewer off (no settings file) its workflow is not installed, only the spare copy lanes would use');
+ok(!existsSync(join(proj, '.github/workflows/harness-review.yml')) && existsSync(join(proj, '.harness/review-workflow.yml')), 'K135: with the reviewer off (no settings file) its workflow is not installed, only the spare copy lanes would use');
 ok(!existsSync(join(proj, '.harness/templates')), 'templates are not copied into the project');
 ok(['.harness/tools/notify.mjs', '.harness/alerts.md'].every((f) => f in lock1.files) && /O10 Alerts\.\*\* Senders use `notify\.mjs` kinds/.test(readFileSync(join(proj, '.harness/owner-defaults.md'), 'utf8')), 'the alert standard is installed: notify.mjs, alerts.md and O10 in the loaded owner defaults');
 const od = readFileSync(join(proj, '.harness/owner-defaults.md'), 'utf8');
@@ -140,9 +140,9 @@ ok(r.status === 0 && res('A01') === 'PASS' && res('A04') === 'PASS', `audit on t
     const set = (u) => writeFileSync(sf, JSON.stringify({ until: u, command: 'owner, in a test' }));
     set(until);
     const st = lt(['status']), au = a04();
-    ok(st.status === 1 && /is not installed/.test(st.stdout) && /harness\.mjs lanes/.test(st.stdout) && au.result === 'FAIL' && /harness\.mjs lanes/.test(au.evidence), `K134: a settings file that switches the reviewer on, with no workflow, fails status and A04, which name the command (${au.evidence.slice(0, 120)})`);
+    ok(st.status === 1 && /is not installed/.test(st.stdout) && /harness\.mjs lanes/.test(st.stdout) && au.result === 'FAIL' && /harness\.mjs lanes/.test(au.evidence), `K135: a settings file that switches the reviewer on, with no workflow, fails status and A04, which name the command (${au.evidence.slice(0, 120)})`);
     x = lt(['lanes']);
-    ok(x.status === 0 && /installed: the reviewer is on/.test(x.stdout) && open.test(wf('review')) && /'chores'\)/.test(wf('review')) && lockOf().files['.github/workflows/harness-review.yml'] === hash(rv) && lt(['status']).status === 0 && a04().result === 'PASS', 'K134: lanes installs the workflow with the end time and the lane, in the lock; status and A04 pass');
+    ok(x.status === 0 && /installed: the reviewer is on/.test(x.stdout) && open.test(wf('review')) && /'chores'\)/.test(wf('review')) && lockOf().files['.github/workflows/harness-review.yml'] === hash(rv) && lt(['status']).status === 0 && a04().result === 'PASS', 'K135: lanes installs the workflow with the end time and the lane, in the lock; status and A04 pass');
     set(later);
     ok(lt(['status']).status === 1 && /window is out of step/.test(a04().evidence) && lt(['lanes']).status === 0 && wf('review').includes(`'${later}'`) && lt(['status']).status === 0, 'K120: a moved end time is caught the same way and lanes writes it');
     set(until); lt(['lanes']);
@@ -154,12 +154,12 @@ ok(r.status === 0 && res('A01') === 'PASS' && res('A04') === 'PASS', `audit on t
     {
       const up = join(work, 'lane-ended'); cpSync(lp, up, { recursive: true });
       const u = tool(['update', '--version', v2], up);
-      ok(u.status === 0 && !existsSync(join(up, '.github/workflows/harness-review.yml')) && !('.github/workflows/harness-review.yml' in JSON.parse(readFileSync(join(up, '.harness/kit.lock.json'), 'utf8')).files) && tool(['status'], up).status === 0 && existsSync(join(up, '.github/harness-review.json')), 'K134: an update removes the workflow of an ended window through the lock and leaves the settings file');
+      ok(u.status === 0 && !existsSync(join(up, '.github/workflows/harness-review.yml')) && !('.github/workflows/harness-review.yml' in JSON.parse(readFileSync(join(up, '.harness/kit.lock.json'), 'utf8')).files) && tool(['status'], up).status === 0 && existsSync(join(up, '.github/harness-review.json')), 'K135: an update removes the workflow of an ended window through the lock and leaves the settings file');
       rmSync(up, { recursive: true, force: true });
     }
     rmSync(sf);
     x = lt(['lanes']);
-    ok(x.status === 0 && /removed: the reviewer is off/.test(x.stdout) && !existsSync(rv) && !('.github/workflows/harness-review.yml' in lockOf().files) && lt(['status']).status === 0, 'K134: without the settings file lanes takes the workflow out again');
+    ok(x.status === 0 && /removed: the reviewer is off/.test(x.stdout) && !existsSync(rv) && !('.github/workflows/harness-review.yml' in lockOf().files) && lt(['status']).status === 0, 'K135: without the settings file lanes takes the workflow out again');
     mkdirSync(join(lp, '.github/workflows'), { recursive: true });
     writeFileSync(rv, 'name: own\n'); set(until);
     x = lt(['lanes']);

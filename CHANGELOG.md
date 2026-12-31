@@ -3,7 +3,7 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
-## 0.114.0 · 2026-12-31 · checks that run nothing or aim at nothing go (K134)
+## 0.115.0 · 2026-12-31 · checks that run nothing or aim at nothing go (K135)
 
 No always-loaded text and no adapter changed, so no replay result.
 
@@ -12,7 +12,7 @@ No always-loaded text and no adapter changed, so no replay result.
   skipped run after every check.
 - **A new check needs one run**, not 20: it must still fail without the change (C08).
 - **`ci_runs`** (new, optional profile key): `precheck --run` leaves to CI the commands it names, and says so.
-  Nothing declared, everything runs as before. A rollback below 0.114.0 refuses the key: remove it first.
+  Nothing declared, everything runs as before. A rollback below 0.115.0 refuses the key: remove it first.
 - **`.harness/retired.json`** (new, the project's own): `harness-guard` fails a workflow, profile command or test
   that still names something retired. Add the entry in the pull request that retires it (`ci.md` §9).
 - **Stale work** also lists workflows that run nothing (all skipped for 14 days, or never run; not dispatch-only or kit-managed ones); its job gets
@@ -23,6 +23,25 @@ No always-loaded text and no adapter changed, so no replay result.
 Checks: `check-kit`, every `test-*.mjs`.
 
 Trial: 4 of 4 projects green at f0f284c83bac
+
+## 0.114.0 · 2026-12-31 · a look at every finished screen before release (K134, trial to 17 January 2027)
+
+No always-loaded text and no adapter changed, so no replay result.
+
+- **`screen-look.md`, `screen-look.mjs`**: pictures of every changed screen (390 and 1280 px, a pressed button after
+  0.5 s), a fresh reviewer who sees only them and answers eleven yes/no questions, a `Look:` line on the pull request,
+  and a count of text sizes, corner sizes and hard-coded colours that may go down, never up.
+- **harness-guard**: with `screens.paths` in the profile, two new gates, `look` and `styles` (`observe` until the
+  profile says `enforce`). The guard workflow passes its checkout (`--dir pr`); no new run or minutes.
+- **WA03** in the web app and public website presets; a motion rule in words.
+
+A project turns it on by adding `screens` to its profile; one that does not sees no change.
+
+Checks: `check-kit`, every `test-*.mjs`.
+
+Trial: 3 of 4 projects green; 1 red with the fix prepared at 78cff6fcd14d
+
+The red one was already red on 0.113.0 (its always-loaded budget); this release changes no loaded file.
 
 ## 0.113.0 · 2026-12-31 · stale rules and dead checks out (K133)
 

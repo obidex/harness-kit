@@ -144,7 +144,7 @@ function applicabilityOf(id, p) {
   if (p === 'WA' || p === 'PW') {
     if (!profile) return [UNKNOWN, 'no valid profile, so the preset is unknown'];
     if (p === 'PW' && profile.preset !== 'public-website') return [NA, `preset is ${profile.preset}`];
-    if (id === 'WA01' && !['web-app', 'public-website'].includes(profile.preset)) return [NA, `preset is ${profile.preset}`];
+    if ((id === 'WA01' || id === 'WA03') && !['web-app', 'public-website'].includes(profile.preset)) return [NA, `preset is ${profile.preset}`];
     if (id === 'WA02' && (profile.preset !== 'web-app' || !(profile.performance || []).length)) return [NA, 'no web-app speed targets in the profile'];
   }
   if (id === 'A03' && !has('.claude/agents') && !has('.claude/skills')) return [NA, 'no .claude/agents or .claude/skills'];

@@ -214,9 +214,9 @@ export function windowProblem(workflow, settings) {
 
 /** The template's copy in a project, from which `harness.mjs lanes` installs the workflow when the reviewer goes on. */
 export const REVIEW_SPARE = '.harness/review-workflow.yml';
-/** Whether the settings file names an end time still ahead: only then does a project carry the workflow (K134). */
+/** Whether the settings file names an end time still ahead: only then does a project carry the workflow (K135). */
 export const windowAhead = (settings, now = Date.now()) => { const w = windowOf(settings); return w !== '' && w !== '0' && Date.parse(w) > now; };
-/** Why a kit install's reviewer workflow is not as its settings file says, or null (K120, K134). `files` is the lock's;
+/** Why a kit install's reviewer workflow is not as its settings file says, or null (K120, K135). `files` is the lock's;
  *  an installed one past its end time is no problem: its condition is closed, and the next update removes it. */
 export function reviewProblem(files, workflow, settings, now = Date.now()) {
   if (WORKFLOW_FILE in files) return workflow === null ? null : windowProblem(workflow, settings);

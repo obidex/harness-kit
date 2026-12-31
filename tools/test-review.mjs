@@ -593,7 +593,7 @@ const ownPath = join(ROOT, '.github/workflows/harness-review.yml');
 const ownSettings = join(ROOT, SETTINGS);
 const ownUntil = existsSync(ownSettings) ? Date.parse(JSON.parse(readFileSync(ownSettings, 'utf8')).until) : NaN;
 ok(ownUntil > Date.now() ? existsSync(ownPath) && readFileSync(ownPath, 'utf8') === renderWindow(text, windowOf(readFileSync(ownSettings, 'utf8'))) : !existsSync(ownPath),
-  'K134: the kit\'s own harness-review workflow exists only while its settings file\'s window is ahead, and then is the template with that window, byte for byte');
+  'K135: the kit\'s own harness-review workflow exists only while its settings file\'s window is ahead, and then is the template with that window, byte for byte');
 
 // --- its GitHub client, pinned before the clean-up that shares it (0.56.1): what it sends, how it answers
 const pinServer = async () => {

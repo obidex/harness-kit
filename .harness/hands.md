@@ -187,6 +187,9 @@ checks read something a batch cannot carry (a review line naming the head commit
 or every batch goes red and splits down to single pull requests. `land.mjs` does nothing where the profile on the
 default branch does not enroll.
 
+**Screens (K134).** A batch that changes a screen gets one look, on the batch: whoever lands takes the pictures,
+puts the `Look:` line in the batch's description, and takes a held change out of it (`screen-look.md`).
+
 **A window.** `hands-land` in the control repository, dispatched by a host's clock at the project's windows (no
 schedule, K109), or by a session that wants a batch now (`repo` input); every dispatch shares one concurrency group,
 so two passes never overlap. One `land.mjs run` per enrolled repository:
@@ -248,4 +251,4 @@ self-hosted `RUNNER`, with N enrolled settings repositories and K repositories t
 | `harness-rerun` | each project | a listed pull-request workflow failed on its first attempt (K075) | 1, only then | ~1 per such failure, a few a month; 0 with a self-hosted lane |
 | `harness-guard` | each project | PR opened, pushed, reopened or edited | 1 | ~1 per PR push or edit (about 20 s); 0 with a self-hosted lane |
 | `harness-stale` | each project | daily; dispatch | 1 | ~30; 0 with a self-hosted lane |
-| `harness-review` | each project, installed only while switched on (K134) | a listed pull-request workflow finished green before the switch's end time (K120); on a private repository without a self-hosted runner, skipped unless `REVIEW_FEDERATION_RULE` and `REVIEW_UNTIL` are set (K060) | 1 | ~1 per finished workflow; 0 with a self-hosted lane. API calls are paid from the API credit (`review.md`) |
+| `harness-review` | each project, installed only while switched on (K135) | a listed pull-request workflow finished green before the switch's end time (K120); on a private repository without a self-hosted runner, skipped unless `REVIEW_FEDERATION_RULE` and `REVIEW_UNTIL` are set (K060) | 1 | ~1 per finished workflow; 0 with a self-hosted lane. API calls are paid from the API credit (`review.md`) |

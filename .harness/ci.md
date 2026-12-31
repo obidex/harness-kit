@@ -269,7 +269,7 @@ What a project does not measure is left out, never written as zero. Waste has it
 that writes its own file keeps these names and may add `tests`, `waste` and `hourly`. **A host that builds every pushed
 branch** (a preview service) would build the data branch each day: switch builds off for `data/ci-stats` there first.
 
-## 9. Retiring something, and checks that run nothing (K134)
+## 9. Retiring something, and checks that run nothing (K135)
 
 **The pull request that retires a target** (a site, a host, a service, an app, a data store) **adds its entry to
 the project's `.harness/retired.json`** and takes out what still checks or runs against it:

@@ -18,7 +18,7 @@
 // untracked files) and names the checks whose paths match; `run` runs them (`--all` every check, `--id` one),
 // each `--repeat` times (default 1): a check that passes and fails across repeats is FLAKY, never green.
 // It ends `Verified: <sha> <ids> OK` (with `+dirty` when the tree is not committed), or exits 1.
-// A new check is proved by one run, and by failing without the change (C08, C31; K134). `--repeat` is for hunting a
+// A new check is proved by one run, and by failing without the change (C08, C31; K135). `--repeat` is for hunting a
 // check suspected of being flaky, never a proof a project owes.
 // Each pass prints its line as it ends (`verify: <id> pass <k> of <N> PASS|FAIL in <s> s`), written at once, so
 // a run its job's time cap cancels still shows the passes that finished (K096).

@@ -10,7 +10,7 @@
 **Off by default**. It spends from a credit, so it is on only between the owner's
 command and the end time he names.
 
-**A project carries the workflow only while the reviewer is on (K134)**: `harness.mjs` installs
+**A project carries the workflow only while the reviewer is on (K135)**: `harness.mjs` installs
 `.github/workflows/harness-review.yml` only while the settings file's `until` (with its `command`) is still
 ahead, and an update otherwise removes it, so a green check starts no skipped run. `harness.mjs lanes`, run in
 the pull request that switches it on, installs it again (from `.harness/review-workflow.yml`), and removes it in

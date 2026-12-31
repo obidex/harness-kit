@@ -304,7 +304,7 @@ ok(!scheduleState({ crons: ['41 6 * * 1'], last: '2026-10-04T22:00:00Z', now: at
   'a weekly schedule never run since it appeared is missed 36 h after its first due time; with two crons the earlier due time counts');
 ok(overdueHours({}) === 36 && overdueHours({ HARNESS_SCHEDULE_OVERDUE_HOURS: '48' }) === 48 && (() => { try { overdueHours({ HARNESS_SCHEDULE_OVERDUE_HOURS: 'soon' }); return false; } catch { return true; } })(), 'the limit is 36 h unless HARNESS_SCHEDULE_OVERDUE_HOURS sets a number');
 
-// workflows that run nothing (K134)
+// workflows that run nothing (K135)
 {
   const NOW2 = Date.parse('2026-10-20T00:00:00Z'), old = '2026-09-01T00:00:00Z';
   const w = (id, file, runs, o = {}, text = 'on:\n  push:\n') => ({ meta: { id, name: file, path: `.github/workflows/${file}`, state: 'active', created_at: old, ...o }, text, runs });

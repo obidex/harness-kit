@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// retired — nothing that checks or runs still aims at a target that is retired (K134). No dependencies, no network.
+// retired — nothing that checks or runs still aims at a target that is retired (K135). No dependencies, no network.
 //
 //   node .harness/tools/retired.mjs check [--root <dir>]     exit 1 on a reference; harness-guard runs it
 //

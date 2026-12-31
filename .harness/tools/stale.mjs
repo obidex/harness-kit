@@ -40,7 +40,7 @@
 //                    Not a list item: one Ops board row `state:<owner/name>`, ✅ once the issue is
 //                    rewritten. A repository with no such issue, or with no merge since, has no row;
 //                    an issue already listed as a stale wait record keeps that one row
-// `report` also lists, in the same issue, the workflows that look like dead weight (K134): every run of the last
+// `report` also lists, in the same issue, the workflows that look like dead weight (K135): every run of the last
 // 14 days skipped, or a file older than that which has never run (a dispatch-only one is never said to). Kit-managed
 // files are left out: the project cannot edit them (idleWorkflows). Needs actions: read; without
 // it that part is left out and said in the log.
@@ -360,7 +360,7 @@ export async function report(repo, now = Date.now(), s = settings(loadData())) {
   return { items, idle, issue: target?.number ?? null, state, alerts, alert: Object.values(alerts).join(',') || 'none' };
 }
 
-// --- workflows that run nothing (K134) -----------------------------------------------------------------
+// --- workflows that run nothing (K135) -----------------------------------------------------------------
 export const IDLE_DAYS = 14;
 // kit jobs whose condition skips them whenever there is nothing to do: skipped is their healthy state
 const SKIPS_BY_DESIGN = /\/harness-(scrub|rerun|inbox|wake)\.ya?ml$/;

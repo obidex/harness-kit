@@ -8,4 +8,5 @@
 | Read "Weekly upkeep" on a Monday | one table and one next item; after the end date the job is off | upkeep |
 | Open a screen that shows check times | yesterday's numbers in plain sentences; a file that stopped is old, never zero | ci-stats |
 | Paste anything into an issue a tool reads | the tool answers or refuses in words | fuzz |
+| Open a pull request that changes a screen, or add a new text size | the guard asks for a `Look:` line, or names the count that went up | screen-look |
 | Write the three principle files | what is missing, too long or copied is named | principles |

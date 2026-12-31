@@ -10,7 +10,7 @@
 #   4. a change cannot touch its own judge (K084): its gates `judge`, `identity` and `pre-pr` observe (warn
 #      with what they would block) until the base branch's profile sets one to enforce;
 #   5. no workflow, CI list, profile command or test script still names what `.harness/retired.json` lists
-#      as retired (K134); with no entry it passes.
+#      as retired (K135); with no entry it passes.
 # The guard's code, its gitleaks config and the trusted list come from the base branch; the PR's commits
 # are only read, never run. This workflow file itself runs from the PR (pull_request), so a change under
 # .github/ is judged like agent configuration, and a session never merges an untrusted PR that touches
@@ -112,8 +112,8 @@ jobs:
             echo "::warning::the judge gates arrive with this kit update; they run from the next pull request"
             exit 0
           fi
-          node base/.harness/tools/guard.mjs judge --repo "$REPO" --pr "$PR" --profile base/.harness/profile.json --lock base/.harness/kit.lock.json
-      - name: Nothing still aims at a retired target (.harness/retired.json, K134)
+          node base/.harness/tools/guard.mjs judge --repo "$REPO" --pr "$PR" --profile base/.harness/profile.json --lock base/.harness/kit.lock.json --dir pr
+      - name: Nothing still aims at a retired target (.harness/retired.json, K135)
         run: |
           set -euo pipefail
           if [ ! -f base/.harness/tools/retired.mjs ]; then

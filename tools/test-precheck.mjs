@@ -269,7 +269,7 @@ rmSync(work, { recursive: true, force: true });
   ok(r.status === 1 && /no usable identity/.test(r.stdout + r.stderr), '--run: a placeholder git identity is refused before anything runs');
 }
 
-// --- what CI runs is left to it, only as the project declares (K134, C31) -----------------------------------------
+// --- what CI runs is left to it, only as the project declares (K135, C31) -----------------------------------------
 {
   const { leftToCi } = await import('../.harness/tools/precheck.mjs');
   const { validateSchema } = await import('../.harness/tools/lib.mjs');

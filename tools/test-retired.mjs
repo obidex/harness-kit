@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// test-retired — nothing that checks or runs still aims at a retired target (K134), on a throwaway repository.
+// test-retired — nothing that checks or runs still aims at a retired target (K135), on a throwaway repository.
 //
 //   node tools/test-retired.mjs        exit 0 = every case held
 

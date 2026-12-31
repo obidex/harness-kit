@@ -9,7 +9,7 @@
 //        identity, then the profile's lint, build and test commands on the committed HEAD; prints `Ran: <sha> ... OK`
 //        for the description, which harness-guard's `pre-pr` gate reads; with the profile's `verify` checks, also
 //        `verify.mjs run` for what this change touched (K085), and names the checklist items it fires (K087). The
-//        commands the profile's `ci_runs` declares CI's required check runs are left to CI (C31, K134)
+//        commands the profile's `ci_runs` declares CI's required check runs are left to CI (C31, K135)
 //
 // What it holds, for THIS change only (the working tree, the index and the commits since the default branch;
 // --base names another starting point, as the pull request's base in CI):
@@ -90,7 +90,7 @@ export function commandsToRun(profile) {
   const c = profile?.commands || {};
   return ['lint', 'build', 'test'].filter((k) => typeof c[k] === 'string' && c[k].trim() && !/^none\b/i.test(c[k].trim())).map((k) => [k, c[k]]);
 }
-/** The `commands` keys the project declares CI's required check runs (`ci_runs`, K134): those are left to CI. A
+/** The `commands` keys the project declares CI's required check runs (`ci_runs`, K135): those are left to CI. A
  *  declaration, never read off the workflows, which cannot say what CI certainly runs; nothing declared, nothing left. */
 export const leftToCi = (profile) => (Array.isArray(profile?.ci_runs) ? profile.ci_runs : []);
 /** The line a description carries once they passed. */

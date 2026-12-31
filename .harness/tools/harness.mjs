@@ -9,7 +9,7 @@
 //   node .harness/tools/harness.mjs paths                     (every path the lock, or the lock committed at HEAD, lists: what an update PR stages)
 //   node .harness/tools/harness.mjs lanes                     (write the profile's chore_runner into the installed kit workflows, K063,
 //                                                              and the reviewer's end time into its workflow, K120;
-//                                                              installs or removes that workflow as it is on or off, K134)
+//                                                              installs or removes that workflow as it is on or off, K135)
 //
 // Run from the project root (or pass --root <dir>). The kit comes from --from, or from the tag
 // v<version> of $HARNESS_KIT_REPO (default https://github.com/obidex/harness-kit).
@@ -23,7 +23,7 @@
 // file as written. After the profile's chore_runner changes, `lanes` rewrites them; `status` fails
 // until it has. The end time in .github/harness-review.json goes into harness-review.yml's job condition
 // the same way (K120, review.mjs renderWindow). That workflow is installed only while the file names an end
-// time still ahead (K134): otherwise update removes it, and `lanes`, run in the pull request that switches the
+// time still ahead (K135): otherwise update removes it, and `lanes`, run in the pull request that switches the
 // reviewer on, installs it again from .harness/review-workflow.yml. A rollback below 0.56.0 writes plain templates and its schema refuses `chore_runner`:
 // remove it and run `lanes` first. init with a lane already in the profile treats a plain copy of a
 // kit workflow as the project's own (a clash). Everything else is project-owned and never
@@ -104,8 +104,8 @@ function fetchKit(version) {
   return { dir: tmp, version: v, commit: run('git', ['-C', tmp, 'rev-parse', 'HEAD']), source: KIT_REPO, cleanup() { rmSync(tmp, { recursive: true, force: true }); } };
 }
 
-// the first version that installs the reviewer's workflow only while it is switched on (K134)
-const ON_DEMAND_FROM = '0.114.0';
+// the first version that installs the reviewer's workflow only while it is switched on (K135)
+const ON_DEMAND_FROM = '0.115.0';
 
 /** The managed files a kit provides: destination path → source path. */
 function managedFrom(kitDir) {
@@ -137,7 +137,7 @@ const reviewSettings = () => (existsSync(at(REVIEW_SETTINGS)) ? readFileSync(at(
 const rendered = (dest, template, lane) => { const t = renderLane(template, lane); return dest === REVIEW_FILE ? renderWindow(t, windowOf(reviewSettings())) : t; };
 /** A managed file's bytes as installed here. */
 const installed = (dest, src, lane) => (LANE_FILE_RE.test(dest) ? Buffer.from(rendered(dest, readFileSync(src, 'utf8'), lane)) : readFileSync(src));
-/** Why the reviewer workflow here is not as its settings file says, or null (K120, K134). */
+/** Why the reviewer workflow here is not as its settings file says, or null (K120, K135). */
 const windowDrift = (lock) => reviewProblem(lock.files, existsSync(at(REVIEW_FILE)) ? readFileSync(at(REVIEW_FILE), 'utf8') : null, reviewSettings());
 // the first version that writes the profile's lane; an older install carries the plain templates
 const LANES_FROM = '0.56.0';
@@ -348,7 +348,7 @@ switch (cmd) {
     if (d.length) die(`kit-managed files were edited in this project; restore them first:\n  ${d.join('\n  ')}`);
     const lane = projectLane();
     const done = [];
-    // the reviewer's workflow is here only while it is switched on (K134)
+    // the reviewer's workflow is here only while it is switched on (K135)
     const on = REVIEW_SPARE in lock.files ? windowAhead(reviewSettings()) : null;
     const add = on === true && !(REVIEW_FILE in lock.files) ? rendered(REVIEW_FILE, readFileSync(at(REVIEW_SPARE), 'utf8'), lane) : null;
     if (add !== null && existsSync(at(REVIEW_FILE)) && readFileSync(at(REVIEW_FILE), 'utf8') !== add) die(`${REVIEW_FILE} is a project file where the kit installs its own; move or rename it first, nothing was changed`);
