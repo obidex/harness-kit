@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { QUESTIONS, prompt, answers, lookLine, isScreen, styleValues, countAt, rises, tallyOf } from '../.harness/tools/screen-look.mjs';
+import { QUESTIONS, prompt, answers, lookLine, isScreen, styleValues, countAt, rises, tallyOf, holdAfterPress } from '../.harness/tools/screen-look.mjs';
 import { judgeFindings, records } from '../.harness/tools/guard.mjs';
 
 const TOOL = fileURLToPath(new URL('../.harness/tools/screen-look.mjs', import.meta.url));
@@ -23,6 +23,20 @@ ok(a.problems.length === 0 && a.noes.length === 1 && a.noes[0].q === 3 && /price
 ok(answers(all({ 2: 'Q2: no' })).problems.join() === 'Q2 says no without saying where', 'a no without where is asked again');
 ok(answers(all({ 4: 'Q4: n/a — unsure' })).problems.length === 1 && answers('Q1: yes').problems.length === 10, 'only the press question may be n/a, and every question is answered');
 ok(answers(`${all({ 1: 'Q1: no — a.png: two buttons' })}\nQ1: yes`).noes.length === 1, 'a later yes does not erase a no');
+
+for (const q of ['Q3: yes and no — a.png: box in box', 'Q3: yes, but the price card is cut off']) ok(answers(all({ 3: q })).problems.length === 1, `a qualified yes is asked again, not passed: ${q}`);
+ok(answers(all({ 3: 'Q3: yes.' })).problems.length === 0, 'a full stop after yes is a yes');
+
+// a press reaches nothing: requests are never answered and socket messages are dropped
+{
+  let onRoute, onSocket, continued = 0, sent = [], opened = 0;
+  const press = await holdAfterPress({ route: async (_, f) => { onRoute = f; }, routeWebSocket: async (_, f) => { onSocket = f; } });
+  let say;
+  const ws = { connectToServer: () => { opened++; return { send: (m) => sent.push(m) }; }, onMessage: (f) => { say = f; } };
+  onSocket(ws); say('before'); onRoute({ continue: () => continued++ });
+  press(); say('after'); onRoute({ continue: () => continued++ }); onSocket(ws);
+  ok(continued === 1 && sent.join() === 'before' && opened === 1, 'after the press no request continues, no socket message goes and no socket opens');
+}
 
 const H = 'abc1234def';
 ok(lookLine({ sha: H, noes: 2 }) === 'Look: abc1234 HOLD (round 1, 2 no, 0 fixed)' && lookLine({ sha: H, noes: 0, round: 2, fixed: 2 }) === 'Look: abc1234 PASS (round 2, 0 no, 2 fixed)', 'the line');
@@ -42,6 +56,9 @@ ok(find(`Look: ${head.slice(0, 7)} AFTER a sign-in outage`).length === 0 && find
 ok(find(`Look: ${old.slice(0, 7)} PASS`, { changedSince: () => false }).length === 0, 'a look stays good while no screen file changed');
 ok(find(`Look: ${old.slice(0, 7)} PASS`, { changedSince: () => true }).length === 1 && find(`Look: ${old.slice(0, 7)} PASS`).length === 1 && find('Look: 1234567 PASS', { changedSince: () => false }).length === 1, 'a later screen change, no checkout, or a stranger sha asks for a new look');
 ok(find('', { screens: [] }).length === 0 && find('', { files: [{ filename: 'src/lib/x.js' }] }).length === 0, 'no screens named, or none changed: nothing');
+
+ok(judgeFindings({ pr: { head: { sha: head }, body: '', user: { type: 'Bot' } }, files: [{ filename: 'src/pages/x.astro' }], commits: [cm(head)], screens: PATHS }).look.length === 1, 'a batch an App opens owes a look too');
+ok(find('', { batched: true }).length === 0 && judgeFindings({ pr: { head: { sha: head, ref: 'land/x' }, body: '' }, files: [{ filename: 'src/pages/x.astro' }], commits: [cm(head)], screens: PATHS, batched: true }).look.length === 1, 'where the project batches, the batch is asked and its parts are not');
 
 // the count
 const v = styleValues(`:root { --ink: #111; }

@@ -63,6 +63,7 @@ export function answers(text) {
     const g = got.get(q);
     if (!g) problems.push(`Q${q} has no answer`);
     else if (g.a === 'no' && !g.where) problems.push(`Q${q} says no without saying where`);
+    else if (g.a === 'yes' && !/^[.!]?$/.test(g.where)) problems.push(`Q${q} says yes and then more: it is a plain yes, or a no with where`);
     else if (g.a === 'n/a' && q !== QUESTIONS.length) problems.push(`Q${q} cannot be n/a`);
   }
   const noes = [...got].filter(([, g]) => g.a === 'no').map(([q, g]) => ({ q, where: g.where })).sort((a, b) => a.q - b.q);
@@ -120,6 +121,22 @@ export const countLine = (c) => `${c.text} text sizes, ${c.corner} corner sizes,
 export const rises = (before, after) => KINDS.filter(([k]) => after[k] > before[k]).map(([k, name]) => `${name} went from ${before[k]} to ${after[k]}: use one the screens already have`);
 
 // --- pictures ---------------------------------------------------------------------------------------
+/**
+ * Put on a context BEFORE its page loads: everything passes until `press()`, nothing after it. A request is then
+ * never answered and a socket, open already or opened by the press, gets no message through.
+ */
+export async function holdAfterPress(context) {
+  let pressed = false;
+  await context.route('**/*', (route) => (pressed ? undefined : route.continue()));
+  if (context.routeWebSocket) {
+    await context.routeWebSocket(/.*/, (ws) => {
+      if (pressed) return;
+      const server = ws.connectToServer();
+      ws.onMessage((m) => { if (!pressed) server.send(m); });
+    });
+  }
+  return () => { pressed = true; };
+}
 async function playwright() {
   const req = createRequire(join(process.cwd(), 'package.json'));
   for (const name of ['playwright', '@playwright/test', 'playwright-core']) {
@@ -144,15 +161,16 @@ async function shoot({ base, pages, presses, out, state }) {
       // a service worker would answer past the request hold below
       const context = await browser.newContext({ viewport: { width: w.width, height: w.height }, serviceWorkers: 'block', ...(state ? { storageState: state } : {}) });
       try {
+        if (s.selector && !context.routeWebSocket) throw new Error('this Playwright cannot hold a socket: a press is not pictured with it');
+        const press = s.selector ? await holdAfterPress(context) : null;
         const page = await context.newPage();
         const res = await page.goto(new URL(s.page, base).href, { waitUntil: 'load', timeout: 30000 });
         if (res && res.status() >= 500) throw new Error(`answered ${res.status()}`);
         await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
         const file = join(out, fileName(s.page, i, w.width, s.selector));
         if (s.selector) {
-          // from here nothing reaches the server: every request is held, so the press changes nothing
-          await context.route('**/*', () => {});
-          await context.routeWebSocket?.(/.*/, () => {});
+          // from here nothing reaches the server: requests and socket messages are held, so the press changes nothing
+          press();
           // the browser's own capture: Playwright's waits for a navigation the hold never answers
           const cdp = await context.newCDPSession(page);
           await page.click(s.selector, { timeout: 10000, noWaitAfter: true });

@@ -20,7 +20,7 @@
 //   tests ran before the pull request opened, not first in CI.
 // Two more where the profile names `screens.paths` (K134, .harness/screen-look.md): `look`, a pull request that
 // changes a screen carries a `Look: <sha> PASS` line (or `AFTER <why>` for an urgent fix) and no screen file
-// changed since that commit; `styles`, the distinct text sizes, corner sizes and hard-coded colours of the screen
+// changed since that commit (where the profile batches, only the `land/` batch is asked, and only warned); `styles`, the distinct text sizes, corner sizes and hard-coded colours of the screen
 // files may go down, never up (read from --dir).
 // A bot's pull request (a kit update) is not asked for a Ran line, nor a review of kit-managed files
 // (`--lock`, the base branch's kit.lock.json): the kit release was judged in the kit.
@@ -171,7 +171,7 @@ export function records(body) {
  * base branch's `.harness/kit.lock.json` file list.
  * Returns { judge: [why], identity: [why], 'pre-pr': [why], touched, weakened }.
  */
-export function judgeFindings({ pr, files, commits, kitManaged = [], reviews: ghReviews = [], screens = [], changedSince = () => null }) {
+export function judgeFindings({ pr, files, commits, kitManaged = [], reviews: ghReviews = [], screens = [], batched = false, changedSince = () => null }) {
   // a bot's pull request that only moves kit-managed files (a kit update) was judged where the kit was released;
   // under .harness/ that includes the lock itself and tools the update adds (the base lock cannot list them), never the profile
   const bot = pr?.user?.type === 'Bot';
@@ -184,7 +184,8 @@ export function judgeFindings({ pr, files, commits, kitManaged = [], reviews: gh
   const out = { judge: [], judgeEnforce: [], identity: [], 'pre-pr': [], stamp: [], look: [], styles: [], touched, weakened };
   // K134: a change to a screen was looked at, and no screen file changed since
   const shown = files.filter((f) => isScreen(f.filename, screens) || (f.previous_filename && isScreen(f.previous_filename, screens))).map((f) => f.filename);
-  if (!bot && shown.length) {
+  // every author, an App's landing batch too; where the base profile batches (K128), the batch is the release
+  if (shown.length && (!batched || /^land\//.test(pr?.head?.ref || ''))) {
     const what = `this change touches a screen (${shown.slice(0, 3).join(', ')}${shown.length > 3 ? ' and more' : ''})`;
     const last = looks[looks.length - 1];
     if (!last) out.look.push(`${what}, and its description has no \`Look: ${short} PASS\` line: .harness/screen-look.md`);
@@ -270,20 +271,21 @@ async function judgeCmd() {
   const [pr, files, commits] = await Promise.all([get(`/repos/${repo}/pulls/${n}`), all(`/repos/${repo}/pulls/${n}/files`, 30), all(`/repos/${repo}/pulls/${n}/commits`, 3)]);
   if (!Number.isInteger(pr.commits) || pr.commits !== commits.length) throw new Error(`the PR has ${pr.commits} commits but GitHub listed ${commits.length}; refusing to judge it in part`);
   const reviews = gateMode(profile, 'judge') === 'enforce' ? await all(`/repos/${repo}/pulls/${n}/reviews`, 3) : [];
-  const screens = profile.screens?.paths || [];
+  const screens = Array.isArray(profile.screens?.paths) ? profile.screens.paths : [];
+  const batched = profile.landing?.batches === true;
   const dir = opt('--dir');
   const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 });
   const changedSince = (from, to) => {
     if (!dir) return null;
     try { return git('diff', '--name-only', '--no-renames', '-z', from, to).split('\0').some((p) => p && isScreen(p, screens)); } catch { return null; }
   };
-  const f = judgeFindings({ pr, files, commits, kitManaged, reviews, screens, changedSince });
+  const f = judgeFindings({ pr, files, commits, kitManaged, reviews, screens, batched, changedSince });
   if (dir && screens.length && gateMode(profile, 'styles') !== 'off' && files.some((x) => isScreen(x.filename, screens))) {
     // against where the branch left its base, so what others merged since is not counted against it
     try {
       const from = git('merge-base', pr.base.sha, pr.head.sha).trim();
       f.styles = rises(countAt(dir, from, screens), countAt(dir, pr.head.sha, screens));
-    } catch (e) { console.log(`::warning title=harness-guard styles::the screen files could not be counted: ${plain(e.message)}`); }
+    } catch (e) { f.styles = [`the screen files could not be counted, so nothing shows the counts did not rise: ${plain(e.message)}`]; }
   }
   f.judge = gateMode(profile, 'judge') === 'enforce' ? f.judgeEnforce : f.judge;
   const { reasons } = records(pr?.body);
@@ -299,7 +301,9 @@ async function judgeCmd() {
   let blocked = 0;
   const failed = [];
   for (const gate of GATES) {
-    const mode = gateMode(profile, gate);
+    let mode = gateMode(profile, gate);
+    // a red batch is closed and split by `land`, before anyone could look: on a batch the look only warns
+    if (gate === 'look' && mode === 'enforce' && batched && /^land\//.test(pr.head?.ref || '')) mode = 'observe';
     if (mode === 'off') { console.log(`guard: ${gate} is off`); continue; }
     if (!f[gate].length) { console.log(`guard: ${gate} (${mode}) passes`); summary(`- ${gate} (${mode}): passes.`); continue; }
     const reason = reasons.filter((r) => r.gate === gate).map((r) => r.why).pop() || '';

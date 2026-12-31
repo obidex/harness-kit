@@ -21,7 +21,7 @@ after the release.
    the person who uses it, with test data only. For each changed button that talks to a server, one more
    picture 0.5 s after pressing it while the server does not answer:
    `node .harness/tools/screen-look.mjs shoot --base <local address> --page /a --page /ar/a --press /a::<selector> --out .look`.
-   It holds every request after the press, so the press changes nothing. A project with its own picture
+   It holds every request and socket message after the press, so the press changes nothing. A project with its own picture
    tool may use it. What a project's rules say is never opened or pressed stays so. Check: every changed
    screen has both widths.
 2. **Keep them on the pull request**, on an orphan branch that holds only pictures (no check runs for
@@ -68,6 +68,9 @@ A project turns this on in its profile: `"screens": { "paths": ["src/pages/**", 
 harness-guard then has two gates, `look` (the `Look:` line) and `styles` (the count). Like every gate
 they warn (`observe`) until the profile's `gates` says `"enforce"`; a project that means the hold says
 so there. They run inside the guard's existing job: no extra run.
+
+Where the profile batches its landing (`landing.batches`, `hands.md`), only the batch is asked, and the gate only
+warns there (`land` would close a red batch before anyone had looked): the hold is the lander taking the change out.
 
 ## Did it pay
 
