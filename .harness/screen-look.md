@@ -51,10 +51,7 @@ with the logo covered; a pressed button shows it is working.
 
 ## Motion, one rule
 
-A press changes the pressed thing at once. An answer that takes longer shows that it is waiting until
-the answer or the error. One thing moves per area at a time, for 150 to 300 ms, by position, size or
-opacity only, and nothing moves for a person who asked for reduced motion. No library for it. A
-project's own motion decision, where stricter or more specific, wins.
+The motion rule is R6 of the `design` skill (jahjah-tools).
 
 ## The style count
 

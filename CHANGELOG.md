@@ -3,6 +3,20 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.116.0 · 2026-12-31 · shared design rules have one home, the `design` skill (K136)
+
+No always-loaded text and no adapter changed, so no replay result.
+
+- **Motion:** `screen-look.md` now points to rule R6 of the `design` skill (jahjah-tools 0.3.0). The look's eleven
+  questions stay in `screen-look.mjs`, which the skill points to.
+- **WA01** (web app, public website): the card records the options, the pick and why, the pull request shows
+  pictures, and the owner may change the pick later. It no longer waits for his approval (O03).
+- **`principles.md`:** a project's `DESIGN.md` holds only what is its own and points to the skill.
+
+A project does nothing to take this; the skill loads where the `jahjah-tools` plugin is on.
+
+Checks: `check-kit`, every `test-*.mjs`.
+
 ## 0.115.0 · 2026-12-31 · checks that run nothing or aim at nothing go (K135)
 
 No always-loaded text and no adapter changed, so no replay result.

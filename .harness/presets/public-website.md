@@ -7,7 +7,7 @@
 
 **Capabilities:** public interface · bilingual · database · auth · deployments · recurring jobs · sensitive data
 
-**Also binds:** WA01 (screens shown and approved first) and WA03 (finished screens looked at; both in
+**Also binds:** WA01 (design picks recorded, screens shown) and WA03 (finished screens looked at; both in
 `presets/web-app.md`).
 
 **What makes it different:** anyone can read the output, so the risk sits in what the built pages,
