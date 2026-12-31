@@ -3,6 +3,18 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.119.0 · 2026-12-31 · a review survives a clean merge of the base (K139)
+
+No always-loaded text and no adapter changed, so no replay result.
+
+- **`guard judge`:** a `Review: <sha> PASS` still holds when every commit after it merges the base branch and its tree
+  is exactly git's own merge. A conflict solved by hand, any edit, or any other commit voids it, as before. An
+  enforced gate's GitHub approval and the lander's own head check are unchanged.
+
+Checks: `check-kit`, every `test-*.mjs`.
+
+Trial: 3 of 3 projects green at d6d8a2adfacb
+
 ## 0.118.0 · 2026-12-31 · no hill climb: only the owner's plan starts work (K138)
 
 Always-loaded text changed (C20, C32): replay result `replay/results/0.118.0.json`.

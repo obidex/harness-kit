@@ -11,7 +11,7 @@
 // - `judge`: a change to what judges it (REVIEW.md, AGENTS.md, CLAUDE.md, .claude/agents/**, settings,
 //   .github/**, the profile, the kit lock and tools, .gitleaks.toml, a test runner's config) or one that
 //   removes, silences or renames away assertions, or deletes a test, passes only with a
-//   `Review: <sha> PASS` line in its body naming its CURRENT head (a new commit voids an older pass); in
+//   `Review: <sha> PASS` line in its body naming its CURRENT head (a new commit voids an older pass, except a clean merge of the base, K139); in
 //   enforce, only an approving GitHub review of the head by another account counts, since the author can
 //   write the body;
 // - `identity`: every commit is linked to a GitHub account (a session with no git identity wrote `x <x@x>`,
@@ -165,13 +165,30 @@ export function records(body) {
   }
   return { reviews, ran, verified, reasons, looks };
 }
+
+/** K139: true only when every step from `from` to `head` is a two-parent merge of the base branch whose tree is exactly
+ *  git's own merge of the two (no conflict solved and nothing edited by hand). Anything unreadable is false. */
+export function cleanBaseMerges(git, from, head, base) {
+  try {
+    let at = head;
+    for (let n = 0; n < 50 && at !== from; n++) {
+      const [, first, other, more] = git('rev-list', '--parents', '-n', '1', at).trim().split(/\s+/);
+      if (!other || more) return false;
+      git('merge-base', '--is-ancestor', other, base); // throws unless the merged side is already on the base
+      if (git('merge-tree', '--write-tree', first, other).trim() !== git('rev-parse', `${at}^{tree}`).trim()) return false;
+      at = first;
+    }
+    return at === from;
+  } catch { return false; }
+}
+
 /**
  * The three gates' findings for one pull request (pure). pr: { head: { sha }, body }; files: GitHub's PR files
  * ({ filename, previous_filename, status, patch, deletions }); commits: GitHub's PR commits; kitManaged: the
  * base branch's `.harness/kit.lock.json` file list.
  * Returns { judge: [why], identity: [why], 'pre-pr': [why], touched, weakened }.
  */
-export function judgeFindings({ pr, files, commits, kitManaged = [], reviews: ghReviews = [], screens = [], batched = false, changedSince = () => null }) {
+export function judgeFindings({ pr, files, commits, kitManaged = [], reviews: ghReviews = [], screens = [], batched = false, changedSince = () => null, onlyBaseMerges = () => false }) {
   // a bot's pull request that only moves kit-managed files (a kit update) was judged where the kit was released;
   // under .harness/ that includes the lock itself and tools the update adds (the base lock cannot list them), never the profile
   const bot = pr?.user?.type === 'Bot';
@@ -202,7 +219,8 @@ export function judgeFindings({ pr, files, commits, kitManaged = [], reviews: gh
       weakened.length ? `removes checks from or deletes tests (${weakened.slice(0, 5).join(', ')})` : ''].filter(Boolean).join(' and ');
     const last = reviews[reviews.length - 1];
     if (!last) out.judge.push(`this change ${what}, and its description has no \`Review: ${short} PASS\` line from a reviewer who did not build it`);
-    else if (!head.startsWith(last.sha)) out.judge.push(`this change ${what}; its last review (${last.sha.slice(0, 7)} ${last.verdict}) is of an older commit, and a new commit voids it: review ${short}`);
+    // K139: a pass still holds when all that came after it is the base merged in cleanly, nothing edited by hand
+    else if (!head.startsWith(last.sha) && !(last.verdict === 'PASS' && commits.some((c) => { const s = String(c.sha).toLowerCase(); return s.startsWith(last.sha) && onlyBaseMerges(s, head); }))) out.judge.push(`this change ${what}; its last review (${last.sha.slice(0, 7)} ${last.verdict}) is of an older commit, and a new commit voids it: review ${short}`);
     else if (last.verdict !== 'PASS') out.judge.push(`this change ${what}, and the review of ${short} says BLOCK`);
     // enforce takes no line the author can write: only an approving GitHub review of the head commit by
     // another account (a new commit voids it, since its commit_id no longer matches)
@@ -279,7 +297,8 @@ async function judgeCmd() {
     if (!dir) return null;
     try { return git('diff', '--name-only', '--no-renames', '-z', from, to).split('\0').some((p) => p && isScreen(p, screens)); } catch { return null; }
   };
-  const f = judgeFindings({ pr, files, commits, kitManaged, reviews, screens, batched, changedSince });
+  const onlyBaseMerges = (from, head) => !!dir && cleanBaseMerges(git, from, head, pr.base.sha);
+  const f = judgeFindings({ pr, files, commits, kitManaged, reviews, screens, batched, changedSince, onlyBaseMerges });
   if (dir && screens.length && gateMode(profile, 'styles') !== 'off' && files.some((x) => isScreen(x.filename, screens))) {
     // against where the branch left its base, so what others merged since is not counted against it
     try {
