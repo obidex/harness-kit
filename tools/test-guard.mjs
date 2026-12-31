@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { execFile, execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { verdict, agentConfig, localState, WEB_FLOW_ID, DEPENDABOT_ID, judgeFindings, weakens, records, gateMode, gateLines } from '../.harness/tools/guard.mjs';
+import { verdict, agentConfig, localState, WEB_FLOW_ID, DEPENDABOT_ID, judgeFindings, cleanBaseMerges, weakens, records, gateMode, gateLines } from '../.harness/tools/guard.mjs';
 import { parseYaml, gh, ghPages } from '../.harness/tools/lib.mjs';
 
 const kit = new URL('..', import.meta.url).pathname;
@@ -58,6 +58,25 @@ j = judgeFindings({ pr: jp(`Fix.\n\nReview: ${H.slice(0, 7)} PASS (round 2)`), f
 ok(j.judge.length === 0, 'judge: the same change with a review that passed its head passes');
 j = judgeFindings({ pr: jp(`Review: ${OLD.slice(0, 7)} PASS`), files: [{ filename: '.claude/agents/reviewer.md', patch: '-x\n+y' }], commits: [cm(OLD + 'b'.repeat(26)), cm(H)] });
 ok(j.judge.length === 1 && /older commit/.test(j.judge[0]) && /a new commit voids it/.test(j.judge[0]), 'judge: a pass on an old commit does not cover the new head');
+// K139: a clean merge of the base keeps a pass; any other new commit still voids it
+{
+  const d = mkdtempSync(join(tmpdir(), 'merge-'));
+  const git = (...a) => execFileSync('git', ['-C', d, '-c', 'user.name=t', '-c', 'user.email=t@e.invalid', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const commit = (file, text) => { writeFileSync(join(d, file), text); git('add', '-A'); git('commit', '-qm', file); return git('rev-parse', 'HEAD'); };
+  git('init', '-qb', 'main'); commit('a', '1');
+  git('checkout', '-qb', 'work'); const reviewed = commit('b', '1');
+  git('checkout', '-q', 'main'); const base = commit('c', '1');
+  git('checkout', '-q', 'work'); git('merge', '-q', '--no-ff', '--no-edit', 'main'); const merged = git('rev-parse', 'HEAD');
+  ok(cleanBaseMerges(git, reviewed, merged, base), 'judge: a clean merge of the base keeps the review');
+  const judged = (head, keep) => judgeFindings({ pr: jp(`Review: ${reviewed.slice(0, 7)} PASS`, { head: { sha: head } }), files: [{ filename: 'REVIEW.md' }], commits: [cm(reviewed), cm(head)], onlyBaseMerges: keep }).judge.length;
+  ok(judged(merged, (f, h) => cleanBaseMerges(git, f, h, base)) === 0 && judged(merged, () => false) === 1, 'judge: that pass covers the merge commit, and only through the check');
+  writeFileSync(join(d, 'b'), 'edited in the merge'); git('commit', '-qa', '--amend', '--no-edit');
+  ok(!cleanBaseMerges(git, reviewed, git('rev-parse', 'HEAD'), base), 'judge: a hand edit inside the merge commit voids the review');
+  git('reset', '-q', '--hard', merged); const later = commit('d', '1');
+  ok(!cleanBaseMerges(git, reviewed, later, base), 'judge: a new commit after the merge voids the review');
+  ok(!cleanBaseMerges(git, reviewed, merged, reviewed), 'judge: a merge of something not on the base voids the review');
+  rmSync(d, { recursive: true, force: true });
+}
 j = judgeFindings({ pr: jp(`Review: ${H.slice(0, 7)} BLOCK`), files: [{ filename: 'REVIEW.md' }], commits: [cm(H)] });
 ok(j.judge.length === 1 && /BLOCK/.test(j.judge[0]), 'judge: a BLOCK on the head is not a pass');
 j = judgeFindings({ pr: jp(`\`\`\`\nReview: ${H.slice(0, 7)} PASS\n\`\`\``), files: [{ filename: '.harness/profile.json' }], commits: [cm(H)] });
