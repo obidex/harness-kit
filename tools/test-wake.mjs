@@ -151,7 +151,8 @@ ok(decide({ event: 'workflow_dispatch', now }).act === 'fire' && decide({ event:
   ok(nextArgs(null).next.length === 0 && nextArgs('12,#15', 1).next.join() === '12,15' && nextArgs('x', 1).error && nextArgs('', 1).error && nextArgs('0', 1).error && /STATE/.test(nextArgs('1', 1).error),
     '--next takes issue numbers only, never the STATE issue');
   ok(afterRun([5, 9], [9]).via === 'next' && afterRun([5, 9], []).target === 5, 'afterRun: the named item first, else the oldest');
-  ok(payload({ repo: 'o/r', why: 'w', target: 1, stateIssue: 2 }).includes('--next <top ranked open item>'), 'the run is told to name its next ranked item when it ends');
+  const p = payload({ repo: 'o/r', why: 'w', target: 1, stateIssue: 2 });
+  ok(p.includes("work the owner's current plan ranks") && p.includes('--next <top planned open item>'), "the run is told to name only the plan's next item when it ends (K138)");
 }
 
 // --- the receipts the caps count -------------------------------------------------------------------
