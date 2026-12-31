@@ -3,6 +3,25 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.114.0 · 2026-12-31 · a look at every finished screen before release (K134, trial to 17 January 2027)
+
+No always-loaded text and no adapter changed, so no replay result.
+
+- **`screen-look.md`, `screen-look.mjs`**: pictures of every changed screen (390 and 1280 px, a pressed button after
+  0.5 s), a fresh reviewer who sees only them and answers eleven yes/no questions, a `Look:` line on the pull request,
+  and a count of text sizes, corner sizes and hard-coded colours that may go down, never up.
+- **harness-guard**: with `screens.paths` in the profile, two new gates, `look` and `styles` (`observe` until the
+  profile says `enforce`). The guard workflow passes its checkout (`--dir pr`); no new run or minutes.
+- **WA03** in the web app and public website presets; a motion rule in words.
+
+A project turns it on by adding `screens` to its profile; one that does not sees no change.
+
+Checks: `check-kit`, every `test-*.mjs`.
+
+Trial: 3 of 4 projects green; 1 red with the fix prepared at 78cff6fcd14d
+
+The red one was already red on 0.113.0 (its always-loaded budget); this release changes no loaded file.
+
 ## 0.113.0 · 2026-12-31 · stale rules and dead checks out (K133)
 
 Always-loaded text (C14, C16) and the adapter (A06, A09, A10, A23) changed: the replay result

@@ -110,4 +110,4 @@ jobs:
             echo "::warning::the judge gates arrive with this kit update; they run from the next pull request"
             exit 0
           fi
-          node base/.harness/tools/guard.mjs judge --repo "$REPO" --pr "$PR" --profile base/.harness/profile.json --lock base/.harness/kit.lock.json
+          node base/.harness/tools/guard.mjs judge --repo "$REPO" --pr "$PR" --profile base/.harness/profile.json --lock base/.harness/kit.lock.json --dir pr
