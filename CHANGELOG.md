@@ -17,6 +17,8 @@ A project gets this when the control repository's kit pin reaches this version; 
 
 Checks: `test-land`.
 
+Trial: 4 of 5 projects green; 1 red with the fix prepared at 1bf3877e4342
+
 ## 0.111.0 · 2026-12-30 · projects talk by message; an inbox issue is for what a message cannot carry (K131)
 
 Always-loaded text changed (O14; owner defaults 4498 to 4540 of 4544); replay set (R39 and R40 added) and result
