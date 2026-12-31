@@ -451,7 +451,7 @@ export function payload({ repo, why, target, stateIssue, work = [] }) {
     ...(work.length ? [`Stale work the backstop saw: ${work.map((n) => `#${n}`).join(' ')} (move each, or record why it waits).`] : []),
     `STATE: https://github.com/${repo}/issues/${stateIssue} (read it first, write it last).`,
     `Handle every open issue labelled \`${WAKE}\` (remove the label once handled), then remove \`${CLAIM}\` from #${stateIssue} as the very last step (if that is refused, run \`node .harness/tools/wake.mjs ended --repo ${repo}\` instead).`,
-    `If ranked work remains on the board and no \`${WAKE}\` is queued, end with \`node .harness/tools/wake.mjs ended --repo ${repo} --next <top ranked open item>\` instead, so the next run starts at once.`].join('\n');
+    `If work the owner's current plan ranks remains and no \`${WAKE}\` is queued, end with \`node .harness/tools/wake.mjs ended --repo ${repo} --next <top planned open item>\` instead, so the next run starts at once.`].join('\n');
 }
 
 // --- GitHub -----------------------------------------------------------------------------------------

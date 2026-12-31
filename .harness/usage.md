@@ -54,15 +54,16 @@ thread; the price is its proxy, and M2 below turns it into points of the week.
 | What goes wrong | Do |
 |---|---|
 | The session's safety check refuses to start the paging worker | a finding (C14): record the exact call, never page by another road; leave this project out (O03) and name its rows "not measured" |
+| Run from a project chat, `next` exits 3 ("no list_threads result found") | it reads records only in a thread: measure from a small thread on the cheap model |
 | `next` says no list_threads result was found | the worker skipped step 1's first call: start it again with the same brief |
 | A list_events call errors for one thread (not found, no access) | leave that thread out and name it under "not read" in the posted table |
 | `next` keeps printing the same call | the saved result was not written: run that one call yourself, then `next` again; after three, leave the thread out and name it |
 | The table's price is far from what the allowance page shows | name the gap; a thread the worker missed, or work outside cloud threads (a laptop, Cowork), is not in the records |
 | The window is wider than one day | start the worker with the earlier `--from`; `table --to` cuts the end |
 
-## Files no thread opened (monthly, K125)
+## Files no thread opened (on demand, K125, K138)
 
-The first Platform coordinator run of a month lists, for the month before, every Markdown file of its clones that
+When the owner's plan asks, a coordinator lists, for the month before, every Markdown file of its clones that
 none of its last 20 threads opened. Plain code (`opened.mjs`) makes the list; the paging worker only fetches pages.
 Always-loaded files are left out (every thread has them), and so is `docs/project-instructions.md` (K123); decision records are counted, never listed; a kit file
 opened in any copy is opened. It is a list of candidates, not a delete: a file in three lists in a row is a candidate

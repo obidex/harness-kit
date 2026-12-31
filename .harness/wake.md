@@ -30,8 +30,8 @@ Each run is short and fresh: it starts on an event, reads the state, acts, write
    simply ends; the next run is never started for the same thing.
    A request filed by hand is labelled and started by the receiver's own `harness-inbox` job (`via: inbox`,
    K120, `inbox.md`), which counts as the label, never as a start by hand.
-   **Run end names the next item (C32).** The finish event starts the next run: a run that leaves ranked work on its
-   board and no `wake` queued ends with `wake.mjs ended --repo <repository> --next <n>` (its top ranked open
+   **Run end names the next item (C32).** A run that leaves work the owner's current plan ranks, and no `wake`
+   queued, ends with `wake.mjs ended --repo <repository> --next <n>` (its top planned open
    item; `12,15` names more, in order). That puts `wake` on each named open issue first (a `wake-stopped` one is
    skipped, never the STATE issue), then posts "Run ended" with a `<!-- wake-next [n] -->` mark, and the job
    starts the first named item that is queued and under its caps, ahead of older wakes (`via: next`). Such runs
@@ -276,8 +276,8 @@ The scheduled task's saved prompt says this. Each run:
    lack them) sets no reminder and does not look for one again: for each wait it writes the C22 record in STATE,
    named by the event that will start the next run, and ends. It never keeps itself alive with a sleep or a polling
    loop, and never sets `wake` on an item that only waits: that would start the same run again (K122).
-   With ranked work left and nothing queued, it ends with `wake.mjs ended --repo <repository> --next <n>`
-   instead of removing the claim, so the next run starts at once on its top ranked item (above). On the one start path it
+   With work the owner's current plan ranks left and nothing queued, it ends with `wake.mjs ended --repo <repository> --next <n>`
+   instead of removing the claim, so the next run starts at once on its top planned item (above). On the one start path it
    removes the claim, then ends with `wake.mjs ended … --chain` and fires on `WAKE-NEXT: START` itself (K127).
 
 A run never changes its own scheduled task, the workflow or the caps; never sets `coordinator-running`
