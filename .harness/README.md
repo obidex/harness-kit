@@ -14,7 +14,7 @@ Installed in each project as a pinned copy (K001). Layers, not systems:
 | Rules left to projects, and conflicts | `project-specific.md` | Lookup |
 | The hands App in operation: when settings apply, the emergency stop, kit update PRs, minutes per workflow | `hands.md` | Lookup |
 | Models and effort per kind of run (K049) | `models.md` | Lookup |
-| Bulk work: every ready card at once, subagents, the owner's browser, scarce resources; an agent on a server (C20, HI05, K051) | `bulk.md` | Lookup |
+| Bulk work: a batch's ready cards, subagents, the owner's browser, scarce resources; an agent on a server (C20, HI05, K051) | `bulk.md` | Lookup |
 | Owner steps (K058): no-one designs, the ladder, the three stops, secrets, the `Tried:` line (O01, O02, O04, O06, O17) | `owner-steps.md`, `tools/owner-step.mjs` | Lookup; tool run, never loaded |
 | Decisions, one file each (C17, K052) | `decisions.md`, `tools/decisions.mjs` | Lookup; tool run, never loaded |
 | Standing approvals: the text every project copies into its instructions | `standing-approvals.md` | Lookup |

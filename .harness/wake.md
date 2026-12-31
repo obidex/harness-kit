@@ -30,8 +30,8 @@ Each run is short and fresh: it starts on an event, reads the state, acts, write
    simply ends; the next run is never started for the same thing.
    A request filed by hand is labelled and started by the receiver's own `harness-inbox` job (`via: inbox`,
    K120, `inbox.md`), which counts as the label, never as a start by hand.
-   **Run end names the next item (C32).** The finish event starts the next run: a run that leaves ranked work on its
-   board and no `wake` queued ends with `wake.mjs ended --repo <repository> --next <n>` (its top ranked open
+   **Run end names the next item (C32).** A run that leaves work the owner's current plan ranks, and no `wake`
+   queued, ends with `wake.mjs ended --repo <repository> --next <n>` (its top planned open
    item; `12,15` names more, in order). That puts `wake` on each named open issue first (a `wake-stopped` one is
    skipped, never the STATE issue), then posts "Run ended" with a `<!-- wake-next [n] -->` mark, and the job
    starts the first named item that is queued and under its caps, ahead of older wakes (`via: next`). Such runs

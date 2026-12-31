@@ -77,7 +77,7 @@
 ## Finishing and waiting
 
 - **C20 Finish line.** A coordinator finishes its batch (fixes, reviews, merges, dependent cards);
-  ready cards start now, a thread each (C32).
+  its ready cards start, within C32's limit.
 - **C21 Full handoff.** CI read → current commit reviewed → merge or auto-merge → card closed →
   coordinator told → batch continues.
 - **C22 Wait record.** A waiting card records the condition, who acts next, what wakes it, its owner,
@@ -98,9 +98,10 @@
   its wakes and subscriptions (C23) and ends `STOPPED — handed over (C29)`. The coordinator continues
   the card in a fresh thread, never the old one; a coordinator hands over on its state issue and starts
   its successor first.
-- **C32 Hill climb.** No project idles: a finished card starts its project's next ranked backlog item at
-  once, swarmed; the finish starts it, never a timer. Near a usage, minutes, API, build or runner limit,
-  only top items run, with an Ops-board alert (O10, O13); C13, C29, O19 hold.
+- **C32 Next work.** After a card, only what the owner's current plan ranks starts, within its thread
+  limit; no timer, audit or refill makes work, and an idle project is fine. Security, backups and real
+  breakages go on. Near a usage, minutes, API, build or runner limit, only top items run, with an
+  Ops-board alert (O10, O13); C13, C29, O19 hold.
 
 ## Finishing work
 

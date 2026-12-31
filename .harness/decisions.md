@@ -7,7 +7,7 @@
 ## Why
 
 A register kept as one file gains every entry on its last lines, so two threads that each record a
-decision always conflict, and every ready card runs at once (`bulk.md`).
+decision always conflict, and ready cards run side by side (`bulk.md`).
 
 ## The shape
 

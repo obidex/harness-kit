@@ -3,6 +3,19 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.118.0 · 2026-12-31 · no hill climb: only the owner's plan starts work (K138)
+
+Always-loaded text changed (C20, C32): replay result `replay/results/0.118.0.json`.
+
+- **C32** no longer starts the next backlog item by itself. Only work the owner's current plan ranks starts, within
+  its thread limit; no timer, audit or refill makes work. Security, backups, real breakages and the usage-limit
+  guard stay. `bulk.md`, `wake.md`, `upkeep.md` and the catalogue say the same.
+- **Weekly upkeep** takes no backlog item by itself.
+
+Checks: `check-kit`, every `test-*.mjs`.
+
+TRIAL
+
 ## 0.117.0 · 2026-12-31 · a repair card at 70% of any limit a full check works under (K137)
 
 No always-loaded text and no adapter changed, so no replay result.
