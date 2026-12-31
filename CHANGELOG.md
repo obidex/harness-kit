@@ -11,7 +11,7 @@ No always-loaded text and no adapter changed, so no replay result.
   `migrate/`, Alembic's `versions/`, Drizzle's `drizzle/*.sql`; added, changed, removed or moved) is never batched. Once
   green it is labelled `land-migration`, loses `land` and gets one comment; `adopt_reviewed` leaves it alone. One whose
   file list cannot be read whole, or whose head moved while it was read, waits.
-- **`hands.md`** "Batched landing": such a pull request keeps auto-merge, as urgent fixes do.
+- **`hands.md`** "Batched landing": such a pull request gets no `land` label and lands on its own gates.
 
 A project gets this when the control repository's kit pin reaches this version; enroll after that.
 

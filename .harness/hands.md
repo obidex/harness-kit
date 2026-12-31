@@ -165,8 +165,9 @@ without it the token step fails and nothing starts.
 
 **The rule.** In a project that enrolls, a pull request that is green and reviewed (A06's auto-merge point: only the
 checks remain) gets the label `land` instead of auto-merge. Urgent fixes keep auto-merge and no label: a security
-fix, an outage, a red default branch, data loss. So does a pull request with a database migration (K132): it lands on
-its own, on its own gates. `land.mjs` leaves one out if it is labelled anyway (label `land-migration`, one comment). Everything else waits for the next landing window and goes to the
+fix, an outage, a red default branch, data loss. A pull request with a database migration (K132) gets no `land`
+label either: it lands on its own, on its own gates. `land.mjs` leaves one out if it is labelled anyway (label
+`land-migration`, one comment). Everything else waits for the next landing window and goes to the
 default branch with the others in one batch: one merge, one CI run on the default branch, one deployment. The label
 is a deliberate act of whoever owns the pull request, at its review point: `land.mjs` takes any labelled one, a bot's
 (Dependabot's) included, and labels one itself only where the project opts in (next).
