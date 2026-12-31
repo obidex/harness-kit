@@ -3,6 +3,22 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.112.0 · 2026-12-31 · batched landing leaves database migrations out (K132)
+
+No always-loaded text and no adapter changed, so no replay result.
+
+- **`land.mjs`**: a pull request that carries a database migration (a file under `migrations/`, `migration/` or
+  `migrate/`, Alembic's `versions/`, Drizzle's `drizzle/*.sql`; added, changed, removed or moved) is never batched. Once
+  green it is labelled `land-migration`, loses `land` and gets one comment; `adopt_reviewed` leaves it alone. One whose
+  file list cannot be read whole, or whose head moved while it was read, waits.
+- **`hands.md`** "Batched landing": such a pull request gets no `land` label and lands on its own gates.
+
+A project gets this when the control repository's kit pin reaches this version; enroll after that.
+
+Checks: `test-land`.
+
+Trial: 4 of 5 projects green; 1 red with the fix prepared at 1bf3877e4342
+
 ## 0.111.0 · 2026-12-30 · projects talk by message; an inbox issue is for what a message cannot carry (K131)
 
 Always-loaded text changed (O14; owner defaults 4498 to 4540 of 4544); replay set (R39 and R40 added) and result
