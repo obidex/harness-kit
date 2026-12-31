@@ -18,7 +18,9 @@ A project turns it on by adding `screens` to its profile; one that does not sees
 
 Checks: `check-kit`, every `test-*.mjs`.
 
-Trial: TRIAL
+Trial: 3 of 4 projects green; 1 red with the fix prepared at 78cff6fcd14d
+
+The red one was already red on 0.113.0 (its always-loaded budget); this release changes no loaded file.
 
 ## 0.113.0 · 2026-12-31 · stale rules and dead checks out (K133)
 
