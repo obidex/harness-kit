@@ -276,8 +276,8 @@ The scheduled task's saved prompt says this. Each run:
    lack them) sets no reminder and does not look for one again: for each wait it writes the C22 record in STATE,
    named by the event that will start the next run, and ends. It never keeps itself alive with a sleep or a polling
    loop, and never sets `wake` on an item that only waits: that would start the same run again (K122).
-   With ranked work left and nothing queued, it ends with `wake.mjs ended --repo <repository> --next <n>`
-   instead of removing the claim, so the next run starts at once on its top ranked item (above). On the one start path it
+   With work the owner's current plan ranks left and nothing queued, it ends with `wake.mjs ended --repo <repository> --next <n>`
+   instead of removing the claim, so the next run starts at once on its top planned item (above). On the one start path it
    removes the claim, then ends with `wake.mjs ended … --chain` and fires on `WAKE-NEXT: START` itself (K127).
 
 A run never changes its own scheduled task, the workflow or the caps; never sets `coordinator-running`

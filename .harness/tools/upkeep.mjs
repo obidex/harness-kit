@@ -20,8 +20,7 @@
 // its last such line. One that prints none, runs out of time or exits non-zero is "not measured", never zero.
 //
 // The issue: labelled `upkeep`, written by the workflow's own account, edited in place, one row per measure with its last weeks, and
-// one line `Next:`, the first measure over its target in the order the file lists them. The coordinator takes that
-// line as one backlog item (C32). A measure
+// one line `Next:`, the first measure over its target in the order the file lists them. It starts no work by itself (C32). A measure
 // well under its target four weeks running says TIGHTEN: the item is then to lower the target.
 // The end: after `until` the run measures nothing, closes the issue and switches its own workflow off. Last line
 // `UPKEEP-RUN: OK | OVER | ENDED | FAILED`. Exit 0, 1 FAILED (GitHub unreadable, the issue not written, a measure
@@ -214,7 +213,7 @@ export function nextLine(n) {
   return `**${n.name}** is ${n.value}${u} against a target of ${n.m.target}${u}. One card: find the cause, bring the number down, show it before and after.`;
 }
 export function render({ rows, next, history }, { until, week }) {
-  return [MARK, `Week ${week}. Each line is one number; lower is better. The tool only measures: the project's coordinator takes "Next" as one backlog item.`, '',
+  return [MARK, `Week ${week}. Each line is one number; lower is better. The tool only measures: "Next" starts no work by itself: it is taken only if the owner's plan ranks it.`, '',
     `**Next:** ${nextLine(next)}`, '', '| Measure | Now | Target | Last weeks | Verdict | Detail |', '|---|---|---|---|---|---|',
     ...rows.map((r) => `| ${r.name} | ${r.value ?? '?'}${r.m.unit && r.value !== null ? ` ${cell(r.m.unit)}` : ''} | ${r.m.target} | ${r.before.slice(-5).map((v) => v ?? '?').join(' → ') || 'first week'} | ${r.verdict} | ${cell(r.note)} |`),
     '', `Runs weekly until ${until}, then switches itself off. Settings: \`${CONFIG}\`.`, '', `<!-- upkeep-history ${JSON.stringify(history)} -->`].join('\n');

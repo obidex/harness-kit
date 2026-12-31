@@ -20,7 +20,7 @@
    terminal, his signed-in browser and computer use. Its limits hold: nothing paid; stop only at his
    password, a code or a payment; a secret moves only as O04 allows; a step that still reaches him
    carries its `Tried:` line.
-5. **Protect what is scarce.** Threads are not scarce; these are, and a batch is laid out around them:
+5. **Protect what is scarce.** Usage is scarce, and so are these; a batch is laid out around them:
    metered CI minutes, a server's disk, a host's daily build or deploy allowance, API rate limits and
    any other counted allowance the project names. Before a batch starts many runs against one of
    them, the coordinator states the count against the allowance; cards that would exceed it queue for
