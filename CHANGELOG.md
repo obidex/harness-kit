@@ -23,6 +23,8 @@ Checks: `check-kit`, every `test-*.mjs`.
 
 Trial: 4 of 4 projects green at 6a41fbb36455
 
+The count is the repositories the building session could reach; try the two product repositories too before release.
+
 ## 0.112.0 · 2026-12-31 · batched landing leaves database migrations out (K132)
 
 No always-loaded text and no adapter changed, so no replay result.
