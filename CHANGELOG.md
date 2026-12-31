@@ -18,7 +18,7 @@ happens.
 
 Checks: `check-kit`, every `test-*.mjs`, one real Next.js build and type check measured.
 
-Trial: TRIAL
+Trial: 3 of 4 projects green; 1 red with the fix prepared at fb296b525815
 
 ## 0.116.0 · 2026-12-31 · shared design rules have one home, the `design` skill (K136)
 
