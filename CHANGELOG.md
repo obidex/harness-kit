@@ -22,7 +22,7 @@ No always-loaded text and no adapter changed, so no replay result.
 
 Checks: `check-kit`, every `test-*.mjs`.
 
-Trial: 4 of 4 projects green at f0f284c83bac
+Trial: 4 of 4 projects green at da69cf2b6a59
 
 ## 0.114.0 · 2026-12-31 · a look at every finished screen before release (K134, trial to 17 January 2027)
 
