@@ -564,6 +564,8 @@ const run = (srv, args, env = {}) => new Promise((done) => {
   ok(autoPick([it(1, 'blocked', 0, 'green'), it(2, 'behind', 2, 'green')]).pr.number === 2, 'an up-to-date PR that something else holds (a review) does not block the queue');
   ok(autoPick([it(1, 'dirty', 3, 'green'), it(2, 'behind', 2, 'red'), it(3, 'blocked', 0, 'red'), it(4, 'behind', 1, 'pending')]).pr.number === 4 && autoPick([it(1, 'dirty', 3, 'green'), it(2, 'behind', 2, 'red')]).action === 'none',
     'a conflicted PR or one whose required checks failed is skipped, never updated, and never blocks the others');
+  ok(autoPick([it(1, 'unstable', 3, 'green'), it(2, 'blocked', 1, 'pending'), it(3, 'clean', 2, 'green')]).action === 'none' && autoPick([{ ...it(1, 'blocked', 2, 'red'), stale: true }]).action === 'update',
+    'with no up-to-date rule (GitHub does not say behind) nothing is updated just for lagging, so no check runs again; a stale red one still is (K133)');
   // K109: a red head that was already behind when it failed is stale, not failed (the website's W485 fails ci-ok on a behind branch)
   const fr = (started, id = 1) => ({ ...cr('ci-ok', 'completed', 'failure', id), started_at: started });
   ok(staleRed([fr('2026-12-11T10:05:00Z')], [], ['ci-ok'], ['2026-12-11T10:00:00Z', '2026-12-11T10:30:00Z'])
@@ -782,7 +784,7 @@ const run = (srv, args, env = {}) => new Promise((done) => {
 // the keep workflow: on only while a kit PR is open, off by itself, and the update run turns it on
 {
   const hk = parseYaml(files['hands-keep.yml']);
-  ok(hk.on.schedule.length === 1 && /^\d+ \* \* \* \*$/.test(hk.on.schedule[0].cron) && hk.on.workflow_dispatch !== undefined && /75/.test(files['hands-keep.yml']), 'hands-keep is at most hourly, runs on dispatch, and names its estimate');
+  ok(hk.on.schedule.length === 1 && /^\d+ \*\/6 \* \* \*$/.test(hk.on.schedule[0].cron) && hk.on.workflow_dispatch !== undefined && /75/.test(files['hands-keep.yml']), 'hands-keep is scheduled every 6 hours (the host clock dispatches it), runs on dispatch, and names its estimate');
   ok(hk.jobs.keep.permissions.actions === 'write' && /needs\.keep\.outputs\.wrote == '1'/.test(hk.jobs.report.if) && /needs\.keep\.outputs\.idle == '1'/.test(hk.jobs.report.if) && /needs\.keep\.result == 'failure'/.test(hk.jobs.report.if),
     'a quiet run starts no report job; a write, a failure or turning off does');
   ok(hk.jobs.keep.steps.find((x) => x.id === 'token').with['permission-issues'] === 'write', 'hands-keep\'s App token may write issues: the merge request and its wake label (K075)');

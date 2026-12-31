@@ -59,7 +59,8 @@ the structural JSON (`--json`), the profile, read access to the repository and i
 4. **Enforcement really requires the intended checks (C12, A11, C09).** Compare the structural ruleset
    result with what happened: did any sampled merge land with a required check red, skipped or absent?
    A required job that a workflow-level or job-level `if:` can skip satisfies the ruleset without
-   running; so does a non-strict required check computed before a newer merge. Both are FAIL.
+   running, which is a FAIL. A green check computed before a newer merge is not: no up-to-date rule is the
+   standard (`ci.md` §6), and the default branch's own run judges the combination (C13).
 5. **Jobs are bounded and fail loudly (RJ01–RJ04, O10).** For each sampled scheduled run: it ended
    within its timeout; a failure produced or updated exactly one tracking issue; alerts were not sent
    for success; three failures in a row stopped the job.

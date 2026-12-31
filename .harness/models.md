@@ -7,7 +7,7 @@
 
 A role names a family, and the run uses that family's newest model: Opus 5.6 (`claude-opus-5-6`), Fable 5.2
 (`claude-fable-5-2`), Haiku 5.5 (`claude-haiku-5-5`), Sonnet 5.6 (`claude-sonnet-5-6`). A new model changes this
-paragraph, and A23's copy of it when an adapter next changes (that needs a replay). A tool that pins an older id
+paragraph alone; A23 names only the families (K133). A tool that pins an older id
 (`review.mjs`, `agent-sweep.mjs`, `impossible.json`) does so on purpose, with its price or its measured result,
 and moves in a release of its own.
 

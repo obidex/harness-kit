@@ -45,7 +45,7 @@ const git = (...a) => { try { return execFileSync('git', ['-C', root, ...a], { e
 const lsFiles = git('ls-files');
 const tracked = (lsFiles || '').split('\n').filter(Boolean);
 // Rules that scan tracked files or history decide nothing without git: UNKNOWN, never PASS.
-const NEEDS_GIT = new Set(['A02', 'A03', 'A06', 'A09', 'A10', 'A12', 'C02', 'C08', 'C09', 'C15', 'C17', 'O09', 'DB01', 'DB02', 'DB03', 'DB05', 'RJ01', 'RJ02', 'RJ04', 'A17', 'A18', 'A19', 'A20', 'A21', 'SD03', 'HI02', 'PI03', 'PW02', 'BL03']);
+const NEEDS_GIT = new Set(['A02', 'A03', 'A10', 'A12', 'C02', 'C08', 'C09', 'C15', 'C17', 'O09', 'DB01', 'DB02', 'DB03', 'DB05', 'RJ01', 'RJ02', 'RJ04', 'A17', 'A18', 'A19', 'A20', 'A21', 'SD03', 'HI02', 'PI03', 'PW02', 'BL03']);
 const short = (s, n = 160) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 // --- the kit's rule list, read from the kit's own layer files ------------------------------------
@@ -152,7 +152,6 @@ function applicabilityOf(id, p) {
   return null;
 }
 
-const shellFiles = tracked.filter((f) => /\.(sh|bash)$/.test(f) || f.startsWith('.github/workflows/'));
 const testFiles = tracked.filter((f) => /(^|\/)(tests?|__tests__|e2e)\/|\.(test|spec)\.[cm]?[jt]sx?$/.test(f));
 const scheduled = workflows.filter((w) => w.on.includes('schedule'));
 // Every log this audit reads opens each commit's record with U+001E and a nonce drawn for this run: a message or a
@@ -255,27 +254,6 @@ const checks = {
     const admin = deny.some((d) => /--admin/.test(d));
     const miss = [!selfEdit && 'Edit(.claude/settings.json) not denied', !admin && 'admin merges not denied'].filter(Boolean);
     return miss.length ? [FAIL, miss.join('; ')] : [PASS, 'settings deny self-edits and admin merges'];
-  },
-  A06() {
-    const w = tracked.filter((f) => /(^|\/)wait-for[^/]*\.(sh|mjs|js)$/.test(f));
-    if (!w.length) return [FAIL, 'no watcher script (wait-for.*) tracked'];
-    const selfTest = w.some((f) => /--self-test|self.?test/i.test(read(f)));
-    return selfTest ? [PASS, `watcher ${w.join(', ')} with a self-test`] : [FAIL, `watcher ${w.join(', ')} has no self-test`];
-  },
-  A09() {
-    const hits = [], justified = [];
-    for (const f of shellFiles) {
-      const ls = read(f).split('\n');
-      ls.forEach((l, i) => {
-        if (/^\s*#/.test(l)) return;
-        // a comment within the 6 lines above that names the trap is a recorded, judged exception
-        const why = ls.slice(Math.max(0, i - 6), i).some((x) => /^\s*#.*grep -c/.test(x));
-        if (/\|\s*grep\s+(-[a-zA-Z]*c\b|--count)/.test(l)) (why ? justified : hits).push(`${f}:${i + 1} grep -c in a pipeline`);
-        if (/\)\s*&&\s*echo\s+["']?OK/.test(l) && !/set -e/.test(l)) hits.push(`${f}:${i + 1} ") && echo OK" without set -e`);
-      });
-    }
-    const note = justified.length ? `; ${justified.length} use(s) justified by an adjacent comment (${short(justified.join(', '), 120)})` : '';
-    return hits.length ? [FAIL, short(hits.join('; '), 400) + note] : [PASS, `${shellFiles.length} shell and workflow files scanned; no unjustified trap${note}`];
   },
   A10() {
     const log = commitLog(200);

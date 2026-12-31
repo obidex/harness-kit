@@ -51,15 +51,16 @@
   branch admits only fixes.
 - **C14 Failure handling.** A refused command or safety refusal is a finding: report the exact command;
   never retry, reword or route around it. Name a missing repo, secret or tool, never mock or swap it,
-  and finish the rest. Three failures in a row on one step (PR rounds: C24) or a spent turn budget →
-  STOPPED with what is complete.
+  and finish the rest. Three failures in a row on one step: change the approach (PR rounds: C24);
+  STOPPED, with what is complete, only when that fails too or the turn budget is spent.
 - **C15 Stale work.** Green unmerged PRs, conflicts and quiet cards are listed regularly; each resumes
   or STOPS.
 
 ## Canon
 
-- **C16 Handover.** The note carries `RESULT · PR · CI · CHANGED · VERIFIED` (each behaviour → its
-  check) `· FINDINGS · NEXT`.
+- **C16 Handover.** A closing note that ships a change adds `PR`, `CI` and `VERIFIED` (each behaviour
+  → its check) to C03's; a handover (C04, C29) carries `RESULT · PR · CI · CHANGED · VERIFIED ·
+  FINDINGS · NEXT`.
 - **C17 One home per fact.** Decisions are append-only; volatile state lives only in the state file;
   generated files are never hand-edited; only the owner raises the cap on always-loaded text.
 - **C18 Ratchet.** A correction lands in its narrowest home, global only when it recurs; an owner's
