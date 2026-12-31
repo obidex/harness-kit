@@ -17,6 +17,8 @@ A project does nothing to take this; the skill loads where the `jahjah-tools` pl
 
 Checks: `check-kit`, every `test-*.mjs`.
 
+Trial: 2 of 4 projects green; 2 red with the fix prepared at 83bc97290c4e
+
 ## 0.115.0 · 2026-12-31 · checks that run nothing or aim at nothing go (K135)
 
 No always-loaded text and no adapter changed, so no replay result.
