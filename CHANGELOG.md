@@ -22,7 +22,7 @@ No always-loaded text and no adapter changed, so no replay result.
 
 Checks: `check-kit`, every `test-*.mjs`.
 
-Trial: 4 of 4 projects green at 6c7782c581de
+Trial: 4 of 4 projects green at f0f284c83bac
 
 ## 0.113.0 · 2026-12-31 · stale rules and dead checks out (K133)
 
