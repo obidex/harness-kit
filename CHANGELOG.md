@@ -3,6 +3,27 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.115.0 · 2026-12-31 · checks that run nothing or aim at nothing go (K135)
+
+No always-loaded text and no adapter changed, so no replay result.
+
+- **`harness-review`** is installed only while the reviewer is switched on; an update removes it otherwise, and
+  `harness.mjs lanes` installs it again in the pull request that switches it on. A project that pins the kit loses one
+  skipped run after every check.
+- **A new check needs one run**, not 20: it must still fail without the change (C08).
+- **`ci_runs`** (new, optional profile key): `precheck --run` leaves to CI the commands it names, and says so.
+  Nothing declared, everything runs as before. A rollback below 0.115.0 refuses the key: remove it first.
+- **`.harness/retired.json`** (new, the project's own): `harness-guard` fails a workflow, profile command or test
+  that still names something retired. Add the entry in the pull request that retires it (`ci.md` §9).
+- **Stale work** also lists workflows that run nothing (all skipped for 14 days, or never run; not dispatch-only or kit-managed ones); its job gets
+  `actions: read`.
+
+- The kit's own copy of the ended reviewer workflow is removed.
+
+Checks: `check-kit`, every `test-*.mjs`.
+
+Trial: 4 of 4 projects green at da69cf2b6a59
+
 ## 0.114.0 · 2026-12-31 · a look at every finished screen before release (K134, trial to 17 January 2027)
 
 No always-loaded text and no adapter changed, so no replay result.

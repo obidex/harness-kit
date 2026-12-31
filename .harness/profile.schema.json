@@ -51,6 +51,12 @@
         "reference": { "type": "string", "description": "Regenerates generated reference files (C17, DB05)." }
       }
     },
+    "ci_runs": {
+      "description": "Optional (K135). The `commands` keys that CI's required check runs on every pull request: `precheck.mjs --run` leaves them to CI and says so. Declare a key only when a required check runs that whole command. Left out, every command runs before the pull request. A rollback below 0.115.0 refuses this key: remove it first.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["lint", "build", "test"] }
+    },
     "branches": {
       "type": "object",
       "additionalProperties": false,

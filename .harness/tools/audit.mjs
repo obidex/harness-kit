@@ -25,7 +25,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseYaml, triggers, pathBound, pathBoundText, gh, validateSchema, fileHash, renderLane, unrenderLane, laneIn, LANE_FILE_RE, plainFail } from './lib.mjs';
 import { scrub } from './scrub.mjs';
-import { glob, windowProblem, SETTINGS as REVIEW_SETTINGS, WORKFLOW_FILE as REVIEW_FILE } from './review.mjs';
+import { glob, reviewProblem, SETTINGS as REVIEW_SETTINGS, WORKFLOW_FILE as REVIEW_FILE } from './review.mjs';
 import { plan as settingsPlan, validate as settingsValidate, SETTINGS_PATH } from './hands.mjs';
 import { loadSet, DEFAULT_BUDGET } from './load.mjs';
 import { problems as decisionProblems, load as loadDecisions, folderFor, verifiedMove, recordedEdit, diffParts } from './decisions.mjs';
@@ -244,7 +244,7 @@ const checks = {
     const off = Object.keys(lock.files).filter((p) => LANE_FILE_RE.test(p) && has(p)).filter((p) => { const t = read(p); return renderLane(unrenderLane(t), lane) !== t; });
     if (off.length) return [FAIL, `the profile's chore_runner is ${lane ? `'${lane}'` : 'unset'}, but ${short(off.map((p) => `${p} says ${laneIn(read(p)) ?? 'unset'}`).join(', '))}: run node .harness/tools/harness.mjs lanes`];
     // so is the reviewer's end time (K120): a settings file switched on beside a closed condition would never review
-    const out = REVIEW_FILE in lock.files && windowProblem(read(REVIEW_FILE), has(REVIEW_SETTINGS) ? read(REVIEW_SETTINGS) : null);
+    const out = reviewProblem(lock.files, has(REVIEW_FILE) ? read(REVIEW_FILE) : null, has(REVIEW_SETTINGS) ? read(REVIEW_SETTINGS) : null);
     if (out) return [FAIL, `${out}: run node .harness/tools/harness.mjs lanes`];
     return [PASS, `kit ${v} at ${lock.commit.slice(0, 12)}; ${Object.keys(lock.files).length} managed files match the lock${lane ? `; chore lane '${lane}' from the profile` : ''}`];
   },

@@ -7,8 +7,14 @@
 
 ## The switch (K055)
 
-Installed everywhere, **off by default**. It spends from a credit, so it is on only between the owner's
+**Off by default**. It spends from a credit, so it is on only between the owner's
 command and the end time he names.
+
+**A project carries the workflow only while the reviewer is on (K135)**: `harness.mjs` installs
+`.github/workflows/harness-review.yml` only while the settings file's `until` (with its `command`) is still
+ahead, and an update otherwise removes it, so a green check starts no skipped run. `harness.mjs lanes`, run in
+the pull request that switches it on, installs it again (from `.harness/review-workflow.yml`), and removes it in
+one that switches it off. The variable `REVIEW_UNTIL` alone does not install it.
 
 - **On** means its end time, a date and time with its offset (`2026-11-30T23:59+03:00`), has not
   passed. Anything else is off: not set, `off`, a date without time or offset, a bare `on`, a day the
@@ -30,8 +36,9 @@ command and the end time he names.
 workflow's `if`, so an event outside it is skipped before a runner is asked, and the window closes by itself.
 GitHub reads an `if` before any step runs, so it cannot read the settings file there. The session that changes
 `until` runs `node .harness/tools/harness.mjs lanes` in the same pull request (a repository with its own copy of
-the workflow and no kit lock: `review.mjs window --write`). A workflow out of step with the file fails
-`harness.mjs status`, the audit (A04) and `hands.mjs control-check`; `review.mjs window` prints both. Where the
+the workflow and no kit lock: `review.mjs window --write`). A workflow out of step with the file, or missing
+while the file says on, fails
+`harness.mjs status`, the audit (A04) and `hands.mjs control-check`; `review.mjs window` prints both. In a repository's own copy, where the
 file names no `until`, the variable `REVIEW_UNTIL` is the end time: write it in UTC (`2026-12-22T20:59:00Z`), since
 the `if` compares text. The job still reads the file and decides as before; the window only saves the empty runs.
 

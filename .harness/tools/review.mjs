@@ -212,6 +212,17 @@ export function windowProblem(workflow, settings) {
   return `the reviewer's window is out of step: ${SETTINGS} says ${say(want)}, the job's condition in ${WORKFLOW_FILE} says ${say(has)}, and the condition is what starts a review`;
 }
 
+/** The template's copy in a project, from which `harness.mjs lanes` installs the workflow when the reviewer goes on. */
+export const REVIEW_SPARE = '.harness/review-workflow.yml';
+/** Whether the settings file names an end time still ahead: only then does a project carry the workflow (K135). */
+export const windowAhead = (settings, now = Date.now()) => { const w = windowOf(settings); return w !== '' && w !== '0' && Date.parse(w) > now; };
+/** Why a kit install's reviewer workflow is not as its settings file says, or null (K120, K135). `files` is the lock's;
+ *  an installed one past its end time is no problem: its condition is closed, and the next update removes it. */
+export function reviewProblem(files, workflow, settings, now = Date.now()) {
+  if (WORKFLOW_FILE in files) return workflow === null ? null : windowProblem(workflow, settings);
+  return REVIEW_SPARE in files && windowAhead(settings, now) ? `${SETTINGS} switches the reviewer on, but ${WORKFLOW_FILE} is not installed` : null;
+}
+
 // --- the settings file (K060) -----------------------------------------------------------------------
 export const SETTINGS = '.github/harness-review.json';
 /** The file's keys and the Actions variable each one stands in for. `command` and `note` are text only. */

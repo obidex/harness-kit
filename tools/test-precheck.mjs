@@ -5,7 +5,7 @@
 //   node tools/test-precheck.mjs        exit 0 = every case held
 
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, cpSync, existsSync, statSync, appendFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { trialLine, auditFails, staleInstructions } from '../.harness/tools/trial.mjs';
@@ -267,6 +267,28 @@ rmSync(work, { recursive: true, force: true });
   git(q, 'checkout', '-q', '--', 'marker'); git(q, 'config', 'user.email', 'x@x');
   r = run();
   ok(r.status === 1 && /no usable identity/.test(r.stdout + r.stderr), '--run: a placeholder git identity is refused before anything runs');
+}
+
+// --- what CI runs is left to it, only as the project declares (K135, C31) -----------------------------------------
+{
+  const { leftToCi } = await import('../.harness/tools/precheck.mjs');
+  const { validateSchema } = await import('../.harness/tools/lib.mjs');
+  const schema = JSON.parse(readFileSync(join(kit, '.harness/profile.schema.json'), 'utf8')), example = JSON.parse(readFileSync(join(kit, 'examples/profile.example.json'), 'utf8'));
+  const valid = (ci) => validateSchema(schema, { ...example, ci_runs: ci }).length === 0;
+  ok(valid(['lint', 'test']) && !valid(['install']) && !valid('test') && leftToCi({}).length === 0 && leftToCi({ ci_runs: 'test' }).length === 0, 'the schema takes lint, build and test in ci_runs; nothing declared leaves nothing');
+  const q = join(mkdtempSync(join(tmpdir(), 'precheck-ci-')), 'run');
+  mkdirSync(join(q, '.harness'), { recursive: true }); mkdirSync(join(q, '.github/workflows'), { recursive: true });
+  const prof = (extra) => writeFileSync(join(q, '.harness/profile.json'), JSON.stringify({ commands: { lint: 'true', test: 'echo full-suite-ran && false' }, ...extra }));
+  const go = () => { git(q, 'add', '-A'); git(q, 'commit', '-qm', 'x'); return node(q, [join(kit, '.harness/tools/precheck.mjs'), '--run', '--base', 'HEAD']); };
+  writeFileSync(join(q, '.github/workflows/ci.yml'), 'on:\n  pull_request:\njobs:\n  ci:\n    runs-on: x\n    steps:\n      - run: echo full-suite-ran && false\n');
+  git(q, 'init', '-q', '-b', 'main'); git(q, 'config', 'user.name', 'T'); git(q, 'config', 'user.email', 't@e.com');
+  prof({});
+  let r = go();
+  ok(r.status === 1 && /^full-suite-ran/m.test(r.stdout), '--run: with nothing declared every command runs, whatever the workflows say');
+  prof({ ci_runs: ['test'] });
+  r = go();
+  ok(r.status === 0 && /test left to CI, not run here \(the profile's ci_runs names it: echo full-suite-ran/.test(r.stdout) && !/^full-suite-ran/m.test(r.stdout) && /^Ran: [0-9a-f]{7} lint OK$/m.test(r.stdout), '--run leaves a declared command to CI, says which, and the Ran line names only what ran');
+  rmSync(dirname(q), { recursive: true, force: true });
 }
 
 console.log(`test-precheck: OK · ${n} checks`);

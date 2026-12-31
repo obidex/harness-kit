@@ -591,8 +591,9 @@ ok(group(text).group === 'auto' && group(text).problem === null && /Cost \(O13\)
 // the kit reviews its own pull requests with the same file
 const ownPath = join(ROOT, '.github/workflows/harness-review.yml');
 const ownSettings = join(ROOT, SETTINGS);
-ok(existsSync(ownPath) && readFileSync(ownPath, 'utf8') === renderWindow(text, windowOf(existsSync(ownSettings) ? readFileSync(ownSettings, 'utf8') : null)),
-  'the kit\'s own harness-review workflow is the template with its settings file\'s window (node .harness/tools/review.mjs window --write), byte for byte');
+const ownUntil = existsSync(ownSettings) ? Date.parse(JSON.parse(readFileSync(ownSettings, 'utf8')).until) : NaN;
+ok(ownUntil > Date.now() ? existsSync(ownPath) && readFileSync(ownPath, 'utf8') === renderWindow(text, windowOf(readFileSync(ownSettings, 'utf8'))) : !existsSync(ownPath),
+  'K135: the kit\'s own harness-review workflow exists only while its settings file\'s window is ahead, and then is the template with that window, byte for byte');
 
 // --- its GitHub client, pinned before the clean-up that shares it (0.56.1): what it sends, how it answers
 const pinServer = async () => {
