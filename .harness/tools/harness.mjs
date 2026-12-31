@@ -8,7 +8,8 @@
 //   node .harness/tools/harness.mjs latest                    (print the newest released kit version)
 //   node .harness/tools/harness.mjs paths                     (every path the lock, or the lock committed at HEAD, lists: what an update PR stages)
 //   node .harness/tools/harness.mjs lanes                     (write the profile's chore_runner into the installed kit workflows, K063,
-//                                                              and the reviewer's end time into its workflow, K120)
+//                                                              and the reviewer's end time into its workflow, K120;
+//                                                              installs or removes that workflow as it is on or off, K134)
 //
 // Run from the project root (or pass --root <dir>). The kit comes from --from, or from the tag
 // v<version> of $HARNESS_KIT_REPO (default https://github.com/obidex/harness-kit).
@@ -21,7 +22,9 @@
 // `chore_runner` written into its lane expressions (K063, lib.mjs renderLane); the lock records the
 // file as written. After the profile's chore_runner changes, `lanes` rewrites them; `status` fails
 // until it has. The end time in .github/harness-review.json goes into harness-review.yml's job condition
-// the same way (K120, review.mjs renderWindow). A rollback below 0.56.0 writes plain templates and its schema refuses `chore_runner`:
+// the same way (K120, review.mjs renderWindow). That workflow is installed only while the file names an end
+// time still ahead (K134): otherwise update removes it, and `lanes`, run in the pull request that switches the
+// reviewer on, installs it again from .harness/review-workflow.yml. A rollback below 0.56.0 writes plain templates and its schema refuses `chore_runner`:
 // remove it and run `lanes` first. init with a lane already in the profile treats a plain copy of a
 // kit workflow as the project's own (a clash). Everything else is project-owned and never
 // written by update or rollback. init writes three project-owned files only when they are absent or
@@ -43,7 +46,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { walk, sha256, choreLane, renderLane, unrenderLane, laneIn, LANE_FILE_RE } from './lib.mjs';
-import { WORKFLOW_FILE as REVIEW_FILE, SETTINGS as REVIEW_SETTINGS, windowOf, windowIn, renderWindow, windowProblem } from './review.mjs';
+import { WORKFLOW_FILE as REVIEW_FILE, SETTINGS as REVIEW_SETTINGS, REVIEW_SPARE, windowOf, windowIn, renderWindow, windowAhead, reviewProblem } from './review.mjs';
 
 const [cmd, ...argv] = process.argv.slice(2);
 const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
@@ -51,7 +54,7 @@ const root = resolve(opt('--root') || '.');
 const KIT_REPO = process.env.HARNESS_KIT_REPO || 'https://github.com/obidex/harness-kit';
 const LOCK = '.harness/kit.lock.json';
 // project-owned files that live under .harness/: the kit never ships, writes or deletes them
-const OWNED_IN_HARNESS = new Set(['.harness/profile.json', LOCK, '.harness/audit-baseline.json', '.harness/checklist.json', '.harness/impossible.json']);
+const OWNED_IN_HARNESS = new Set(['.harness/profile.json', LOCK, '.harness/audit-baseline.json', '.harness/checklist.json', '.harness/impossible.json', '.harness/retired.json']);
 
 const die = (msg) => { console.error(`harness: ${msg}`); process.exit(1); };
 const say = (msg) => console.log(`harness: ${msg}`);
@@ -101,6 +104,9 @@ function fetchKit(version) {
   return { dir: tmp, version: v, commit: run('git', ['-C', tmp, 'rev-parse', 'HEAD']), source: KIT_REPO, cleanup() { rmSync(tmp, { recursive: true, force: true }); } };
 }
 
+// the first version that installs the reviewer's workflow only while it is switched on (K134)
+const ON_DEMAND_FROM = '0.114.0';
+
 /** The managed files a kit provides: destination path → source path. */
 function managedFrom(kitDir) {
   const out = {};
@@ -112,6 +118,8 @@ function managedFrom(kitDir) {
   for (const rel of walk(join(kitDir, '.harness/templates/workflows'))) {
     if (/^harness-[a-z0-9-]+\.ya?ml$/.test(rel)) out[`.github/workflows/${rel}`] = join(kitDir, '.harness/templates/workflows', rel);
   }
+  const review = join(kitDir, '.harness/templates/workflows', basename(REVIEW_FILE));
+  if (existsSync(review)) out[REVIEW_SPARE] = review;
   for (const rel of walk(join(kitDir, '.harness/templates/skills'))) out[`.claude/skills/${rel}`] = join(kitDir, '.harness/templates/skills', rel);
   return out;
 }
@@ -129,8 +137,8 @@ const reviewSettings = () => (existsSync(at(REVIEW_SETTINGS)) ? readFileSync(at(
 const rendered = (dest, template, lane) => { const t = renderLane(template, lane); return dest === REVIEW_FILE ? renderWindow(t, windowOf(reviewSettings())) : t; };
 /** A managed file's bytes as installed here. */
 const installed = (dest, src, lane) => (LANE_FILE_RE.test(dest) ? Buffer.from(rendered(dest, readFileSync(src, 'utf8'), lane)) : readFileSync(src));
-/** Why the installed reviewer workflow would not start as its settings file says, or null (K120). */
-const windowDrift = (lock) => (REVIEW_FILE in lock.files && existsSync(at(REVIEW_FILE)) ? windowProblem(readFileSync(at(REVIEW_FILE), 'utf8'), reviewSettings()) : null);
+/** Why the reviewer workflow here is not as its settings file says, or null (K120, K134). */
+const windowDrift = (lock) => reviewProblem(lock.files, existsSync(at(REVIEW_FILE)) ? readFileSync(at(REVIEW_FILE), 'utf8') : null, reviewSettings());
 // the first version that writes the profile's lane; an older install carries the plain templates
 const LANES_FROM = '0.56.0';
 const knowsLanes = (lock) => VERSION_RE.test(lock?.version || '') && cmpVer(lock.version, LANES_FROM) >= 0;
@@ -156,6 +164,9 @@ function removeEmptyDirs(dir) {
 /** Write the kit's managed files; remove ones the previous lock had that the new kit dropped. */
 function apply(kit, oldLock) {
   const files = managedFrom(kit.dir);
+  // a version before ON_DEMAND_FROM always carries the reviewer's workflow and keeps no spare copy of it
+  if (VERSION_RE.test(kit.version) && cmpVer(kit.version, ON_DEMAND_FROM) < 0) delete files[REVIEW_SPARE];
+  else if (!windowAhead(reviewSettings())) delete files[REVIEW_FILE];
   // a version before 0.56.0 knows no lane: its workflows go in as its templates are (K063)
   const lane = VERSION_RE.test(kit.version) && cmpVer(kit.version, LANES_FROM) < 0 ? null : projectLane();
   // A path the kit now claims that the project already holds, and the previous lock did not list,
@@ -337,6 +348,16 @@ switch (cmd) {
     if (d.length) die(`kit-managed files were edited in this project; restore them first:\n  ${d.join('\n  ')}`);
     const lane = projectLane();
     const done = [];
+    // the reviewer's workflow is here only while it is switched on (K134)
+    const on = REVIEW_SPARE in lock.files ? windowAhead(reviewSettings()) : null;
+    const add = on === true && !(REVIEW_FILE in lock.files) ? rendered(REVIEW_FILE, readFileSync(at(REVIEW_SPARE), 'utf8'), lane) : null;
+    if (add !== null && existsSync(at(REVIEW_FILE)) && readFileSync(at(REVIEW_FILE), 'utf8') !== add) die(`${REVIEW_FILE} is a project file where the kit installs its own; move or rename it first, nothing was changed`);
+    if (on === false && REVIEW_FILE in lock.files) {
+      rmSync(at(REVIEW_FILE), { force: true });
+      delete lock.files[REVIEW_FILE];
+      removeEmptyDirs(dirname(at(REVIEW_FILE)));
+      done.push(`${REVIEW_FILE} (removed: the reviewer is off)`);
+    }
     for (const p of Object.keys(lock.files).filter((f) => LANE_FILE_RE.test(f))) {
       const t = readFileSync(at(p), 'utf8');
       const out = rendered(p, unrenderLane(t), lane);
@@ -344,6 +365,13 @@ switch (cmd) {
       writeFileSync(at(p), out);
       lock.files[p] = sha256(Buffer.from(out));
       done.push(`${p} (${[renderLane(unrenderLane(t), lane) !== t && `${laneIn(t) ?? 'variables only'} → ${lane ?? 'variables only'}`, p === REVIEW_FILE && windowIn(out) !== windowIn(t) && `review window '${windowIn(t)}' → '${windowIn(out)}'`].filter(Boolean).join('; ')})`);
+    }
+    if (add !== null) {
+      mkdirSync(dirname(at(REVIEW_FILE)), { recursive: true });
+      writeFileSync(at(REVIEW_FILE), add);
+      lock.files[REVIEW_FILE] = sha256(Buffer.from(add));
+      lock.files = Object.fromEntries(Object.entries(lock.files).sort(([a], [b]) => a.localeCompare(b)));
+      done.push(`${REVIEW_FILE} (installed: the reviewer is on, window '${windowIn(add)}')`);
     }
     if (done.length) writeFileSync(at(LOCK), `${JSON.stringify(lock, null, 2)}\n`);
     say(`chore lane ${lane ? `'${lane}' from the profile, the variable CHORE_RUNNER overriding it when set` : 'from the variables only'}: ${done.length ? `rewrote ${done.length} kit workflow(s) and the lock:\n  ${done.join('\n  ')}` : 'every kit workflow already matches'}`);

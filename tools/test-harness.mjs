@@ -62,7 +62,8 @@ let r = boot(['init', '--version', v1, '--preset', 'web-app']);
 ok(r.status === 0, `init ${v1}: ${(r.stdout + r.stderr).trim().split('\n')[0]}`);
 const lock1 = JSON.parse(readFileSync(join(proj, '.harness/kit.lock.json'), 'utf8'));
 ok(lock1.version === v1 && lock1.commit === git(kitRepo, 'rev-parse', `v${v1}`), 'the lock records the version and the commit its tag points to');
-ok(['audit', 'scrub', 'inbox', 'stale', 'guard', 'wake', 'review'].every((w) => existsSync(join(proj, `.github/workflows/harness-${w}.yml`))), 'workflows installed from templates');
+ok(['audit', 'scrub', 'inbox', 'stale', 'guard', 'wake'].every((w) => existsSync(join(proj, `.github/workflows/harness-${w}.yml`))), 'workflows installed from templates');
+ok(!existsSync(join(proj, '.github/workflows/harness-review.yml')) && existsSync(join(proj, '.harness/review-workflow.yml')), 'K134: with the reviewer off (no settings file) its workflow is not installed, only the spare copy lanes would use');
 ok(!existsSync(join(proj, '.harness/templates')), 'templates are not copied into the project');
 ok(['.harness/tools/notify.mjs', '.harness/alerts.md'].every((f) => f in lock1.files) && /O10 Alerts\.\*\* Senders use `notify\.mjs` kinds/.test(readFileSync(join(proj, '.harness/owner-defaults.md'), 'utf8')), 'the alert standard is installed: notify.mjs, alerts.md and O10 in the loaded owner defaults');
 const od = readFileSync(join(proj, '.harness/owner-defaults.md'), 'utf8');
@@ -124,7 +125,7 @@ ok(r.status === 0 && res('A01') === 'PASS' && res('A04') === 'PASS', `audit on t
   x = a04();
   ok(x.result === 'FAIL' && /harness\.mjs lanes/.test(x.evidence), `A04 fails on the same mismatch (${x.result})`);
   x = lt(['lanes']);
-  ok(x.status === 0 && /rewrote 8 kit workflow/.test(x.stdout), `lanes writes the label into the eight chore workflows (harness-rerun joined them, K075) (${x.stdout.split('\n')[0]})`);
+  ok(x.status === 0 && /rewrote 7 kit workflow/.test(x.stdout), `lanes writes the label into the seven installed chore workflows (harness-rerun joined them, K075) (${x.stdout.split('\n')[0]})`);
   ok(/runs-on: \$\{\{ \(vars\.CHORE_RUNNER \|\| 'chores'\) \|\| vars\.RUNNER \|\| 'ubuntu-latest' \}\}/.test(wf('scrub')) && wf('sweep') === tpl('sweep'), 'scrub runs on the variable when set, else the profile\'s label; the long sweep is untouched');
   ok(lockOf().files['.github/workflows/harness-scrub.yml'] === hash(join(lp, '.github/workflows/harness-scrub.yml')) && lt(['status']).status === 0 && a04().result === 'PASS', 'the lock records the written file; status and A04 pass');
   ok(/# Runs on the chore lane \(CHORE_RUNNER, K059\)/.test(wf('scrub')), 'comment lines are left as they are');
@@ -133,18 +134,37 @@ ok(r.status === 0 && res('A01') === 'PASS' && res('A04') === 'PASS', `audit on t
   {
     // the reviewer's end time is written into its workflow's condition the same way (K120): turning it on without that is
     // caught on the pull request that does it (status and A04), never a reviewer that silently reviews nothing
-    const sf = join(lp, '.github/harness-review.json'), open = /updated_at < \('2026-12-22T20:59:00Z' \|\|/;
-    writeFileSync(sf, JSON.stringify({ until: '2026-12-22T23:59+03:00', command: 'owner, in a test' }));
+    const sf = join(lp, '.github/harness-review.json'), rv = join(lp, '.github/workflows/harness-review.yml');
+    const day = (n) => `${new Date(Date.now() + n * 86400000).toISOString().slice(0, 10)}T20:59:00Z`;
+    const until = day(10), later = day(20), open = new RegExp(`updated_at < \\('${until}' \\|\\|`);
+    const set = (u) => writeFileSync(sf, JSON.stringify({ until: u, command: 'owner, in a test' }));
+    set(until);
     const st = lt(['status']), au = a04();
-    ok(st.status === 1 && /on until 2026-12-22T20:59:00Z/.test(st.stdout) && /harness\.mjs lanes/.test(st.stdout) && au.result === 'FAIL' && /harness\.mjs lanes/.test(au.evidence), `a settings file that switches the reviewer on, with the workflow not rewritten, fails status and A04, which name the command (${au.evidence.slice(0, 120)})`);
+    ok(st.status === 1 && /is not installed/.test(st.stdout) && /harness\.mjs lanes/.test(st.stdout) && au.result === 'FAIL' && /harness\.mjs lanes/.test(au.evidence), `K134: a settings file that switches the reviewer on, with no workflow, fails status and A04, which name the command (${au.evidence.slice(0, 120)})`);
     x = lt(['lanes']);
-    ok(x.status === 0 && /review window '' → '2026-12-22T20:59:00Z'/.test(x.stdout) && open.test(wf('review')) && /'chores'\)/.test(wf('review')) && lt(['status']).status === 0 && a04().result === 'PASS', 'lanes writes the end time beside the lane, with the lock; status and A04 pass');
+    ok(x.status === 0 && /installed: the reviewer is on/.test(x.stdout) && open.test(wf('review')) && /'chores'\)/.test(wf('review')) && lockOf().files['.github/workflows/harness-review.yml'] === hash(rv) && lt(['status']).status === 0 && a04().result === 'PASS', 'K134: lanes installs the workflow with the end time and the lane, in the lock; status and A04 pass');
+    set(later);
+    ok(lt(['status']).status === 1 && /window is out of step/.test(a04().evidence) && lt(['lanes']).status === 0 && wf('review').includes(`'${later}'`) && lt(['status']).status === 0, 'K120: a moved end time is caught the same way and lanes writes it');
+    set(until); lt(['lanes']);
     git(lp, 'add', '-A'); git(lp, 'commit', '-q', '-m', 'window');
     x = lt(['update', '--version', v2]);
     const carried = x.status === 0 && open.test(wf('review')) && lt(['status']).status === 0;
     ok(carried && lt(['rollback']).status === 0 && open.test(wf('review')), 'an update and a rollback carry the window');
+    set('2020-01-01T00:00:00Z');
+    {
+      const up = join(work, 'lane-ended'); cpSync(lp, up, { recursive: true });
+      const u = tool(['update', '--version', v2], up);
+      ok(u.status === 0 && !existsSync(join(up, '.github/workflows/harness-review.yml')) && !('.github/workflows/harness-review.yml' in JSON.parse(readFileSync(join(up, '.harness/kit.lock.json'), 'utf8')).files) && tool(['status'], up).status === 0 && existsSync(join(up, '.github/harness-review.json')), 'K134: an update removes the workflow of an ended window through the lock and leaves the settings file');
+      rmSync(up, { recursive: true, force: true });
+    }
     rmSync(sf);
-    ok(lt(['lanes']).status === 0 && /updated_at < \('' \|\|/.test(wf('review')), 'without the settings file the window goes again');
+    x = lt(['lanes']);
+    ok(x.status === 0 && /removed: the reviewer is off/.test(x.stdout) && !existsSync(rv) && !('.github/workflows/harness-review.yml' in lockOf().files) && lt(['status']).status === 0, 'K134: without the settings file lanes takes the workflow out again');
+    mkdirSync(join(lp, '.github/workflows'), { recursive: true });
+    writeFileSync(rv, 'name: own\n'); set(until);
+    x = lt(['lanes']);
+    ok(x.status === 1 && /is a project file/.test(x.stderr) && readFileSync(rv, 'utf8') === 'name: own\n', 'lanes never overwrites a project\'s own file at that path');
+    rmSync(rv); rmSync(sf);
   }
   git(lp, 'add', '-A'); git(lp, 'commit', '-q', '-m', 'lane');
   x = lt(['update', '--version', v2]);
@@ -175,7 +195,7 @@ ok(r.status === 0 && res('A01') === 'PASS' && res('A04') === 'PASS', `audit on t
   ok(x.status === 1 && /not a runner label/.test(x.stderr) && wf('scrub') === before, 'a chore_runner GitHub could not use is refused and nothing is written');
   prof(undefined);
   x = lt(['lanes']);
-  ok(x.status === 0 && ['scrub', 'guard', 'audit', 'review', 'inbox', 'stale', 'wake'].every((w) => wf(w) === tpl(w)) && lt(['status']).status === 0, 'without chore_runner, lanes puts back the templates byte for byte (the variables alone decide again)');
+  ok(x.status === 0 && ['scrub', 'guard', 'audit', 'inbox', 'stale', 'wake'].every((w) => wf(w) === tpl(w)) && lt(['status']).status === 0, 'without chore_runner, lanes puts back the templates byte for byte (the variables alone decide again)');
   rmSync(lp, { recursive: true, force: true });
 }
 

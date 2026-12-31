@@ -268,3 +268,25 @@ check in the window. Try it first without `--post`: it prints the file and write
 What a project does not measure is left out, never written as zero. Waste has its own meter (`metrics.md` §4). A project
 that writes its own file keeps these names and may add `tests`, `waste` and `hourly`. **A host that builds every pushed
 branch** (a preview service) would build the data branch each day: switch builds off for `data/ci-stats` there first.
+
+## 9. Retiring something, and checks that run nothing (K134)
+
+**The pull request that retires a target** (a site, a host, a service, an app, a data store) **adds its entry to
+the project's `.harness/retired.json`** and takes out what still checks or runs against it:
+
+```json
+[ { "pattern": "old\\.example\\.org", "what": "the old site", "since": "2026-12-01", "decision": "D012",
+    "except": ["tests/redirects.test.mjs"] } ]
+```
+
+`tools/retired.mjs check`, a step of `harness-guard`, then fails any pull request whose workflows, CI lists
+(`.github/**`), profile, verify checks, `package.json`, test or check scripts, or a file one of those names,
+still match the pattern. Documents, `docs/`, decisions and the changelog are never read; `except` names a file
+that must keep the name, such as a test that the old address redirects. No entry, no failure.
+
+The daily "Stale work" issue also lists active workflows whose runs of the last 14 days were all skipped, or
+that have never run: fix the trigger or condition, or remove the workflow.
+
+**What runs before a pull request** (`precheck.mjs --run`): a profile command that a plain step of a workflow on
+every pull request runs word for word is left to CI (C31). Every other command, and the `verify` checks the
+change touches, still run first.

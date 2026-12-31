@@ -5,7 +5,7 @@
 //   node tools/test-precheck.mjs        exit 0 = every case held
 
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, cpSync, existsSync, statSync, appendFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { trialLine, auditFails, staleInstructions } from '../.harness/tools/trial.mjs';
@@ -267,6 +267,29 @@ rmSync(work, { recursive: true, force: true });
   git(q, 'checkout', '-q', '--', 'marker'); git(q, 'config', 'user.email', 'x@x');
   r = run();
   ok(r.status === 1 && /no usable identity/.test(r.stdout + r.stderr), '--run: a placeholder git identity is refused before anything runs');
+}
+
+// --- what CI already runs is left to it (K134, C31) ---------------------------------------------------------------
+{
+  const { ciLines, ciRuns } = await import('../.harness/tools/precheck.mjs');
+  const wf = (on, step = '- run: npm test', job = '') => [{ file: 'ci.yml', text: `on:${on}\njobs:\n  ci:\n    runs-on: x\n${job}    steps:\n      ${step.replace(/\n/g, '\n      ')}\n` }];
+  const runs = (w, c = 'npm test') => ciRuns(c, ciLines(w));
+  const PR = '\n  pull_request:\n  push:';
+  ok(runs(wf(PR)) === 'ci.yml' && runs(wf(' [push, pull_request]')) === 'ci.yml' && runs(wf(PR, "- if: steps.same.outputs.skip != 'true'\n  run: |\n    set -euo pipefail\n    npm test")) === 'ci.yml'
+    && runs(wf(PR, '- run: node a.mjs\n- run: node b.mjs'), 'node a.mjs && node b.mjs') === 'ci.yml', 'a command every pull request\'s CI runs, whole or step by step, counts');
+  ok(runs(wf('\n  pull_request:\n    branches: [main]')) === 'ci.yml' && runs(wf('\n  pull_request:\n    branches:\n      - main')) === 'ci.yml' && runs(wf('\n  pull_request:\n    branches: [release]')) === null, 'a branch filter counts only when it takes the default branch');
+  const not = [wf('\n  push:'), wf('\n  pull_request:\n    paths: [src/**]'), wf('\n  pull_request:\n    types: [labeled]'), wf(PR, '- run: npm test', "    if: github.event_name == 'push'\n"),
+    wf(PR, "- if: github.event_name == 'push'\n  run: npm test"), wf(PR, '- run: npm test\n  continue-on-error: true'), wf(PR, '- run: npm test || true'), wf(PR, '- run: npm test -- --only one'),
+    wf(PR, '- run: |\n    if [ -n "$X" ]; then\n    npm test\n    fi'), wf(PR, '- run: npm test\n  working-directory: sub'), wf(PR, '- run: >\n    npm\n    test')];
+  ok(not.every((w) => runs(w) === null) && runs(wf(PR, '- run: node a.mjs'), 'node a.mjs && node b.mjs') === null, 'no proof (not every pull request, a condition, a filter, a different command, a swallowed failure, one part only) means it runs here');
+  const q = join(mkdtempSync(join(tmpdir(), 'precheck-ci-')), 'run');
+  mkdirSync(join(q, '.harness'), { recursive: true }); mkdirSync(join(q, '.github/workflows'), { recursive: true });
+  writeFileSync(join(q, '.harness/profile.json'), JSON.stringify({ commands: { lint: 'true', test: 'echo full-suite-ran && false' } }));
+  writeFileSync(join(q, '.github/workflows/ci.yml'), 'on:\n  pull_request:\njobs:\n  ci:\n    runs-on: x\n    steps:\n      - run: echo full-suite-ran && false\n');
+  git(q, 'init', '-q', '-b', 'main'); git(q, 'config', 'user.name', 'T'); git(q, 'config', 'user.email', 't@e.com'); git(q, 'add', '-A'); git(q, 'commit', '-qm', 'a');
+  const r = node(q, [join(kit, '.harness/tools/precheck.mjs'), '--run', '--base', 'HEAD']);
+  ok(r.status === 0 && /test left to CI \(\.github\/workflows\/ci\.yml runs it/.test(r.stdout) && !/^full-suite-ran/m.test(r.stdout) && /^Ran: [0-9a-f]{7} lint OK$/m.test(r.stdout), '--run leaves that command to CI, and the Ran line names only what ran');
+  rmSync(dirname(q), { recursive: true, force: true });
 }
 
 console.log(`test-precheck: OK · ${n} checks`);

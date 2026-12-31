@@ -8,7 +8,8 @@
 //   node .harness/tools/precheck.mjs --run [--root <dir>]         before a pull request opens (K084): the checks above, a git
 //        identity, then the profile's lint, build and test commands on the committed HEAD; prints `Ran: <sha> ... OK`
 //        for the description, which harness-guard's `pre-pr` gate reads; with the profile's `verify` checks, also
-//        `verify.mjs run` for what this change touched (K085), and names the checklist items it fires (K087)
+//        `verify.mjs run` for what this change touched (K085), and names the checklist items it fires (K087). A
+//        command the pull request's own CI runs word for word is left to CI (C31, K134; `ciLines`)
 //
 // What it holds, for THIS change only (the working tree, the index and the commits since the default branch;
 // --base names another starting point, as the pull request's base in CI):
@@ -27,14 +28,14 @@
 //
 // Every problem is one plain line (what failed and the next step), on GitHub Actions also an error annotation.
 
-import { readFileSync, existsSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync, mkdirSync, chmodSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { load, folderFor, movedWordForWord, diffParts, problems as registerProblems, logPath } from './decisions.mjs';
 import { loadSet, budgetOf } from './load.mjs';
 import { footerLines } from './scrub.mjs';
-import { plainFail } from './lib.mjs';
+import { plainFail, parseYaml, triggers } from './lib.mjs';
 
 export const RULES = ['C17', 'O09'];
 const HOOK = (kind) => `#!/bin/sh
@@ -88,6 +89,45 @@ export function check({ root, base, git, read, texts = [] }) {
 export function commandsToRun(profile) {
   const c = profile?.commands || {};
   return ['lint', 'build', 'test'].filter((k) => typeof c[k] === 'string' && c[k].trim() && !/^none\b/i.test(c[k].trim())).map((k) => [k, c[k]]);
+}
+const squeeze = (s) => String(s).trim().replace(/\s+/g, ' ');
+/** The command lines every pull request's CI certainly runs, each with its workflow file. Only a plain step counts:
+ *  a workflow on every pull request into the default branch (no path filter, no branch filter leaving it out), a job with no `if`, a step whose `if` reads only
+ *  earlier steps' outputs, no continue-on-error, shell or working-directory, and a script with no branching, `||` or
+ *  `set +e`. Anything else is not proof, so the command runs here. */
+export function ciLines(workflows, branch = 'main') {
+  const out = new Map();
+  for (const { file, text } of workflows) {
+    if (/^\s*(-\s+)?run:\s*>/m.test(text) || /^defaults:|^\s{4}defaults:/m.test(text)) continue;
+    let wf;
+    try { wf = parseYaml(text); } catch { continue; }
+    if (!triggers(wf).includes('pull_request')) continue;
+    const on = (wf.on ?? wf['"on"'])?.pull_request;
+    if (on && typeof on === 'object' && (['paths', 'paths-ignore', 'branches-ignore'].some((k) => k in on) || ('branches' in on && !String(on.branches).split(/[\s,\[\]'"]+/).includes(branch)) || ('types' in on && !/synchronize/.test(String(on.types))))) continue;
+    for (const job of Object.values(wf.jobs || {})) {
+      if (!job || job.if || job['continue-on-error'] || !Array.isArray(job.steps)) continue;
+      for (const st of job.steps) {
+        if (!st?.run || st['continue-on-error'] || st.shell || st['working-directory']) continue;
+        if (st.if && /\b(github|env|vars|runner|matrix|needs|inputs|secrets|job)\.|\b(false|failure|cancelled)\b/.test(String(st.if))) continue;
+        const lines = String(st.run).split('\n').map(squeeze).filter((l) => l && !l.startsWith('#'));
+        if (lines.some((l) => /\|\||<<|\(\)|(^|[\s;&])(if|for|while|case|exit|return|function|set \+e)([\s;]|$)/.test(l))) continue;
+        for (const l of lines) if (!out.has(l)) out.set(l, file);
+      }
+    }
+  }
+  return out;
+}
+/** The workflow file that runs this command on every pull request (whole, or each `&&` part), or null. */
+export function ciRuns(command, lines) {
+  const whole = squeeze(command);
+  if (lines.has(whole)) return lines.get(whole);
+  const parts = /[;|()]/.test(whole) ? [] : whole.split('&&').map(squeeze);
+  return parts.length > 1 && parts.every((p) => lines.has(p)) ? [...new Set(parts.map((p) => lines.get(p)))].join(', ') : null;
+}
+/** The repository's workflows, as `ciLines` reads them. */
+function workflowsOf(root) {
+  const dir = join(root, '.github/workflows');
+  try { return readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).map((f) => ({ file: `.github/workflows/${f}`, text: readFileSync(join(dir, f), 'utf8') })); } catch { return []; }
 }
 /** The line a description carries once they passed. */
 export const ranLine = (sha, names) => `Ran: ${String(sha).slice(0, 7)} ${names.length ? names.join(' ') : 'precheck'} OK`;
@@ -144,7 +184,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     let profile = null;
     try { profile = JSON.parse(read('.harness/profile.json') || 'null'); } catch { /* reported by check() */ }
     const cmds = commandsToRun(profile);
+    const def = (git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']) || '').trim().replace(/^origin\//, '') || 'main';
+    const ci = ciLines(workflowsOf(root), def), ran = [];
     for (const [name, cmd] of cmds) {
+      const where = ciRuns(cmd, ci);
+      if (where) { console.log(`precheck: ${name} left to CI (${where} runs it on every pull request); run only what tests this change here (C31)`); continue; }
+      ran.push(name);
       const t = Date.now();
       try { execFileSync('bash', ['-c', cmd], { cwd: root, stdio: 'inherit' }); } catch {
         plainFail('precheck K084', `${name} failed (${cmd.slice(0, 120)}): fix it before the pull request opens`);
@@ -153,7 +198,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       console.log(`precheck: ${name} passed in ${((Date.now() - t) / 1000).toFixed(0)} s`);
     }
     // then the real thing for the kind of change (verify.mjs, K085), when the profile names its checks
-    const names = cmds.map(([n]) => n);
+    const names = ran;
     if (profile?.verify?.checks?.length) {
       let out = '';
       try { out = execFileSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'verify.mjs'), 'run', '--root', root, ...(opt('--base') ? ['--base', opt('--base')] : [])], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 26 }); } catch (e) {
