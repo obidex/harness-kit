@@ -3,7 +3,7 @@
 // no AI, no dependencies. The checks that already run record; one step on the default branch reads and keeps cards.
 //
 // Record (inside a check job; each prints one `LIMIT: {…}` line in the job's log):
-//   node limits.mjs run --name build-memory -- npm run build     the most of its heap any Node process of it used;
+//   node limits.mjs run --name build-memory -- npm run build     the heap its Node processes hold, against their limit;
 //                                                                exits with the command's own code
 //   node limits.mjs size --name app-size --limit-mb 250 --path .next/server [--path …]    what is on disk
 //   node limits.mjs note --name db-size --used 410 --limit 500 --unit MB                  a project's own number
@@ -28,7 +28,7 @@
 
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { constants, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ghClient, parseYaml, plainFail } from './lib.mjs';
@@ -66,7 +66,7 @@ export async function runMeasured(name, cmd, { env = process.env, stdio = 'inher
   for (const [s, f] of hooks) process.on(s, f);
   const code = await new Promise((done) => {
     child.on('error', (e) => { console.error(`limits: ${cmd[0]} did not start (${e.message})`); done(127); });
-    child.on('close', (c, sig) => done(c ?? (sig ? 128 : 1)));
+    child.on('close', (c, sig) => done(c ?? 128 + (constants.signals[sig] || 0)));
   });
   for (const [s, f] of hooks) process.off(s, f);
   const seen = [];
@@ -286,7 +286,6 @@ async function main(argv) {
   const [verb] = own;
   if (verb === 'run' || verb === 'size' || verb === 'note') {
     const name = opt('--name');
-    // a wrong name must not stop the build it wraps
     if (verb === 'run') {
       if (cut < 0 || !argv[cut + 1]) return usage('run needs a command after --');
       if (!NAME.test(name || '')) return usage('run needs --name');

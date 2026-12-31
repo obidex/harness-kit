@@ -7,8 +7,8 @@ Each version is the tag `v<version>` on this repository, never moved (K003). Pro
 
 No always-loaded text and no adapter changed, so no replay result.
 
-- **New `tools/limits.mjs`** (with `limits-probe.cjs`, `limits.md`): `run` records the most of its heap a build or
-  type check used against the process's own limit, `size` and `note` record a built size or a project's own number,
+- **New `tools/limits.mjs`** (with `limits-probe.cjs`, `limits.md`): `run` records the heap a build or
+  type check holds (read twice a second and at the end) against the process's own limit, `size` and `note` record a built size or a project's own number,
   `check` reads them and every job's minutes against `timeout-minutes`, and keeps one `feed-alert` card per limit at
   70% or more. A limit that cannot be read is "not measured".
 - **`harness-stale`** runs `check` daily (its reading stops after 90 seconds).

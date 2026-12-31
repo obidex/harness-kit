@@ -20,7 +20,8 @@ node <kit>/.harness/tools/limits.mjs size --name app-size --limit-mb 250 --path 
 
 Each prints one `LIMIT: {…}` line in the job's log; `run` ends with the command's own exit code. A project that
 does not install the kit fetches a released kit commit in the job, as `templates/upkeep.yml` does.
-`run` sees Node's own heap only: what a native tool holds (a compiler written in Go or Rust) is not in it, so
+`run` notes the heap twice a second while a process waits on its work and once as it ends, so a peak that a
+synchronous program dropped and collected before ending can read low. It sees Node's own heap only: what a native tool holds (a compiler written in Go or Rust) is not in it, so
 measure that with `note` instead of wrapping it.
 
 **Switching it on** (one pull request in the project): add `.github/limits.json`, wrap the steps above, and

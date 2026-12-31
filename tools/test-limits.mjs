@@ -13,12 +13,17 @@ const cli = (args, env = {}) => spawnSync(process.execPath, [TOOL, ...args], { e
 const line = (r) => JSON.parse(/^LIMIT: (.*)$/m.exec(r.stdout)[1]);
 
 // --- measuring: a planted low limit reads high, a roomy one reads low, and the command's own end stands
-const eat = 'let a=[];for(let i=0;i<30;i++)a.push(new Array(1e5).fill(i));a=null;for(let i=0;i<200;i++)new Array(1e5).fill(i)';
+// a synchronous program that ends holding its memory, as a type check does
+const eat = 'globalThis.a=[];for(let i=0;i<30;i++)a.push(new Array(1e5).fill(i))';
 const tight = line(cli(['run', '--name', 'build-memory', '--', process.execPath, '-e', eat], { NODE_OPTIONS: '--max-old-space-size=40' }));
 assert.ok(tight.used / tight.limit >= 0.3 && tight.limit < 200, JSON.stringify(tight));
 const roomy = line(cli(['run', '--name', 'build-memory', '--', process.execPath, '-e', eat], { NODE_OPTIONS: '--max-old-space-size=4096' }));
 assert.ok(roomy.used / roomy.limit < 0.1 && roomy.limit > 4000, JSON.stringify(roomy));
-assert.ok(tight.used >= 20, 'what was freed before the end still counts'); // ~24 MB held, then dropped
+assert.ok(tight.used >= 20, JSON.stringify(tight)); // ~24 MB held
+// memory held while the program waits and dropped before its end is caught by the clock
+const waits = 'let a=[];for(let i=0;i<30;i++)a.push(new Array(1e5).fill(i));setTimeout(()=>{a=null;for(let i=0;i<200;i++)new Array(1e5).fill(i)},1500)';
+const gone = line(cli(['run', '--name', 'build-memory', '--', process.execPath, '-e', waits], { NODE_OPTIONS: '--max-old-space-size=64' }));
+assert.ok(gone.used >= 20, JSON.stringify(gone));
 // a child process, a worker thread and a command that fails are all seen
 const deep = `require('child_process').execFileSync(process.execPath,['-e',${JSON.stringify(eat)}]);process.exit(3)`;
 const failed = cli(['run', '--name', 'build-memory', '--', process.execPath, '-e', deep], { NODE_OPTIONS: '--max-old-space-size=64' });
@@ -26,6 +31,12 @@ assert.equal(failed.status, 3);
 assert.ok(line(failed).used >= 20, failed.stdout);
 const worker = cli(['run', '--name', 'build-memory', '--', process.execPath, '-e', `new (require('worker_threads').Worker)(${JSON.stringify(eat)},{eval:true})`]);
 assert.ok(line(worker).used >= 20, worker.stdout);
+// a long, allocation-heavy command keeps its own exit code and reads near what it holds: the probe adds nothing that
+// grows with run time (a record of every collection crashed such a process at its end)
+const churn = 'const t=Date.now()+6000;let n=0;while(Date.now()<t){for(let i=0;i<1e4;i++)n+={a:[i,i,i]}.a.length}';
+const long = cli(['run', '--name', 'build-memory', '--', process.execPath, '-e', churn], { NODE_OPTIONS: '--max-old-space-size=48' });
+assert.equal(long.status, 0, long.stderr.slice(-600));
+assert.ok(line(long).used < 30, long.stdout);
 const none = line(cli(['run', '--name', 'build-memory', '--', 'true']));
 assert.equal(none.used, null);
 assert.equal(cli(['run', '--name', 'Bad Name', '--', 'true']).status, 2);

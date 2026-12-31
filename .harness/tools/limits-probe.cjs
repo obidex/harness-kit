@@ -9,8 +9,6 @@ try {
     const fs = require('node:fs');
     const { threadId } = require('node:worker_threads');
     const file = require('node:path').join(dir, `${process.pid}-${threadId}.json`);
-    const gc = v8.GCProfiler ? new v8.GCProfiler() : null; // records the heap before every collection, natively
-    if (gc) gc.start();
     let peak = 0, written = 0;
     const see = (n) => { if (n > peak) peak = n; };
     const write = () => {
@@ -22,11 +20,8 @@ try {
     };
     // a worker that is killed never says goodbye: keep what was seen while it ran
     setInterval(() => { try { const n = v8.getHeapStatistics().used_heap_size; if (n > written * 1.02) write(); } catch {} }, 500).unref();
-    process.on('exit', () => {
-      try {
-        if (gc) for (const s of gc.stop()?.statistics || []) see(s.beforeGC.heapStatistics.usedHeapSize);
-        write();
-      } catch {}
-    });
+    // at the end of a synchronous run (a type check) nothing was timed: what it used is still on the heap, for V8 does
+    // not sweep for a program that is leaving. Nothing here grows with the run: no record of each collection is kept.
+    process.on('exit', () => { try { write(); } catch {} });
   }
 } catch {}
