@@ -17,6 +17,8 @@ No always-loaded text and no adapter changed, so no replay result.
 - **Stale work** also lists workflows that run nothing (all skipped for 14 days, or never run); its job gets
   `actions: read`.
 
+- The kit's own copy of the ended reviewer workflow is removed.
+
 Checks: `check-kit`, every `test-*.mjs`.
 
 Trial: 4 of 4 projects green at 6c7782c581de
