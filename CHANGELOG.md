@@ -15,7 +15,7 @@ Always-loaded text changed (C20, C32): replay result `replay/results/0.118.0.jso
 
 Checks: `check-kit`, every `test-*.mjs`.
 
-TRIAL
+Trial: 3 of 3 projects green at 302415073871
 
 ## 0.117.0 · 2026-12-31 · a repair card at 70% of any limit a full check works under (K137)
 
