@@ -113,6 +113,13 @@
         "turn_budget": { "type": "integer", "minimum": 1, "default": 60 }
       }
     },
+    "screens": {
+      "description": "Optional (K134, .harness/screen-look.md). The files that make the screens people see: harness-guard's `look` gate asks a change to them for a `Look:` line and its `styles` gate counts their text sizes, corner sizes and hard-coded colours.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["paths"],
+      "properties": { "paths": { "type": "array", "items": { "type": "string" }, "minItems": 1 } }
+    },
     "chore_runner": {
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
@@ -212,7 +219,7 @@
       }
     },
     "gates": {
-      "description": "Optional (K084). Each gate's mode: off, observe (warns with what it would block; the default for every gate) or enforce (fails). Read from the base branch, so a pull request cannot change its own gate. harness-guard's gates: judge (a change to what judges it, or a weakened test, needs a `Review: <head sha> PASS` line), identity (every commit linked to a GitHub account), pre-pr (a `Ran: <sha> ... OK` line from `precheck.mjs --run`), stamp (K088: a `Verified: <sha> verify|rehearsal|review|none <what>` line saying how the change was checked). An enforce gate other than judge that blocked two earlier commits of a pull request lets the third pass, flagged in its log; a `Gate-reason: <gate>: <text>` line is logged with a block, never lifts it (K088). harness-rerun's gate (K086, K115): rounds (at three pushes in a row on which the same check failed, ask the builder to rethink its approach: enforce writes one comment; at six, hand the pull request over: enforce writes one comment and sets `wake`).",
+      "description": "Optional (K084). Each gate's mode: off, observe (warns with what it would block; the default for every gate) or enforce (fails). Read from the base branch, so a pull request cannot change its own gate. harness-guard's gates: judge (a change to what judges it, or a weakened test, needs a `Review: <head sha> PASS` line), identity (every commit linked to a GitHub account), pre-pr (a `Ran: <sha> ... OK` line from `precheck.mjs --run`), stamp (K088: a `Verified: <sha> verify|rehearsal|review|none <what>` line saying how the change was checked), and where `screens` is set look (K134: a `Look: <sha> PASS` line) and styles (K134: the screen files' counts never rise). An enforce gate other than judge that blocked two earlier commits of a pull request lets the third pass, flagged in its log; a `Gate-reason: <gate>: <text>` line is logged with a block, never lifts it (K088). harness-rerun's gate (K086, K115): rounds (at three pushes in a row on which the same check failed, ask the builder to rethink its approach: enforce writes one comment; at six, hand the pull request over: enforce writes one comment and sets `wake`).",
       "type": "object",
       "additionalProperties": { "enum": ["off", "observe", "enforce"] }
     },

@@ -187,6 +187,9 @@ checks read something a batch cannot carry (a review line naming the head commit
 or every batch goes red and splits down to single pull requests. `land.mjs` does nothing where the profile on the
 default branch does not enroll.
 
+**Screens (K134).** A batch that changes a screen gets one look, on the batch: whoever lands takes the pictures,
+puts the `Look:` line in the batch's description, and takes a held change out of it (`screen-look.md`).
+
 **A window.** `hands-land` in the control repository, dispatched by a host's clock at the project's windows (no
 schedule, K109), or by a session that wants a batch now (`repo` input); every dispatch shares one concurrency group,
 so two passes never overlap. One `land.mjs run` per enrolled repository:
