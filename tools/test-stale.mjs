@@ -307,13 +307,15 @@ ok(overdueHours({}) === 36 && overdueHours({ HARNESS_SCHEDULE_OVERDUE_HOURS: '48
 // workflows that run nothing (K134)
 {
   const NOW2 = Date.parse('2026-10-20T00:00:00Z'), old = '2026-09-01T00:00:00Z';
-  const w = (id, file, runs, o = {}) => ({ meta: { id, name: file, path: `.github/workflows/${file}`, state: 'active', created_at: old, ...o }, text: 'x', runs });
+  const w = (id, file, runs, o = {}, text = 'on:\n  push:\n') => ({ meta: { id, name: file, path: `.github/workflows/${file}`, state: 'active', created_at: old, ...o }, text, runs });
+  const lock = { meta: { id: 99, path: '.harness/kit.lock.json', state: 'disabled_manually' }, text: JSON.stringify({ files: { '.github/workflows/harness-sweep.yml': 'x', '.github/workflows/harness-guard.yml': 'x' } }), runs: [] };
   const skip = (at) => ({ event: 'push', status: 'completed', conclusion: 'skipped', created_at: at });
   wfs.push(w(11, 'skips.yml', [skip('2026-10-19T00:00:00Z'), skip('2026-10-10T00:00:00Z'), { ...skip('2026-10-01T00:00:00Z'), conclusion: 'success' }]), w(12, 'never.yml', []),
     w(13, 'works.yml', [skip('2026-10-19T00:00:00Z'), { ...skip('2026-10-18T00:00:00Z'), conclusion: 'success' }]), w(14, 'new.yml', [], { created_at: '2026-10-18T00:00:00Z' }),
-    w(15, 'quiet.yml', [skip('2026-09-02T00:00:00Z')]), w(16, 'harness-scrub.yml', [skip('2026-10-19T00:00:00Z')]), w(17, 'off.yml', [], { state: 'disabled_manually' }));
+    w(15, 'quiet.yml', [skip('2026-09-02T00:00:00Z')]), w(16, 'harness-scrub.yml', [skip('2026-10-19T00:00:00Z')]), w(17, 'off.yml', [], { state: 'disabled_manually' }),
+    w(18, 'by-hand.yml', [], {}, 'on:\n  workflow_dispatch:\n'), w(19, 'harness-sweep.yml', [], {}, 'on:\n  workflow_dispatch:\n'), w(20, 'harness-guard.yml', [skip('2026-10-19T00:00:00Z')]), lock);
   const idle = await idleWorkflows('o/r', NOW2);
-  ok(idle.map((x) => x.file).join() === 'skips.yml,never.yml' && /was skipped/.test(idle[0].why) && /never run/.test(idle[1].why), `all runs of 14 days skipped, or never run: listed; a new, working, switched-off or skips-by-design one is not (${JSON.stringify(idle)})`);
+  ok(idle.map((x) => x.file).join() === 'skips.yml,never.yml' && /was skipped/.test(idle[0].why) && /never run/.test(idle[1].why), `all runs of 14 days skipped, or never run: listed; a new, working, switched-off, skips-by-design, kit-locked or never-run dispatch-only one is not (${JSON.stringify(idle)})`);
   ok(render([], { idle }).includes('| `skips.yml` | every run of the last 14 days was skipped |') && !render([]).includes('Workflows to check'), 'the stale issue lists them, only when there are some');
   wfs.length = 0;
 }

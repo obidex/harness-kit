@@ -41,7 +41,8 @@
 //                    rewritten. A repository with no such issue, or with no merge since, has no row;
 //                    an issue already listed as a stale wait record keeps that one row
 // `report` also lists, in the same issue, the workflows that look like dead weight (K134): every run of the last
-// 14 days skipped, or a file older than that which has never run (idleWorkflows). Needs actions: read; without
+// 14 days skipped, or a file older than that which has never run (a dispatch-only one is never said to). Kit-managed
+// files are left out: the project cannot edit them (idleWorkflows). Needs actions: read; without
 // it that part is left out and said in the log.
 //
 // The data: the object `stale` in .harness/profile.json, or the file --config names (the same object at
@@ -64,7 +65,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseInbox, WAKE_BRANCHES } from './inbox.mjs';
-import { parseYaml, ghClient, ghPages } from './lib.mjs';
+import { parseYaml, triggers, ghClient, ghPages } from './lib.mjs';
 import { TOPICS, raise, resolveKey, store, telegram, opsBoard, localTime } from './notify.mjs';
 
 export const MARKER = '<!-- harness-stale -->';
@@ -365,19 +366,27 @@ export const IDLE_DAYS = 14;
 const SKIPS_BY_DESIGN = /\/harness-(scrub|rerun|inbox|wake)\.ya?ml$/;
 
 /** The active workflows whose runs of the last IDLE_DAYS were all skipped, and those that have never run
- * though GitHub has known them that long. One call each, over the newest 100 runs. */
+ * though GitHub has known them that long and something but a person starts them. One call each, over the newest
+ * 100 runs. A file the kit's lock lists is the kit's, never listed. */
 export async function idleWorkflows(repo, now = Date.now()) {
   const out = [], since = now - IDLE_DAYS * 86400000;
   const list = (await api('GET', `/repos/${repo}/actions/workflows?per_page=100`)).workflows || [];
+  const textOf = async (path) => {
+    try { return Buffer.from((await api('GET', `/repos/${repo}/contents/${path}`)).content || '', 'base64').toString('utf8'); } catch (e) { if (/answered 404/.test(e.message)) return null; throw e; }
+  };
+  // no lock (a repository that installs no kit) manages nothing; one that cannot be read stops the whole list
+  const locked = JSON.parse((await textOf('.harness/kit.lock.json')) || '{}').files || {};
   for (const w of list) {
-    if (w.state !== 'active' || !/^\.github\/workflows\/[^/]+\.ya?ml$/.test(w.path || '') || SKIPS_BY_DESIGN.test(w.path)) continue;
+    if (w.state !== 'active' || !/^\.github\/workflows\/[^/]+\.ya?ml$/.test(w.path || '') || w.path in locked || SKIPS_BY_DESIGN.test(w.path)) continue;
     const runs = (await api('GET', `/repos/${repo}/actions/workflows/${w.id}/runs?per_page=100`)).workflow_runs || [];
     const recent = runs.filter((r) => Date.parse(r.created_at) >= since);
     const why = !runs.length ? (Date.parse(w.created_at) < since ? 'it has never run' : null)
       : recent.length && recent.every((r) => r.conclusion === 'skipped') ? `every run of the last ${IDLE_DAYS} days was skipped` : null;
     if (!why) continue;
     // GitHub still lists a workflow whose file is gone
-    try { await api('GET', `/repos/${repo}/contents/${w.path}`); } catch (e) { if (/answered 404/.test(e.message)) continue; throw e; }
+    const text = await textOf(w.path);
+    if (text === null) continue;
+    if (!runs.length && triggers(parseYaml(text)).every((t) => t === 'workflow_dispatch' || t === 'workflow_call')) continue;
     out.push({ file: w.path.split('/').pop(), why });
   }
   return out;

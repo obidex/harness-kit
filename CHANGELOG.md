@@ -11,10 +11,11 @@ No always-loaded text and no adapter changed, so no replay result.
   `harness.mjs lanes` installs it again in the pull request that switches it on. A project that pins the kit loses one
   skipped run after every check.
 - **A new check needs one run**, not 20: it must still fail without the change (C08).
-- **`precheck --run`** leaves to CI the commands a pull request's CI already runs word for word.
+- **`ci_runs`** (new, optional profile key): `precheck --run` leaves to CI the commands it names, and says so.
+  Nothing declared, everything runs as before. A rollback below 0.114.0 refuses the key: remove it first.
 - **`.harness/retired.json`** (new, the project's own): `harness-guard` fails a workflow, profile command or test
   that still names something retired. Add the entry in the pull request that retires it (`ci.md` §9).
-- **Stale work** also lists workflows that run nothing (all skipped for 14 days, or never run); its job gets
+- **Stale work** also lists workflows that run nothing (all skipped for 14 days, or never run; not dispatch-only or kit-managed ones); its job gets
   `actions: read`.
 
 - The kit's own copy of the ended reviewer workflow is removed.

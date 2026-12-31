@@ -287,6 +287,7 @@ that must keep the name, such as a test that the old address redirects. No entry
 The daily "Stale work" issue also lists active workflows whose runs of the last 14 days were all skipped, or
 that have never run: fix the trigger or condition, or remove the workflow.
 
-**What runs before a pull request** (`precheck.mjs --run`): a profile command that a plain step of a workflow on
-every pull request runs word for word is left to CI (C31). Every other command, and the `verify` checks the
-change touches, still run first.
+**What runs before a pull request** (`precheck.mjs --run`): the profile's lint, build and test commands, and the
+`verify` checks the change touches. A project whose CI's required check runs one of those commands whole, on
+every pull request, may declare it (`"ci_runs": ["test"]` in the profile): precheck then leaves it to CI and
+prints that it did (C31). Nothing declared, everything runs.

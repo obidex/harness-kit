@@ -269,26 +269,25 @@ rmSync(work, { recursive: true, force: true });
   ok(r.status === 1 && /no usable identity/.test(r.stdout + r.stderr), '--run: a placeholder git identity is refused before anything runs');
 }
 
-// --- what CI already runs is left to it (K134, C31) ---------------------------------------------------------------
+// --- what CI runs is left to it, only as the project declares (K134, C31) -----------------------------------------
 {
-  const { ciLines, ciRuns } = await import('../.harness/tools/precheck.mjs');
-  const wf = (on, step = '- run: npm test', job = '') => [{ file: 'ci.yml', text: `on:${on}\njobs:\n  ci:\n    runs-on: x\n${job}    steps:\n      ${step.replace(/\n/g, '\n      ')}\n` }];
-  const runs = (w, c = 'npm test') => ciRuns(c, ciLines(w));
-  const PR = '\n  pull_request:\n  push:';
-  ok(runs(wf(PR)) === 'ci.yml' && runs(wf(' [push, pull_request]')) === 'ci.yml' && runs(wf(PR, "- if: steps.same.outputs.skip != 'true'\n  run: |\n    set -euo pipefail\n    npm test")) === 'ci.yml'
-    && runs(wf(PR, '- run: node a.mjs\n- run: node b.mjs'), 'node a.mjs && node b.mjs') === 'ci.yml', 'a command every pull request\'s CI runs, whole or step by step, counts');
-  ok(runs(wf('\n  pull_request:\n    branches: [main]')) === 'ci.yml' && runs(wf('\n  pull_request:\n    branches:\n      - main')) === 'ci.yml' && runs(wf('\n  pull_request:\n    branches: [release]')) === null, 'a branch filter counts only when it takes the default branch');
-  const not = [wf('\n  push:'), wf('\n  pull_request:\n    paths: [src/**]'), wf('\n  pull_request:\n    types: [labeled]'), wf(PR, '- run: npm test', "    if: github.event_name == 'push'\n"),
-    wf(PR, "- if: github.event_name == 'push'\n  run: npm test"), wf(PR, '- run: npm test\n  continue-on-error: true'), wf(PR, '- run: npm test || true'), wf(PR, '- run: npm test -- --only one'),
-    wf(PR, '- run: |\n    if [ -n "$X" ]; then\n    npm test\n    fi'), wf(PR, '- run: npm test\n  working-directory: sub'), wf(PR, '- run: >\n    npm\n    test')];
-  ok(not.every((w) => runs(w) === null) && runs(wf(PR, '- run: node a.mjs'), 'node a.mjs && node b.mjs') === null, 'no proof (not every pull request, a condition, a filter, a different command, a swallowed failure, one part only) means it runs here');
+  const { leftToCi } = await import('../.harness/tools/precheck.mjs');
+  const { validateSchema } = await import('../.harness/tools/lib.mjs');
+  const schema = JSON.parse(readFileSync(join(kit, '.harness/profile.schema.json'), 'utf8')), example = JSON.parse(readFileSync(join(kit, 'examples/profile.example.json'), 'utf8'));
+  const valid = (ci) => validateSchema(schema, { ...example, ci_runs: ci }).length === 0;
+  ok(valid(['lint', 'test']) && !valid(['install']) && !valid('test') && leftToCi({}).length === 0 && leftToCi({ ci_runs: 'test' }).length === 0, 'the schema takes lint, build and test in ci_runs; nothing declared leaves nothing');
   const q = join(mkdtempSync(join(tmpdir(), 'precheck-ci-')), 'run');
   mkdirSync(join(q, '.harness'), { recursive: true }); mkdirSync(join(q, '.github/workflows'), { recursive: true });
-  writeFileSync(join(q, '.harness/profile.json'), JSON.stringify({ commands: { lint: 'true', test: 'echo full-suite-ran && false' } }));
+  const prof = (extra) => writeFileSync(join(q, '.harness/profile.json'), JSON.stringify({ commands: { lint: 'true', test: 'echo full-suite-ran && false' }, ...extra }));
+  const go = () => { git(q, 'add', '-A'); git(q, 'commit', '-qm', 'x'); return node(q, [join(kit, '.harness/tools/precheck.mjs'), '--run', '--base', 'HEAD']); };
   writeFileSync(join(q, '.github/workflows/ci.yml'), 'on:\n  pull_request:\njobs:\n  ci:\n    runs-on: x\n    steps:\n      - run: echo full-suite-ran && false\n');
-  git(q, 'init', '-q', '-b', 'main'); git(q, 'config', 'user.name', 'T'); git(q, 'config', 'user.email', 't@e.com'); git(q, 'add', '-A'); git(q, 'commit', '-qm', 'a');
-  const r = node(q, [join(kit, '.harness/tools/precheck.mjs'), '--run', '--base', 'HEAD']);
-  ok(r.status === 0 && /test left to CI \(\.github\/workflows\/ci\.yml runs it/.test(r.stdout) && !/^full-suite-ran/m.test(r.stdout) && /^Ran: [0-9a-f]{7} lint OK$/m.test(r.stdout), '--run leaves that command to CI, and the Ran line names only what ran');
+  git(q, 'init', '-q', '-b', 'main'); git(q, 'config', 'user.name', 'T'); git(q, 'config', 'user.email', 't@e.com');
+  prof({});
+  let r = go();
+  ok(r.status === 1 && /^full-suite-ran/m.test(r.stdout), '--run: with nothing declared every command runs, whatever the workflows say');
+  prof({ ci_runs: ['test'] });
+  r = go();
+  ok(r.status === 0 && /test left to CI, not run here \(the profile's ci_runs names it: echo full-suite-ran/.test(r.stdout) && !/^full-suite-ran/m.test(r.stdout) && /^Ran: [0-9a-f]{7} lint OK$/m.test(r.stdout), '--run leaves a declared command to CI, says which, and the Ran line names only what ran');
   rmSync(dirname(q), { recursive: true, force: true });
 }
 
