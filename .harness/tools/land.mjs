@@ -38,6 +38,9 @@
 //      out; then the batch pull request
 //      `Land: #a #b …` (its body lists them, then the markers, then the profile's `landing.pr_body_lines`), and
 //      auto-merge (squash) on it. A refused auto-merge is printed and left to the project's coordinator or the next pass.
+//      A pull request that carries a database migration (K132, `isMigration`) is never batched: once green it is
+//      labelled `land-migration`, loses `land` and gets one comment, and `adopt_reviewed` leaves it alone. It merges
+//      on its own gates. One whose file list cannot be read whole waits, labelled.
 // Urgent fixes (security, an outage, a red default branch, data loss) never wait for a window: they keep auto-merge
 // and carry no `land` label, and this tool never touches them.
 //
@@ -53,6 +56,7 @@ import { checksState } from './hands.mjs';
 export const LABEL = 'land';
 export const CONFLICT = 'land-conflict';
 export const BLOCKED = 'land-blocked';
+export const MIGRATION = 'land-migration';
 export const PREFIX = 'land/';
 /** The branch names this tool makes, and the only `land/*` branches it ever deletes: `land/<yyyymmdd>-<hhmm>[ss]`. */
 export const OWN = /^land\/\d{8}-\d{4}(\d{2})?$/;
@@ -60,6 +64,12 @@ export const CAP = 20;
 /** Hours an unlabelled finished pull request must have had no activity before it is taken as nobody's (K129). */
 export const IDLE_HOURS = 2;
 const GOOD = new Set(['success', 'skipped', 'neutral']);
+/** GitHub lists at most this many files of a pull request. */
+const FILES_MAX = 3000;
+
+/** Is this path a database migration? A file under a `migrations/`, `migration/` or `migrate/` directory, Alembic's
+ *  `versions/`, or Drizzle's `drizzle/*.sql`. Wide on purpose: a false match only means the pull request lands alone. */
+export const isMigration = (path) => /(^|\/)(migrations?|migrate)\/|(^|\/)alembic\/versions\/|(^|\/)drizzle\/[^/]+\.sql$/i.test(String(path ?? ''));
 
 // --- the markers a batch body carries -------------------------------------------------------------------------
 /** `<!-- land-batch: 12@<sha> 15@<sha> -->` and `<!-- land-next: 18 20; 21 -->` → { prs: [{ number, sha }], next: [[18, 20], [21]] }, or null. */
@@ -361,6 +371,17 @@ export async function pass(gh, repo, { dry = false, bot, now = Date.now(), log =
     records.set(p.number, got);
     return got;
   };
+  const carried = new Map();
+  /** The migration files a pull request adds, changes, removes or moves at `p.head.sha`; null when GitHub cannot list
+   *  them all or the head moved while they were read (unknown is never batched). */
+  const migrationsOf = async (p) => {
+    if (carried.has(p.number)) return carried.get(p.number);
+    const { items } = await ghPages((m, x) => read(x), `/repos/${repo}/pulls/${p.number}/files`, { max: FILES_MAX / 100 });
+    const now2 = await read(`/repos/${repo}/pulls/${p.number}`);
+    const got = items.length >= FILES_MAX || now2?.head?.sha !== p.head.sha ? null : [...new Set(items.flatMap((f) => [f.filename, f.previous_filename]).filter(isMigration))];
+    carried.set(p.number, got);
+    return got;
+  };
   const checked = new Map();
   if (enrolled.adopt) {
     // one a batch already landed at this commit (a person reopened it since) is never taken again
@@ -369,6 +390,8 @@ export async function pass(gh, repo, { dry = false, bot, now = Date.now(), log =
       if (queued.has(p.number) || landed.has(`${p.number}@${p.head.sha}`) || !adoptable(p, { base, repo: full, trusted: enrolled.trusted, now })) continue;
       const c = await checksOf(read, repo, p.head.sha);
       if (headState(c.runs, c.statuses, required) !== 'green') continue;
+      const files = await migrationsOf(p);
+      if (!files || files.length) { say(`land: ${repo}: #${p.number} not taken in: ${files ? 'it carries a database migration' : 'its files could not all be read'}`); continue; }
       const r = await write(`label ${LABEL} on #${p.number} (green, reviewed at ${sha7(p.head.sha)}, idle ${IDLE_HOURS} h)`, 'POST', `/repos/${repo}/issues/${p.number}/labels`, { labels: [LABEL] });
       if (r.ok) { queued.set(p.number, p); checked.set(p.number, c); }
     }
@@ -386,6 +409,17 @@ export async function pass(gh, repo, { dry = false, bot, now = Date.now(), log =
     const { runs, statuses } = checked.get(p.number) || await checksOf(read, repo, p.head.sha);
     const st = headState(runs, statuses, required);
     if (st !== 'green') { skip(p, st === 'red' ? `its checks failed (${failedChecks(runs, statuses, required).join(', ') || 'red'})` : 'its checks have not all finished'); continue; }
+    const files = await migrationsOf(p);
+    if (!files) { skip(p, 'its files could not all be read, so a database migration cannot be ruled out: merge it on its own gates'); continue; }
+    if (files.length) {
+      skip(p, `it carries a database migration (${files[0]}): it merges on its own gates`);
+      // the comment first: once `land` is off no pass looks again, so a failed comment must leave it on
+      const told = await write(`comment on #${p.number}: carries a migration`, 'POST', `/repos/${repo}/issues/${p.number}/comments`, { body: `Not batched: this pull request carries a database migration (${files.slice(0, 5).map((f) => `\`${f.replace(/[`<>\r\n]/g, '')}\``).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}). It lands on its own: merge it on its own gates. Labelled \`${MIGRATION}\`, and \`${LABEL}\` is off.` });
+      if (!told.ok) continue;
+      await write(`label ${MIGRATION} on #${p.number}`, 'POST', `/repos/${repo}/issues/${p.number}/labels`, { labels: [MIGRATION] });
+      await unlabel(p, [LABEL, CONFLICT]);
+      continue;
+    }
     fit.push(p);
   }
   if (!fit.length) return end('NOTHING', candidates.length ? `${candidates.length} labelled ${LABEL}, none ready` : `no pull request labelled ${LABEL}`, 0);
@@ -416,7 +450,7 @@ export async function pass(gh, repo, { dry = false, bot, now = Date.now(), log =
     await write(`delete branch ${ref}`, 'DELETE', `/repos/${repo}/git/refs/heads/${ref.split('/').map(encodeURIComponent).join('/')}`, undefined, { expect: [404, 422] });
     return end('NOTHING', 'no labelled pull request added a commit (each conflicts or is already on the default branch)', 0);
   }
-  for (const p of inn) await unlabel(p, [CONFLICT]);
+  for (const p of inn) await unlabel(p, [CONFLICT, MIGRATION]);
   const t = title(inn.map((p) => p.number));
   const opened = await write(`batch ${t} (${ref})`, 'POST', `/repos/${repo}/pulls`, { title: t, head: ref, base, body: body(inn, base, rest, enrolled.lines), maintainer_can_modify: false }, { opened: true });
   if (!opened.ok) return end('FAILED', `the batch pull request was not opened; branch ${ref} is deleted by the next pass`, 1);
@@ -441,7 +475,7 @@ export async function status(gh, repo, { bot, log = console.log } = {}) {
   const newest = [...closed, ...batches].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.number - a.number)[0];
   const next = newest ? parseBatch(newest.body).next : [];
   log(`land: ${repo}: queued split groups: ${next.map((g) => g.map((x) => `#${x}`).join(' ')).join(' | ') || 'none'}`);
-  log(`land: ${repo}: blocked (${BLOCKED}): ${list(BLOCKED)}; conflicted (${CONFLICT}): ${list(CONFLICT)}`);
+  log(`land: ${repo}: blocked (${BLOCKED}): ${list(BLOCKED)}; conflicted (${CONFLICT}): ${list(CONFLICT)}; own landing (${MIGRATION}): ${list(MIGRATION)}`);
   return { code: 0 };
 }
 

@@ -8,7 +8,7 @@
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { pass, status, enrolledRepos, parseBatch, markers, withNext, halves, pick, title, plain, body, headState, isBatch, adoptable, settledAt, main, stuckLimit, CLOSES } from '../.harness/tools/land.mjs';
+import { pass, status, enrolledRepos, parseBatch, markers, withNext, halves, pick, title, plain, body, isMigration, headState, isBatch, adoptable, settledAt, main, stuckLimit, CLOSES } from '../.harness/tools/land.mjs';
 import { parseYaml, validateSchema } from '../.harness/tools/lib.mjs';
 import { controlProblems } from '../.harness/tools/hands.mjs';
 import { verdict as groupOf } from '../.harness/tools/actions.mjs';
@@ -32,7 +32,7 @@ const running = (name = 'ci-ok') => [{ id: 3, name, status: 'in_progress', concl
 const profile = (landing) => ({ content: Buffer.from(JSON.stringify({ project: {}, ...(landing === undefined ? {} : { landing }) })).toString('base64') });
 
 function fake(s) {
-  const st = { open: [], closed: [], checks: {}, details: {}, refs: [], conflicts: new Set(), already: new Set(), down: false, required: [], landing: { batches: true }, gqlFails: false, failWrite: null, comments: {}, events: {}, ...s };
+  const st = { open: [], closed: [], files: {}, checks: {}, details: {}, refs: [], conflicts: new Set(), already: new Set(), down: false, required: [], landing: { batches: true }, gqlFails: false, failWrite: null, comments: {}, events: {}, ...s };
   const writes = [], gql = [];
   const fail = (status, msg = 'no') => { const e = new Error(`answered ${status}: ${msg}`); e.status = status; throw e; };
   const call = async (method, path, data) => {
@@ -57,6 +57,10 @@ function fake(s) {
       return st.closed;
     }
     if ((m = p.match(/^\/repos\/o\/r\/pulls\/(\d+)$/))) return st.details[m[1]] || [...st.open, ...st.closed].find((x) => x.number === Number(m[1])) || fail(404);
+    if ((m = p.match(/^\/repos\/o\/r\/pulls\/(\d+)\/files$/))) {
+      const page = Number(u.searchParams.get('page') || 1);
+      return (st.files[m[1]] || []).slice((page - 1) * 100, page * 100).map((f) => (typeof f === 'string' ? { filename: f } : f));
+    }
     if ((m = p.match(/^\/repos\/o\/r\/commits\/(\w+)\/check-runs$/))) return { check_runs: st.checks[m[1]] || [] };
     if ((m = p.match(/^\/repos\/o\/r\/commits\/(\w+)\/statuses$/))) return [];
     if ((m = p.match(/^\/repos\/o\/r\/issues\/(\d+)\/comments$/))) return st.comments[m[1]] || [];
@@ -381,5 +385,34 @@ const w = (f, method, re) => f.writes.filter((x) => x.method === method && re.te
   const b = await go(s('2026-12-23T12:00:00Z'), { now: late });
   ok(b.word === 'GREEN' && b.code === 0, 'a batch opened long ago whose checks went green 4 hours ago is not stuck: the clock starts at green');
   ok(settledAt([], []) === null && settledAt([{ completed_at: null }], [{ updated_at: '2026-12-23T10:00:00Z' }]) === Date.parse('2026-12-23T10:00:00Z'), 'when the checks settled is their latest finish; none known falls back to the batch\'s opening');
+}
+// --- database migrations land on their own (K132) ----------------------------------------------------------------
+{
+  const yes = ['supabase/migrations/20260101_a.sql', 'prisma/migrations/x/migration.sql', 'db/migrate/1_a.rb', 'src/main/resources/db/migration/V1__a.sql', 'app/Migrations/0001.py', 'alembic/versions/ab_c.py', 'drizzle/0001_a.sql', 'migrations/0002.js'];
+  const no = ['src/migrationHelper.ts', 'docs/migrations.md', 'supabase/functions/a.ts', 'db/seed.sql', 'drizzle.config.ts', 'src/drizzle/schema.ts', undefined];
+  ok(yes.every(isMigration) && no.every((f) => !isMigration(f)), 'the common migration folders are recognised, look-alike paths are not');
+  const two = (extra = {}) => fake({ open: [pr(1), pr(2)], checks: { [sha('h1')]: green(), [sha('h2')]: green() }, files: { 1: ['src/a.ts'], 2: ['src/b.ts', 'supabase/migrations/1.sql'] }, ...extra });
+  const f = two();
+  const r = await go(f);
+  ok(r.word === 'OPENED' && w(f, 'POST', /\/merges$/).map((x) => x.data.head).join() === sha('h1') && w(f, 'POST', /\/pulls$/)[0]?.data.title === 'Land: #1', 'a pull request with a migration stays out of the batch; the rest land');
+  ok(w(f, 'POST', /\/issues\/2\/labels$/)[0]?.data.labels[0] === 'land-migration' && w(f, 'DELETE', /\/issues\/2\/labels\/land$/).length === 1 && w(f, 'POST', /\/issues\/2\/comments$/)[0]?.data.body.includes('`supabase/migrations/1.sql`'), 'it is labelled land-migration, loses land, and one comment names the file');
+  const mute = two({ failWrite: (m, p) => p.endsWith('/issues/2/comments') });
+  const q = await go(mute);
+  ok(q.code === 1 && w(mute, 'DELETE', /\/issues\/2\/labels\/land$/).length === 0 && !w(mute, 'POST', /\/merges$/).some((x) => x.data.head === sha('h2')), 'a failed comment leaves land on, so the next pass says it, and still does not batch it');
+  for (const [what, file] of [['renamed out of migrations/', { filename: 'old/1.sql', previous_filename: 'db/migrations/1.sql' }], ['on the second page of files', 'db/migrations/9.sql']]) {
+    const files = typeof file === 'string' ? [...Array.from({ length: 100 }, (_, i) => `src/${i}.ts`), file] : [file];
+    const g = fake({ open: [pr(2)], checks: { [sha('h2')]: green() }, files: { 2: files } });
+    ok((await go(g)).word === 'NOTHING' && w(g, 'POST', /\/(merges|git\/refs)$/).length === 0, `a migration ${what} is found`);
+  }
+  const big = fake({ open: [pr(2)], checks: { [sha('h2')]: green() }, files: { 2: Array.from({ length: 3000 }, (_, i) => `src/${i}.ts`) } });
+  const b = await go(big);
+  ok(b.word === 'NOTHING' && big.writes.length === 0 && /could not all be read/.test(b.out), 'more files than GitHub lists: it waits, nothing written');
+  const pushed = fake({ open: [pr(2)], checks: { [sha('h2')]: green() }, details: { 2: pr(2, { head: { ref: 'feat-2', sha: sha('newer'), repo: repoObj } }) } });
+  ok((await go(pushed)).word === 'NOTHING' && pushed.writes.length === 0, 'a head that moved while its files were read waits');
+  const own = fake({ open: [pr(2, { labels: [], user: { login: 'me', id: 7 }, updated_at: '2026-12-23T07:00:00Z', body: `Review: ${sha('h2').slice(0, 7)} PASS` })], checks: { [sha('h2')]: green() }, files: { 2: ['db/migrate/1.rb'] } });
+  const call = own.gh.call;
+  own.gh.call = async (m, p, d) => (m === 'GET' && p.startsWith(`/repos/${R}/contents/`) ? { content: Buffer.from(JSON.stringify({ trusted_actors: [{ id: 7 }], landing: { batches: true, adopt_reviewed: true } })).toString('base64') } : call(m, p, d));
+  const a = await go(own);
+  ok(a.word === 'NOTHING' && own.writes.length === 0 && /#2 not taken in: it carries a database migration/.test(a.out), 'adopt_reviewed never labels one land');
 }
 console.log(`test-land: ${n} cases held`);
