@@ -60,9 +60,9 @@ thread; the price is its proxy, and M2 below turns it into points of the week.
 | The table's price is far from what the allowance page shows | name the gap; a thread the worker missed, or work outside cloud threads (a laptop, Cowork), is not in the records |
 | The window is wider than one day | start the worker with the earlier `--from`; `table --to` cuts the end |
 
-## Files no thread opened (monthly, K125)
+## Files no thread opened (on demand, K125, K138)
 
-The first Platform coordinator run of a month lists, for the month before, every Markdown file of its clones that
+When the owner's plan asks, a coordinator lists, for the month before, every Markdown file of its clones that
 none of its last 20 threads opened. Plain code (`opened.mjs`) makes the list; the paging worker only fetches pages.
 Always-loaded files are left out (every thread has them), and so is `docs/project-instructions.md` (K123); decision records are counted, never listed; a kit file
 opened in any copy is opened. It is a list of candidates, not a delete: a file in three lists in a row is a candidate

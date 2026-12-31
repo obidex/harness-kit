@@ -52,12 +52,12 @@ Installed in each project as a pinned copy (K001). Layers, not systems:
 | Screen look (K134, a trial): pictures of every changed screen, a fresh reviewer who sees only them, a `Look:` line, and a count of styles that may not rise | `screen-look.md`, `tools/screen-look.mjs`, guard gates `look` and `styles` | Lookup; tool run, never loaded |
 | The test playground (K114): slow-internet mode (`SLOW_NET`, a local proxy) and one fresh test login per staff role | `playground.md`, `tools/slow-net.mjs`, `tools/test-logins.mjs` | Lookup; tools run, never loaded |
 | Kit skills: `correct` (C19 prevention ladder), `inbox` (O14 requests) | `templates/skills/<name>/`, installed as `.claude/skills/<name>/` | Loaded when named |
-| Papercuts (C28, K070): one short report per fight with a tool, skill or rule; a weekly digest and cards for the top three | `papercuts.md`, `tools/papercut.mjs` | Lookup; tool run, never loaded |
+| Papercuts (C28, K070): one short report per fight with a tool, skill or rule; an on-demand digest | `papercuts.md`, `tools/papercut.mjs` | Lookup; tool run, never loaded |
 | Owner pull-ins (C19, K113): one entry per pull-in with its cause and its fix; counted weekly against a target of about one | `owner-pulls.md`, `tools/owner-pulls.mjs` | Lookup; tool run, never loaded |
 | Read-only lookups (K070): the state note and a failed log through a Haiku worker, the queue and papercut table by script | `lookups.md` | Lookup |
 | Runbook and skill linter (K070): numbered steps, a command and a check per step, a failure table, for every `SKILL.md` and file marked `<!-- runbook -->` | `tools/steps.mjs` | Run, never loaded |
 | Where the allowance goes (K072): price-weighted use by model, role and trigger from the threads' session records | `usage.md`, `tools/usage.mjs` | Lookup; tool run, never loaded |
-| Files no thread opened (K125): the monthly list of Markdown files no recent thread read, from the same records, in plain code | `usage.md`, `tools/opened.mjs` | Lookup; tool run, never loaded |
+| Files no thread opened (K125): the on-demand list of Markdown files no recent thread read, from the same records, in plain code | `usage.md`, `tools/opened.mjs` | Lookup; tool run, never loaded |
 | The usage guard (K118): may a session start more work now, and which; GitHub's hourly budget (one per account, shared by every AI session), the feed's allowances and runners; unchanged GitHub answers read free (ETag), the secondary limit waited out | `github-budget.md`, `tools/budget.mjs` | Lookup; tool run, never loaded |
 
 `VERSION` is the kit version a project pins (imported by `CLAUDE.md`); cards record it. In a project,

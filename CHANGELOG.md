@@ -10,7 +10,8 @@ Always-loaded text changed (C20, C32): replay result `replay/results/0.118.0.jso
 - **C32** no longer starts the next backlog item by itself. Only work the owner's current plan ranks starts, within
   its thread limit; no timer, audit or refill makes work. Security, backups, real breakages and the usage-limit
   guard stay. `bulk.md`, `wake.md`, `upkeep.md` and the catalogue say the same.
-- **Weekly upkeep** takes no backlog item by itself.
+- **Weekly upkeep** takes no backlog item by itself. The **papercut digest** and the **unopened-files list** run
+  only on demand, and a digest files no cards by itself.
 
 Checks: `check-kit`, every `test-*.mjs`.
 
