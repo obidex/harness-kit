@@ -13,7 +13,7 @@ No always-loaded text and no adapter changed, so no replay result.
 
 Checks: `check-kit`, every `test-*.mjs`.
 
-TRIAL
+Trial: 3 of 3 projects green at d6d8a2adfacb
 
 ## 0.118.0 · 2026-12-31 · no hill climb: only the owner's plan starts work (K138)
 
