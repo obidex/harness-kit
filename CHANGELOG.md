@@ -6,7 +6,7 @@ Each version is the tag `v<version>` on this repository, never moved (K003). Pro
 ## 0.113.0 · 2026-12-31 · stale rules and dead checks out (K133)
 
 Always-loaded text (C14, C16) and the adapter (A06, A09, A10, A23) changed: the replay result
-`replay/results/0.113.0.json` is owed on the final text, after review (`replay/README.md`).
+`replay/results/0.113.0.json`, 40 of 40, run on the reviewed text (one fresh headless agent per task, no other context).
 
 - **`hands-keep`**: an auto-merge pull request that only lags its base is no longer updated, so its checks are not run
   again; only one GitHub holds as behind, or one a check failed for being behind (K109). Scheduled every 6 hours, not
