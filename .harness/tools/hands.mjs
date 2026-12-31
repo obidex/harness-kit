@@ -402,6 +402,7 @@ async function keepRepo(repo, opts, log, auto = false) {
 
 // --- keeping auto-merge PRs current (K098) ----------------------------------------------------------
 // A repository whose settings file says `keep: { auto_merge: true }` has its other auto-merge PRs kept too.
+// Only a PR an up-to-date rule holds ("behind"), or one a check failed for being behind, is updated (K133).
 // Under the strict rule every merge sends the rest "behind", and each update reruns the checks, so they go
 // one at a time: while one PR is up to date with its checks running (or about to merge), the others wait; then
 // the oldest behind one whose required checks did not fail (or failed only while it was already behind, K109) is updated. A conflicted or red PR is its owner's
@@ -464,15 +465,17 @@ export function staleRed(runs = [], statuses = [], required = [], moved = []) {
  * (`behind`: commits its base has that it lacks; `checks`: checksState of its head; `stale`: a red head that
  * was already behind when it failed, staleRed, which counts as behind and not red). Returns
  * `{ action: 'wait', pr }` while one is up to date and its checks run, or passed with nothing else holding it
- * (auto-merge is about to merge it), `{ action: 'update', pr }` for the oldest behind one that is not conflicted or red, or
- * `{ action: 'none' }`.
+ * (auto-merge is about to merge it), `{ action: 'update', pr }` for the oldest one that GitHub holds as behind (or that
+ * is stale) and is not conflicted or red, or `{ action: 'none' }`.
  */
 export function autoPick(list) {
   const live = list.filter((x) => x.pr.mergeable_state !== 'dirty' && (x.checks !== 'red' || (x.stale && x.behind > 0)));
   // up to date and moving: its checks run, or they passed and nothing else holds it, so auto-merge merges it now
   const busy = live.find((x) => x.behind === 0 && (x.checks === 'pending' || ['clean', 'unstable', 'has_hooks'].includes(x.pr.mergeable_state)));
   if (busy) return { action: 'wait', pr: busy.pr };
-  const next = live.find((x) => x.behind > 0);
+  // GitHub says `behind` only where an up-to-date rule holds the PR; without one a behind PR merges as it is, and an
+  // update would only run its checks again (K133). A check that failed it for being behind still gets one update.
+  const next = live.find((x) => x.behind > 0 && (x.pr.mergeable_state === 'behind' || x.stale));
   return next ? { action: 'update', pr: next.pr } : { action: 'none' };
 }
 /** The contexts the base branch's rules require (rulesets, then classic protection); [] when none are found. */

@@ -85,7 +85,7 @@ Under a strict required-checks rule a PR falls behind whenever its base moves, a
 forever. `hands-keep` (K012) brings every open kit update PR of the App's that is behind up to date
 through the App (GitHub's update-branch), so checks run again and auto-merge goes on; no session updates
 such a PR by hand. `hands-update` turns `hands-keep` on whenever it opens or finds a kit
-update PR, and runs it once for one it finds already open (a new one is current, K121); it then runs hourly and turns itself off once none is open. A PR open longer than
+update PR, and runs it once for one it finds already open (a new one is current, K121); it then runs every 6 hours, beside a host clock's dispatches, and turns itself off once none is open. A PR open longer than
 `HANDS_KEEP_HOURS` (control repository variable, default 72) is left to the stale-work check. A
 conflicted or draft PR is never touched. Each update is a line in the hands log; a refused update fails
 the run, one problem under the alert standard. The newest `hands-keep` run replaces an older one
@@ -107,9 +107,11 @@ uncancelled runs, so runs cancelled behind a stuck one still raise "Scheduled ru
 A project opts in with `"keep": { "auto_merge": true }` in its `.github/harness-settings.json` (a reviewed
 change; apply writes nothing for it). `hands-keep` then also looks at its open PRs with auto-merge on,
 oldest first, and brings **one** up to date at a time: while one is current with its required checks
-running, or green with nothing else holding it, the others wait (each merge sends the rest behind and
-each update reruns checks). Then the oldest behind one is updated through the App (`update-branch`,
-pinned to the head it saw). Left alone, never holding the queue: a draft, a fork's PR, a Dependabot PR
+running, or green with nothing else holding it, the others wait (each update reruns checks). Then the
+oldest one an up-to-date rule holds behind (GitHub's `behind`), or one that failed for being behind
+(K109), is updated through the App (`update-branch`, pinned to the head it saw). A PR that only lags
+its base is left alone: it merges as it is, and updating it would test the same change again (K133,
+`ci.md` §6). Left alone, never holding the queue: a draft, a fork's PR, a Dependabot PR
 (its own bot rebases it), a kit update PR (kept as above), a conflicted one, and one whose required
 checks failed (the base's required contexts; every check when none is required). `HANDS_PAUSED` leaves
 a repository's PRs alone too.
@@ -128,17 +130,17 @@ auto-merge PR: in a run that updates it, or while it is in flight (required chec
 working out its state, or green with nothing else holding it), no other is updated. A kit PR that
 failed, is held by something else (a review), is conflicted or draft, or lacks auto-merge (its
 coordinator merges it, K075) holds nothing. A project with its own keeper picks a kit update PR first
-and holds the others while it runs; that keeper is the fallback when `hands-keep`'s hourly run does not
+and holds the others while it runs; that keeper is the fallback when `hands-keep`'s own run does not
 come.
 
-While any repository opts in, `hands-keep` stays on and runs hourly. Only `hands-update` turns it on, so
+While any repository opts in, `hands-keep` stays on and runs every 6 hours. Only `hands-update` turns it on, so
 the session that lands an opt-in turns it on once (`PUT .../actions/workflows/hands-keep.yml/enable` on
 the control repository, then a dispatch); a project opts in only once it pins this kit or later. A
 dispatch with the input `repo` (owner/name) keeps that repository at once; a project's merge keeper or a
 session sends it after a merge so the next PR moves within minutes. A run for one repository never turns
 the workflow off. A routine update is a line in the job's log; a refused one fails the run.
 
-**The schedule is not the clock (K109).** GitHub may run the control repository's hourly schedule only
+**The schedule is not the clock (K109).** GitHub may run the control repository's schedules only
 once or twice a day, and a product's own `GITHUB_TOKEN` cannot start a workflow in another repository.
 The clock is a host's: a machine that already holds a login allowed to start the control repository's
 workflows (no new key) reads each opted-in repository's default branch every few minutes and, when it
@@ -232,7 +234,7 @@ self-hosted `RUNNER`, with N enrolled settings repositories and K repositories t
 |---|---|---|---|---|
 | `hands-settings` | control repo | daily drift check (which also ticks the alerts and records on the Ops board any scheduled workflow here more than 36 h overdue); dispatch after a settings merge | 1, plus 2 when something drifts | ~30, plus ~3 per settings change |
 | `hands-update` | control repo | weekly; dispatch | 2 + K | ~4.3 × (2 + K) |
-| `hands-keep` | control repo | hourly, only while a kit update PR is open or a repository keeps its auto-merge PRs (K098); dispatch, for one repository or all | 1, plus 1 when it updates a kit PR, asks, fails or turns off | ~2-4 per kit update; at most ~75 for a PR left open 3 days; ~720 while a repository opts in, plus ~1 per dispatch |
+| `hands-keep` | control repo | every 6 hours, only while a kit update PR is open or a repository keeps its auto-merge PRs (K098); dispatch, for one repository or all | 1, plus 1 when it updates a kit PR, asks, fails or turns off | ~2-4 per kit update; at most ~75 for a PR left open 3 days; ~120 while a repository opts in, plus ~1 per dispatch |
 | `hands-report` | control repo | called by the three above | (counted above) | 0 extra |
 | `hands-alerts` | control repo | dispatch only (no schedule, K124) | 1 | ~1 per dispatch |
 | `hands-answer` | control repo | dispatch by the panel host, one per owner answer | 1 | ~1 per answer, plus the card's own scrub runs |

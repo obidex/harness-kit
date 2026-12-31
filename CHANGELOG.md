@@ -3,6 +3,28 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.113.0 · 2026-12-31 · stale rules and dead checks out (K133)
+
+Always-loaded text (C14, C16) and the adapter (A06, A09, A10, A23) changed: the replay result
+`replay/results/0.113.0.json`, 40 of 40, run on the reviewed text (one fresh headless agent per task, no other context).
+
+- **`hands-keep`**: an auto-merge pull request that only lags its base is no longer updated, so its checks are not run
+  again; only one GitHub holds as behind, or one a check failed for being behind (K109). Scheduled every 6 hours, not
+  hourly (about 600 fewer hosted minutes a month while a repository opts in).
+- **Audit**: A06's demand for a `wait-for` script is gone; the judgment list no longer fails a check computed before a
+  newer merge. A project may drop its A06 line from `.harness/audit-baseline.json`.
+- **A09 removed** (rule, record, lint).
+- **C14**: three failures on a step change the approach before anything stops. **C16**: the seven fields are a
+  handover's; a closing note of a shipped change adds PR, CI and VERIFIED.
+- **A23** names model families; `models.md` names versions. **`cards/cleanup.md`** (the ended pilot) is removed.
+- The kit's own `check.yml` drops a step that could never fail.
+
+Checks: `check-kit`, every `test-*.mjs`.
+
+Trial: 4 of 4 projects green at 6a41fbb36455
+
+The count is the repositories the building session could reach; try the two product repositories too before release.
+
 ## 0.112.0 · 2026-12-31 · batched landing leaves database migrations out (K132)
 
 No always-loaded text and no adapter changed, so no replay result.

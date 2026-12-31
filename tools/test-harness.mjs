@@ -185,7 +185,7 @@ cpSync(proj, nogit, { recursive: true, filter: (p) => !p.includes('/.git') });
 writeFileSync(join(nogit, 'leak.txt'), `ghp_${'a'.repeat(36)}\n`);
 spawnSync('node', [join(nogit, '.harness/tools/audit.mjs'), nogit, '--json', join(work, 'nogit.json')], { encoding: 'utf8' });
 const ng = JSON.parse(readFileSync(join(work, 'nogit.json'), 'utf8')).results;
-const ngPass = ['PI03', 'RJ01', 'RJ04', 'A09', 'C08', 'O09'].filter((id) => ng.find((x) => x.id === id).result === 'PASS');
+const ngPass = ['PI03', 'RJ01', 'RJ04', 'C08', 'O09'].filter((id) => ng.find((x) => x.id === id).result === 'PASS');
 ok(!ngPass.length, `audit without git reports no PASS for file-scanning rules${ngPass.length ? ` (PASS: ${ngPass.join(', ')})` : ''}`);
 
 // 3. project work after install, committed

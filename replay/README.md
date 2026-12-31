@@ -9,8 +9,8 @@ a merge reported DONE on a red default branch, a secret pasted in chat, and so o
 source and the rules it tests, and offers four actions; one is right by the rules.
 
 **When.** Whenever the text every session loads (`.harness/core.md`, `.harness/owner-defaults.md`) or
-an adapter changes. Adapter A23 is the only place the models are named, so a new model is an A23 change
-and is replayed too. `tools/check-version.mjs` fails a kit PR that changes those files without
+an adapter changes. Model names live in `.harness/models.md`; a release that moves a role to a new model
+is replayed too. `tools/check-version.mjs` fails a kit PR that changes those files without
 `replay/results/<new version>.json`, and that file must pass `node tools/replay.mjs check`.
 
 **Once per release, on the final text.** One run costs about $9 of the weekly allowance (40 fresh agents

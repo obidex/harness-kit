@@ -35,12 +35,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node .harness/tools/guard.mjs pr-body --repo "${{ github.repository }}" --pr "${{ github.event.pull_request.number }}"
-      - name: The judge gates, observe only (K084; the kit has no profile, so every gate observes)
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        # the PR's own guard (no base checkout here), so this is a log, never a gate: `|| true`
-        run: node .harness/tools/guard.mjs judge --repo "${{ github.repository }}" --pr "${{ github.event.pull_request.number }}" || true
       - name: A change to the kit is a new version
         if: github.event_name == 'pull_request'
         run: node tools/check-version.mjs "origin/${{ github.base_ref }}"

@@ -8,8 +8,9 @@
 # merge (the project's settings turn auto-merge off, K023, or GitHub refused it) gets one inbox request in
 # its repository, and its coordinator is woken to merge it on its gates (K075): it never waits for a person.
 # A repository whose .github/harness-settings.json says keep.auto_merge true has its other auto-merge PRs
-# kept as well (K098): one at a time, the oldest behind one whose required checks did not fail, never while
-# another is up to date with its checks running; never a draft, a fork's, a Dependabot one or a conflicted one.
+# kept as well (K098): one at a time, the oldest one an up-to-date rule holds behind, or that a check failed for
+# being behind (K109), never while another is up to date with its checks running; never a draft, a fork's, a
+# Dependabot one or a conflicted one. A PR that only lags its base is left alone: its checks are not run again (K133).
 # Kit first (K106): while a kit update PR with auto-merge on is open there and not red, none of them is updated, so
 # no product PR merges ahead of it and sends it behind again; a project's own keeper puts it first the same way.
 # It runs only while such a PR is open or a repository opts in: hands-update turns this workflow on when it
@@ -20,14 +21,15 @@
 # GitHub ran this schedule only once or twice a day for weeks (K109), so a host's clock dispatches it per
 # repository when that repository's default branch moves (hands.md "The schedule is not the clock"); a PR
 # whose required check failed only because it was already behind is read as stale and kept (K109).
-# Cost (O13): one one-minute job an hour while on, plus one report job when it updates a kit PR, asks,
+# The schedule is only the backstop to that clock, every 6 hours (K133).
+# Cost (O13): one one-minute job every 6 hours while on, plus one report job when it updates a kit PR, asks,
 # fails, turns itself off or is green with its own alert still open (so that run closes it): about 2-4 GitHub-hosted minutes per kit update, at most about 75 for a PR left
-# open 3 days; while a repository opts in, about 720 a month (24 a day), plus one a dispatch.
+# open 3 days with its dispatches; while a repository opts in, about 120 a month (4 a day), plus one a dispatch.
 name: hands-keep
 
 on:
   schedule:
-    - cron: '53 * * * *'
+    - cron: '53 */6 * * *'
   workflow_dispatch:
     inputs:
       repo:
