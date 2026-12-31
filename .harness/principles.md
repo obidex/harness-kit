@@ -32,6 +32,8 @@ passage of 12 words or more copied from the rule files (`CLAUDE.md` and `AGENTS.
 
 ## DESIGN.md
 
+Only what is this project's own. Shared design rules live in the `design` skill; point to it, copy nothing.
+
 ```markdown
 # Design
 ## Principles
