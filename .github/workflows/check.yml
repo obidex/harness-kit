@@ -65,6 +65,7 @@ jobs:
           Settings as code and the hands workflows | node tools/test-hands.mjs
           Weekly upkeep, and the random search (K129) | node .harness/tools/upkeep.mjs check && node tools/test-upkeep.mjs
           Decisions, one file each | node tools/test-decisions.mjs
+          The 70% warning, one repair card per limit (K137) | node tools/test-limits.mjs
           The kit's own files (check-kit) | node tools/check-kit.mjs
           Attribution scrubber | node tools/test-scrub.mjs
           One re-run of a failed check that does not block the merge (K075) | node tools/test-rerun.mjs

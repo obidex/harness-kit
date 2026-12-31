@@ -3,6 +3,23 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.117.0 · 2026-12-31 · a repair card at 70% of any limit a full check works under (K137)
+
+No always-loaded text and no adapter changed, so no replay result.
+
+- **New `tools/limits.mjs`** (with `limits-probe.cjs`, `limits.md`): `run` records the most of its heap a build or
+  type check used against the process's own limit, `size` and `note` record a built size or a project's own number,
+  `check` reads them and every job's minutes against `timeout-minutes`, and keeps one `feed-alert` card per limit at
+  70% or more. A limit that cannot be read is "not measured".
+- **`harness-stale`** runs `check` daily (its reading stops after 90 seconds).
+
+A project switches it on with `.github/limits.json` and one wrap per step (`limits.md`); without the file nothing
+happens.
+
+Checks: `check-kit`, every `test-*.mjs`, one real Next.js build and type check measured.
+
+Trial: TRIAL
+
 ## 0.116.0 · 2026-12-31 · shared design rules have one home, the `design` skill (K136)
 
 No always-loaded text and no adapter changed, so no replay result.
