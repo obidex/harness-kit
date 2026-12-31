@@ -21,7 +21,7 @@ Always-loaded text (C14, C16) and the adapter (A06, A09, A10, A23) changed: the 
 
 Checks: `check-kit`, every `test-*.mjs`.
 
-TRIAL_LINE
+Trial: 4 of 4 projects green at 6a41fbb36455
 
 ## 0.112.0 · 2026-12-31 · batched landing leaves database migrations out (K132)
 
