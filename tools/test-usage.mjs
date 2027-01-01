@@ -102,7 +102,7 @@ const d4 = mkdtempSync(join(tmpdir(), 'usage-k-'));
 const same = page([user('2026-11-25T10:00:00Z', 'k', 'x')], 'k-1', true);
 writeFileSync(join(d4, 'k.jsonl'), [
   line([{ type: 'tool_use', id: 'K1', name: 'mcp__hearthbot__list_threads', input: {} }]),
-  line([{ type: 'tool_result', tool_use_id: 'K1', content: `note {"meta":{"n":1},"sessions":[{"session_id":"cse_KKK","title":"Keys","created_at":"2026-11-25T08:00:00Z","last_activity_at":"2026-11-25T11:00:00Z"}]}` }], 'user'),
+  line([{ type: 'tool_result', tool_use_id: 'K1', content: `Found 1 "sessions": {"meta":{"n":1},"sessions":[{"session_id":"cse_KKK","title":"Keys","created_at":"2026-11-25T08:00:00Z","last_activity_at":"2026-11-25T11:00:00Z"}]}` }], 'user'),
   line([{ type: 'tool_use', id: 'K2', name: 'mcp__claude-code-remote__list_events', input: { session_id: 'session_KKK', limit: 100 } }]),
   line([{ type: 'tool_result', tool_use_id: 'K2', content: same }], 'user'),
   line([{ type: 'tool_use', id: 'K3', name: 'mcp__claude-code-remote__list_events', input: { session_id: 'session_KKK', limit: 100, before_id: 'k-1' } }]),

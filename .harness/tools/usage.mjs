@@ -72,7 +72,7 @@ export function jsonAt(s, start) {
 
 /** The thread list in a result: the first object holding a `sessions` array, whatever key comes first. */
 function sessionsIn(s) {
-  const end = s.indexOf('"sessions"');
+  const end = s.lastIndexOf('"sessions"');
   for (let i = s.indexOf('{'); i >= 0 && i < end; i = s.indexOf('{', i + 1)) {
     const j = jsonAt(s.slice(i), '{');
     if (Array.isArray(j?.sessions)) return j.sessions;
