@@ -97,6 +97,21 @@ const r3 = readRecords([d3]);
 ok(r3.threads.get('session_SSS')?.title === 'Project build', 'a list_thread_sessions result is read like list_threads');
 ok(/\u0007/.test(ctl) && r3.pages.get('session_SSS')?.[0]?.events.length === 1, 'a page holding a raw control character is still read');
 
+// a thread list whose first key is not "sessions", and a page that brings nothing older
+const d4 = mkdtempSync(join(tmpdir(), 'usage-k-'));
+const same = page([user('2026-11-25T10:00:00Z', 'k', 'x')], 'k-1', true);
+writeFileSync(join(d4, 'k.jsonl'), [
+  line([{ type: 'tool_use', id: 'K1', name: 'mcp__hearthbot__list_threads', input: {} }]),
+  line([{ type: 'tool_result', tool_use_id: 'K1', content: `Found 1 "sessions": {"meta":{"n":1},"sessions":[{"session_id":"cse_KKK","title":"Keys","created_at":"2026-11-25T08:00:00Z","last_activity_at":"2026-11-25T11:00:00Z"}]}` }], 'user'),
+  line([{ type: 'tool_use', id: 'K2', name: 'mcp__claude-code-remote__list_events', input: { session_id: 'session_KKK', limit: 100 } }]),
+  line([{ type: 'tool_result', tool_use_id: 'K2', content: same }], 'user'),
+  line([{ type: 'tool_use', id: 'K3', name: 'mcp__claude-code-remote__list_events', input: { session_id: 'session_KKK', limit: 100, before_id: 'k-1' } }]),
+  line([{ type: 'tool_result', tool_use_id: 'K3', content: same }], 'user'),
+].join('\n') + '\n');
+const r4 = readRecords([d4]), stuck = [];
+ok(r4.threads.get('session_KKK')?.title === 'Keys', 'a thread list is found when "sessions" is not the first key');
+ok(plan(r4, { from: '2026-11-25T00:00:00Z', stuck }).length === 0 && stuck[0] === 'session_KKK', 'a cursor that brings the same page again is not asked a third time, and the thread is named');
+
 // 4-6: the paging plan
 let calls = plan(rec, { from: '2026-11-25T00:00:00Z' });
 ok(calls.some((c) => c.session_id === 'session_AAA' && c.before_id === 'cur-1'), 'next asks for the older page while the oldest page has more and starts after --from');

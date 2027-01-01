@@ -70,6 +70,16 @@ export function jsonAt(s, start) {
   return null;
 }
 
+/** The thread list in a result: the first object holding a `sessions` array, whatever key comes first. */
+function sessionsIn(s) {
+  const end = s.lastIndexOf('"sessions"');
+  for (let i = s.indexOf('{'); i >= 0 && i < end; i = s.indexOf('{', i + 1)) {
+    const j = jsonAt(s.slice(i), '{');
+    if (Array.isArray(j?.sessions)) return j.sessions;
+  }
+  return [];
+}
+
 export function resultText(content) {
   const t = textOf(content);
   // a long result is kept in a file: older sessions say "Error: result … Output has been saved to <file>",
@@ -100,14 +110,13 @@ export function readRecords(dirs) {
         const use = uses.get(c.tool_use_id);
         const text = resultText(c.content);
         if (/list_thread(s|_sessions)$/.test(use.name)) {
-          const j = jsonAt(text, '{"sessions"');
-          for (const s of j?.sessions || []) threads.set(sessionKey(s.session_id), { title: s.title || '', created_at: s.created_at, last_activity_at: s.last_activity_at || s.created_at, thread_id: s.thread_id });
+          for (const s of sessionsIn(text)) threads.set(sessionKey(s.session_id), { title: s.title || '', created_at: s.created_at, last_activity_at: s.last_activity_at || s.created_at, thread_id: s.thread_id });
         } else {
           const j = jsonAt(text, '{"ccr"');
           if (!j?.ccr) continue;
           const key = sessionKey(use.input?.session_id);
           if (!pages.has(key)) pages.set(key, []);
-          pages.get(key).push({ first_id: j.ccr.first_id, has_more: !!j.ccr.has_more, filtered: !!use.input?.kinds, events: j.ccr.data || [] });
+          pages.get(key).push({ first_id: j.ccr.first_id, has_more: !!j.ccr.has_more, filtered: !!use.input?.kinds, before_id: use.input?.before_id, events: j.ccr.data || [] });
         }
       }
     }
@@ -117,8 +126,9 @@ export function readRecords(dirs) {
 
 // ---------- next: the paging plan ----------
 
-/** The calls still needed so each thread active since `from` is read back to `from`. */
-export function plan({ threads, pages }, { from, to, max = 8 }) {
+/** The calls still needed so each thread active since `from` is read back to `from`. A thread whose page
+ *  before a cursor brought nothing older is not asked again: its id goes to `stuck` (partly read). */
+export function plan({ threads, pages }, { from, to, max = 8, stuck = [] }) {
   const calls = [];
   for (const [key, t] of threads) {
     if (t.last_activity_at && t.last_activity_at < from) continue;
@@ -127,6 +137,7 @@ export function plan({ threads, pages }, { from, to, max = 8 }) {
     if (!ps.length) { calls.push({ session_id: key, limit: 100 }); continue; }
     const oldest = ps.reduce((a, p) => (p.events[0].created_at < a.events[0].created_at ? p : a));
     if (!oldest.has_more || oldest.events[0].created_at < from) continue;
+    if ((pages.get(key) || []).some((p) => !p.filtered && p.before_id && p.before_id === oldest.first_id)) { stuck.push(key); continue; }
     calls.push({ session_id: key, limit: 100, before_id: oldest.first_id });
   }
   return calls.slice(0, max);
@@ -279,7 +290,7 @@ export function summarize({ wakes: ws, tools = [], compactions = [] }) {
   const threads = by((w) => [[`${w.project}|${w.thread}`, w.usd]]);
   const wakesOf = new Map(); for (const w of ws) wakesOf.set(`${w.project}|${w.thread}`, (wakesOf.get(`${w.project}|${w.thread}`) || 0) + 1);
   return {
-    total, wakes: ws.length, threads: new Set(ws.map((w) => `${w.project}|${w.thread}`)).size,
+    total, wakes: ws.length, threads: new Set(ws.map((w) => `${w.project}|${w.key}`)).size,
     rows,
     byModel: by((w) => Object.entries(w.parts).map(([k, v]) => [k.split('|')[0], v])),
     byRole: by((w) => Object.entries(w.parts).map(([k, v]) => { const sub = k.split('|')[1]; return [sub === 'main' ? w.role : sub, v]; })),
@@ -360,8 +371,10 @@ export function main(argv) {
     const rec = readRecords(dirs);
     if (cmd === 'next') {
       if (!rec.threads.size) { console.error('no list_threads (or list_thread_sessions) result found: call it (since --from) first'); return 3; }
-      const calls = plan(rec, { from: o.from, to: o.to, max: Number(o.max || 8) });
+      const stuck = [];
+      const calls = plan(rec, { from: o.from, to: o.to, max: Number(o.max || 8), stuck });
       for (const c of calls) console.log(JSON.stringify(c));
+      for (const id of stuck) console.log(`STUCK ${id}: the same page came back; partly read`);
       console.log(calls.length ? `MORE: ${calls.length} call(s) above` : 'DONE');
       return 0;
     }
