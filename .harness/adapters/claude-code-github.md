@@ -99,7 +99,7 @@
   independent review (C10, O07) on Opus; Fable nowhere, a subagent's `model` included, without the
   owner's yes to that one use; Haiku for log reading and
   summaries that save real work and named on every scheduled helper task (a daily start, a check-in,
-  a kickoff), so a weekly limit on the account default cannot stop it. Effort: low for a log digest or
+  a kickoff), Opus on one that does real work: none runs on the account default. Effort: low for a log digest or
   a quick helper, medium where results hold, high for hard work and long unattended runs, xhigh or max
   only where a gain was measured. The coordinator names model and effort when it starts a thread, and
   a subagent's are named or inherited knowingly. A long thread hands over (C29) rather than compacting

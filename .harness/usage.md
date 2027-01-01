@@ -38,7 +38,7 @@ thread; the price is its proxy, and M2 below turns it into points of the week.
    fenced block, or a file in the project's shared folder). Check: the JSON parses and its `wakes` list
    is not empty.
 4. Post the table from step 2 on the card that asked (`gh issue comment <n> --repo <repo> --body-file <table>`), with the window, what was not read (a thread
-   the worker could not page) and, as its first line, the project's split by model and Fable's share; a share above
+   the worker could not page) and, written above the table, the project's split by model and Fable's share; a share above
    zero names the owner's yes for each use (K141). Check: the comment shows that line and the table, and names the window.
 
 ## The whole picture (Platform)

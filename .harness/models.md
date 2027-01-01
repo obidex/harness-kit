@@ -24,9 +24,8 @@ and moves in a release of its own.
 | Fresh-context independent reviewer (C10, O07) | Opus, named by the call | high | K141 |
 | Log digest, read-only helper; the state note and a failed log, briefs in `lookups.md` (K070) | Haiku | low | O06 |
 | Other subagents | the parent thread's model, unless the call names one | the parent's | Claude Code's subagent default |
-| Scheduled helper task (a daily start, a check-in, a kickoff), named in its settings, never the account default | Haiku | low | O06, K058 |
-| Event-fired coordinator tasks, and any other scheduled task that does real work | Opus, named in its settings: an unnamed one runs on the account default | default | K141 |
-| Doorbell tasks | Haiku, named in its settings | low | O06, K058 |
+| Scheduled helper task (a daily start, a check-in, a kickoff, a doorbell that only fires another task), named in its settings, never the account default | Haiku | low | O06, K058 |
+| Event-fired coordinator tasks, and any other scheduled task that does real work | Opus, named in its settings (in its Edit dialog where the create tool has no model field) and read back: an unnamed one runs on the account default | default | K141 |
 | CI jobs that call the API (credit check, failure digest) | Haiku | none | the workflow files |
 | Second review of a pull request, and the full check of existing code (`review.md`) | Sonnet; Opus on high-risk paths | medium | K054, K055 |
 | The owner's own sessions on his laptop | the model he picks | his pick | his setting; he changes it, never an agent |

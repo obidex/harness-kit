@@ -221,7 +221,7 @@ stop: where the job would pause or stop an item, the chain only ends and the clo
 - `WAKE-NEXT: FAILED …` (exit 1): a read failed; say so in the reply. The clock start takes what waits.
 
 **Setup (an agent does all of it; no owner step).** Create the task from a session of the project: a new session at
-each run, the cron above, the prompt below with the project's own steps between, in an environment with the project's
+each run, Opus named as its model (`models.md`), the cron above, the prompt below with the project's own steps between, in an environment with the project's
 repositories. Write its id as `runTask` in `.github/wake.json` (and `"startMark"` if the prompt writes its own first
 comment) in the same pull request. Turn the `harness-wake` job's start off (no `WAKE_ROUTINE_URL`, `WAKE_START` unset),
 or every "Run ended" starts a second run that its gate ends at once. Retire the old start paths (held threads, label
@@ -288,7 +288,7 @@ never edits the job's comments; never starts the workflow by hand; never touches
 ## Setup in a project (once)
 
 1. **The scheduled task** (an agent can do this). Create it with `create_new_session_on_fire` set, no
-   schedule (it fires only through `/fire`), in an environment that has the project's repositories. Its
+   schedule (it fires only through `/fire`), Opus named as its model (`models.md`), in an environment that has the project's repositories. Its
    prompt is the run's contract above plus the project's own first steps (repositories to attach, where
    the board is).
 2. **The token** (owner step: created only in the web UI and shown once). In the task's Edit dialog,
@@ -310,7 +310,7 @@ start: the scheduled task has a GitHub trigger on it.
    GitHub trigger). Edit dialog → Trigger → **GitHub event**, the project's repository, event
    **Issue: Labeled**, filtered to the label `coordinator-running` (and the STATE issue where the filter
    allows). Read the saved page back: the trigger line must say "Issue: Labeled". The Claude GitHub App
-   must be installed on the repository. Turn the task's notifications off, or every run reaches the
+   must be installed on the repository. Set its model to Opus (`models.md`). Turn the task's notifications off, or every run reaches the
    owner's phone.
 2. **The switch.** Set `WAKE_START` to `label`; delete `WAKE_ROUTINE_URL` and `WAKE_ROUTINE_TOKEN`
    (nothing reads them). Add `"start": "label"` to `.github/wake.json` (K103).

@@ -9,8 +9,8 @@ Always-loaded text (O06, O07) and an adapter (A23) changed: replay result `repla
 
 - **O06, O07, A23, `models.md`:** planning, tier-3 changes and independent reviews run on Opus at high effort; each review
   is still a separate, fresh reviewer's. Fable, in a subagent or a scheduled task too, needs the owner's yes to that one
-  use. A scheduled task that does real work names Opus.
-- **`usage.md`:** a project's table opens with its split by model and Fable's share.
+  use. A scheduled task that does real work names Opus; `wake.md`'s setup steps say so.
+- **`usage.md`:** a project's table is posted with its split by model and Fable's share above it.
 
 Checks: `check-kit`, every `test-*.mjs`.
 
