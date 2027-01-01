@@ -137,7 +137,7 @@ export function plan({ threads, pages }, { from, to, max = 8, stuck = [] }) {
     if (!ps.length) { calls.push({ session_id: key, limit: 100 }); continue; }
     const oldest = ps.reduce((a, p) => (p.events[0].created_at < a.events[0].created_at ? p : a));
     if (!oldest.has_more || oldest.events[0].created_at < from) continue;
-    if ((pages.get(key) || []).some((p) => p.before_id && p.before_id === oldest.first_id)) { stuck.push(key); continue; }
+    if ((pages.get(key) || []).some((p) => !p.filtered && p.before_id && p.before_id === oldest.first_id)) { stuck.push(key); continue; }
     calls.push({ session_id: key, limit: 100, before_id: oldest.first_id });
   }
   return calls.slice(0, max);
