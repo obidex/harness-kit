@@ -12,7 +12,7 @@ No always-loaded text and no adapter changed, so no replay result.
 
 Checks: `check-kit`, every `test-*.mjs`.
 
-Trial: PENDING
+Trial: 3 of 4 projects green; 1 red with the fix prepared at 9e939523823e
 
 ## 0.119.0 · 2026-12-31 · a review survives a clean merge of the base (K139)
 
