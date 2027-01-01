@@ -3,6 +3,19 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.120.0 · 2027-01-01 · nothing runs on Fable without the owner's yes (K141)
+
+Always-loaded text (O06, O07) and an adapter (A23) changed: replay result `replay/results/0.120.0.json`.
+
+- **O06, O07, A23, `models.md`:** planning, tier-3 changes and independent reviews run on Opus at high effort; each review
+  is still a separate, fresh reviewer's. Fable, in a subagent or a scheduled task too, needs the owner's yes to that one
+  use. A scheduled task that does real work names Opus; `wake.md`'s setup steps say so.
+- **`usage.md`:** a project's table is posted with its split by model and Fable's share above it.
+
+Checks: `check-kit`, every `test-*.mjs`.
+
+Trial: 3 of 4 projects green; 1 red with the fix prepared at 8682fc2d7fc5
+
 ## 0.119.1 · 2026-12-31 · the usage tool reads every thread list and stops on a stuck page (K140)
 
 No always-loaded text and no adapter changed, so no replay result.

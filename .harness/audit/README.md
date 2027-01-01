@@ -38,7 +38,7 @@ with "judgment review" as evidence.
 
 ## 2. Judgment review (sampled, by a fresh-context reviewer)
 
-Run by a Fable reviewer with read-only access, never by the thread that did the work (O06, O07). Input:
+Run by an Opus reviewer with read-only access, never by the thread that did the work (O06, O07). Input:
 the structural JSON (`--json`), the profile, read access to the repository and its issues and PRs.
 
 1. **Sample recent active work.** The last 8 closed cards (find them by the card template's
