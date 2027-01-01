@@ -57,6 +57,7 @@ thread; the price is its proxy, and M2 below turns it into points of the week.
 | Run from a project chat, `next` exits 3 ("no list_threads result found") | it reads records only in a thread: measure from a small thread on the cheap model |
 | `next` says no list_threads result was found | the worker skipped step 1's first call: start it again with the same brief |
 | A list_events call errors for one thread (not found, no access) | leave that thread out and name it under "not read" in the posted table |
+| `next` prints `STUCK <id>` | the thread's next page is the same one again: name it under "not read" |
 | `next` keeps printing the same call | the saved result was not written: run that one call yourself, then `next` again; after three, leave the thread out and name it |
 | The table's price is far from what the allowance page shows | name the gap; a thread the worker missed, or work outside cloud threads (a laptop, Cowork), is not in the records |
 | The window is wider than one day | start the worker with the earlier `--from`; `table --to` cuts the end |

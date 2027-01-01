@@ -3,6 +3,17 @@
 Each version is the tag `v<version>` on this repository, never moved (K003). Projects pin one in
 `.harness/VERSION` and move with `harness-update` pull requests.
 
+## 0.119.1 · 2026-12-31 · the usage tool reads every thread list and stops on a stuck page (K140)
+
+No always-loaded text and no adapter changed, so no replay result.
+
+- **`usage.mjs`:** a thread list is found whatever its first key is; a page that comes back again is not asked a
+  third time and `next` names the thread `STUCK`; the header counts threads by id, not by title.
+
+Checks: `check-kit`, every `test-*.mjs`.
+
+Trial: PENDING
+
 ## 0.119.0 · 2026-12-31 · a review survives a clean merge of the base (K139)
 
 No always-loaded text and no adapter changed, so no replay result.
