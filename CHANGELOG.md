@@ -14,7 +14,7 @@ Always-loaded text (O06, O07) and an adapter (A23) changed: replay result `repla
 
 Checks: `check-kit`, every `test-*.mjs`.
 
-TRIAL-LINE
+Trial: 3 of 4 projects green; 1 red with the fix prepared at 8682fc2d7fc5
 
 ## 0.119.1 · 2026-12-31 · the usage tool reads every thread list and stops on a stuck page (K140)
 
